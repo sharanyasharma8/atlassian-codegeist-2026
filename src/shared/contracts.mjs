@@ -25,6 +25,7 @@ export const COVERAGE_STATUS = Object.freeze({
 
 export const DEFAULT_LOOKBACK_DAYS = 90;
 export const MAX_LOOKBACK_DAYS = 365;
+export const MAX_PROJECTS_PER_RUN = 4;
 
 /**
  * @typedef {object} DashboardRequest
@@ -101,6 +102,18 @@ export function validateDashboardRequest(value) {
     value.targetProjectKey,
     "targetProjectKey"
   );
+
+  if (customerProjectKeys.some((key) => engineeringProjectKeys.includes(key))) {
+    throw new TypeError("Customer and engineering project selections must not overlap.");
+  }
+
+  if (customerProjectKeys.length + engineeringProjectKeys.length > MAX_PROJECTS_PER_RUN) {
+    throw new TypeError(
+      "The combined project selection must contain no more than " +
+      MAX_PROJECTS_PER_RUN +
+      " projects."
+    );
+  }
 
   if (!engineeringProjectKeys.includes(targetProjectKey)) {
     throw new TypeError(

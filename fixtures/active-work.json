@@ -1,0 +1,468 @@
+{
+  "_fixture": {
+    "synthetic": true,
+    "asOf": "2026-12-20",
+    "purpose": "Unresolved assigned work in the selected engineering project."
+  },
+  "startAt": 0,
+  "maxResults": 100,
+  "total": 12,
+  "issues": [
+    {
+      "id": "9400",
+      "key": "ENG-401",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Add retry metrics to export worker",
+        "issuetype": {
+          "id": "10020",
+          "name": "Task"
+        },
+        "status": {
+          "id": "3",
+          "name": "In Progress",
+          "statusCategory": {
+            "id": 4,
+            "key": "indeterminate",
+            "name": "In Progress"
+          }
+        },
+        "priority": {
+          "id": "2",
+          "name": "High"
+        },
+        "assignee": {
+          "accountId": "demo-account-asha",
+          "displayName": "Asha Rao",
+          "active": true
+        },
+        "duedate": "2026-12-12",
+        "resolution": null,
+        "created": "2026-11-20T09:00:00.000+0000",
+        "updated": "2026-12-19T12:00:00.000+0000"
+      }
+    },
+    {
+      "id": "9401",
+      "key": "ENG-402",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Review inventory reconciliation alerts",
+        "issuetype": {
+          "id": "10020",
+          "name": "Task"
+        },
+        "status": {
+          "id": "1",
+          "name": "To Do",
+          "statusCategory": {
+            "id": 2,
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "priority": {
+          "id": "3",
+          "name": "Medium"
+        },
+        "assignee": {
+          "accountId": "demo-account-asha",
+          "displayName": "Asha Rao",
+          "active": true
+        },
+        "duedate": "2026-12-18",
+        "resolution": null,
+        "created": "2026-11-20T09:00:00.000+0000",
+        "updated": "2026-12-19T12:00:00.000+0000"
+      }
+    },
+    {
+      "id": "9402",
+      "key": "ENG-403",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Reduce report query memory use",
+        "issuetype": {
+          "id": "10020",
+          "name": "Task"
+        },
+        "status": {
+          "id": "3",
+          "name": "In Progress",
+          "statusCategory": {
+            "id": 4,
+            "key": "indeterminate",
+            "name": "In Progress"
+          }
+        },
+        "priority": {
+          "id": "3",
+          "name": "Medium"
+        },
+        "assignee": {
+          "accountId": "demo-account-asha",
+          "displayName": "Asha Rao",
+          "active": true
+        },
+        "duedate": "2026-12-23",
+        "resolution": null,
+        "created": "2026-11-20T09:00:00.000+0000",
+        "updated": "2026-12-19T12:00:00.000+0000"
+      }
+    },
+    {
+      "id": "9403",
+      "key": "ENG-404",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Update connector runbook links",
+        "issuetype": {
+          "id": "10020",
+          "name": "Task"
+        },
+        "status": {
+          "id": "1",
+          "name": "To Do",
+          "statusCategory": {
+            "id": 2,
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "priority": {
+          "id": "4",
+          "name": "Low"
+        },
+        "assignee": {
+          "accountId": "demo-account-asha",
+          "displayName": "Asha Rao",
+          "active": true
+        },
+        "duedate": "2026-12-27",
+        "resolution": null,
+        "created": "2026-11-20T09:00:00.000+0000",
+        "updated": "2026-12-19T12:00:00.000+0000"
+      }
+    },
+    {
+      "id": "9404",
+      "key": "ENG-405",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Add export timeout regression test",
+        "issuetype": {
+          "id": "10020",
+          "name": "Task"
+        },
+        "status": {
+          "id": "3",
+          "name": "In Progress",
+          "statusCategory": {
+            "id": 4,
+            "key": "indeterminate",
+            "name": "In Progress"
+          }
+        },
+        "priority": {
+          "id": "3",
+          "name": "Medium"
+        },
+        "assignee": {
+          "accountId": "demo-account-ravi",
+          "displayName": "Ravi Mehta",
+          "active": true
+        },
+        "duedate": "2026-12-23",
+        "resolution": null,
+        "created": "2026-11-20T09:00:00.000+0000",
+        "updated": "2026-12-19T12:00:00.000+0000"
+      }
+    },
+    {
+      "id": "9405",
+      "key": "ENG-406",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Review gateway response mapping",
+        "issuetype": {
+          "id": "10020",
+          "name": "Task"
+        },
+        "status": {
+          "id": "1",
+          "name": "To Do",
+          "statusCategory": {
+            "id": 2,
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "priority": {
+          "id": "3",
+          "name": "Medium"
+        },
+        "assignee": {
+          "accountId": "demo-account-ravi",
+          "displayName": "Ravi Mehta",
+          "active": true
+        },
+        "duedate": "2026-12-26",
+        "resolution": null,
+        "created": "2026-11-20T09:00:00.000+0000",
+        "updated": "2026-12-19T12:00:00.000+0000"
+      }
+    },
+    {
+      "id": "9406",
+      "key": "ENG-407",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Check delayed email delivery metrics",
+        "issuetype": {
+          "id": "10020",
+          "name": "Task"
+        },
+        "status": {
+          "id": "3",
+          "name": "In Progress",
+          "statusCategory": {
+            "id": 4,
+            "key": "indeterminate",
+            "name": "In Progress"
+          }
+        },
+        "priority": {
+          "id": "2",
+          "name": "High"
+        },
+        "assignee": {
+          "accountId": "demo-account-noor",
+          "displayName": "Noor Khan",
+          "active": true
+        },
+        "duedate": "2026-12-19",
+        "resolution": null,
+        "created": "2026-11-20T09:00:00.000+0000",
+        "updated": "2026-12-19T12:00:00.000+0000"
+      }
+    },
+    {
+      "id": "9407",
+      "key": "ENG-408",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Update authentication integration test",
+        "issuetype": {
+          "id": "10020",
+          "name": "Task"
+        },
+        "status": {
+          "id": "1",
+          "name": "To Do",
+          "statusCategory": {
+            "id": 2,
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "priority": {
+          "id": "3",
+          "name": "Medium"
+        },
+        "assignee": {
+          "accountId": "demo-account-noor",
+          "displayName": "Noor Khan",
+          "active": true
+        },
+        "duedate": "2026-12-21",
+        "resolution": null,
+        "created": "2026-11-20T09:00:00.000+0000",
+        "updated": "2026-12-19T12:00:00.000+0000"
+      }
+    },
+    {
+      "id": "9408",
+      "key": "ENG-409",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Review login code retry behaviour",
+        "issuetype": {
+          "id": "10020",
+          "name": "Task"
+        },
+        "status": {
+          "id": "3",
+          "name": "In Progress",
+          "statusCategory": {
+            "id": 4,
+            "key": "indeterminate",
+            "name": "In Progress"
+          }
+        },
+        "priority": {
+          "id": "3",
+          "name": "Medium"
+        },
+        "assignee": {
+          "accountId": "demo-account-noor",
+          "displayName": "Noor Khan",
+          "active": true
+        },
+        "duedate": "2026-12-22",
+        "resolution": null,
+        "created": "2026-11-20T09:00:00.000+0000",
+        "updated": "2026-12-19T12:00:00.000+0000"
+      }
+    },
+    {
+      "id": "9409",
+      "key": "ENG-410",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Document identity provider fallback",
+        "issuetype": {
+          "id": "10020",
+          "name": "Task"
+        },
+        "status": {
+          "id": "1",
+          "name": "To Do",
+          "statusCategory": {
+            "id": 2,
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "priority": {
+          "id": "4",
+          "name": "Low"
+        },
+        "assignee": {
+          "accountId": "demo-account-noor",
+          "displayName": "Noor Khan",
+          "active": true
+        },
+        "duedate": "2026-12-27",
+        "resolution": null,
+        "created": "2026-11-20T09:00:00.000+0000",
+        "updated": "2026-12-19T12:00:00.000+0000"
+      }
+    },
+    {
+      "id": "9410",
+      "key": "ENG-411",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Investigate email queue saturation",
+        "issuetype": {
+          "id": "10020",
+          "name": "Task"
+        },
+        "status": {
+          "id": "1",
+          "name": "To Do",
+          "statusCategory": {
+            "id": 2,
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "priority": {
+          "id": "3",
+          "name": "Medium"
+        },
+        "assignee": {
+          "accountId": "demo-account-noor",
+          "displayName": "Noor Khan",
+          "active": true
+        },
+        "duedate": "2026-12-29",
+        "resolution": null,
+        "created": "2026-11-20T09:00:00.000+0000",
+        "updated": "2026-12-19T12:00:00.000+0000"
+      }
+    },
+    {
+      "id": "9411",
+      "key": "ENG-412",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Review delegated billing access logs",
+        "issuetype": {
+          "id": "10020",
+          "name": "Task"
+        },
+        "status": {
+          "id": "1",
+          "name": "To Do",
+          "statusCategory": {
+            "id": 2,
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "priority": {
+          "id": "4",
+          "name": "Low"
+        },
+        "assignee": {
+          "accountId": "demo-account-devika",
+          "displayName": "Devika Iyer",
+          "active": true
+        },
+        "duedate": "2026-12-28",
+        "resolution": null,
+        "created": "2026-11-20T09:00:00.000+0000",
+        "updated": "2026-12-19T12:00:00.000+0000"
+      }
+    }
+  ]
+}
