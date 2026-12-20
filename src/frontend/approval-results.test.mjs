@@ -31,12 +31,18 @@ function operation(overrides = {}) {
   };
 }
 
-test("a newly created issue is labelled as created, not reused", () => {
-  const view = deriveApprovalResultView({
-    created: [operation()],
+function response(overrides = {}) {
+  return {
+    created: [],
     failures: [],
-    pending: []
-  }, NOW);
+    pending: [],
+    conflicts: [],
+    ...overrides
+  };
+}
+
+test("a newly created issue is labelled as created, not reused", () => {
+  const view = deriveApprovalResultView(response({ created: [operation()] }), NOW);
 
   assert.equal(view.operations[0].creation, "created");
   assert.equal(view.operations[0].state, "completed");
@@ -44,7 +50,7 @@ test("a newly created issue is labelled as created, not reused", () => {
 });
 
 test("an issue found through the idempotency marker is labelled as reused", () => {
-  const view = deriveApprovalResultView({
+  const view = deriveApprovalResultView(response({
     created: [operation({
       creation: {
         status: "succeeded",
@@ -53,20 +59,16 @@ test("an issue found through the idempotency marker is labelled as reused", () =
         idempotencyMarker: "efo-cluster-1"
       },
       issueKey: "ENG-88"
-    })],
-    failures: [],
-    pending: []
-  }, NOW);
+    })]
+  }), NOW);
 
   assert.equal(view.operations[0].creation, "reused");
 });
 
 test("a completed operation returned on a later approval is marked already processed", () => {
-  const view = deriveApprovalResultView({
-    created: [operation({ alreadyProcessed: true })],
-    failures: [],
-    pending: []
-  }, NOW);
+  const view = deriveApprovalResultView(response({
+    created: [operation({ alreadyProcessed: true })]
+  }), NOW);
 
   assert.equal(view.operations[0].state, "already_processed");
   assert.equal(view.operations[0].alreadyProcessed, true);
@@ -74,18 +76,16 @@ test("a completed operation returned on a later approval is marked already proce
 });
 
 test("an active pending operation is shown as processing and blocks retry", () => {
-  const view = deriveApprovalResultView({
-    created: [],
-    failures: [],
+  const view = deriveApprovalResultView(response({
     pending: [{
       clusterId: "cluster-1",
       status: "creating",
       issueKey: undefined,
       leaseExpiresAt: NOW + 60_000,
       originalAssigneeAccountId: "dev-1",
-      note: "This approval is reserved or needs recovery."
+      note: "This approval is reserved or needs recovery. A retry will resume the saved manager-approved operation."
     }]
-  }, NOW);
+  }), NOW);
 
   assert.equal(view.activePending.length, 1);
   assert.equal(view.pendingWithoutIssue.length, 1);
@@ -93,7 +93,7 @@ test("an active pending operation is shown as processing and blocks retry", () =
 });
 
 test("a partial issue result joins its pending entry and keeps assignment and link failures separate", () => {
-  const view = deriveApprovalResultView({
+  const view = deriveApprovalResultView(response({
     created: [operation({
       assignment: {
         issueKey: "ENG-99",
@@ -127,7 +127,7 @@ test("a partial issue result joins its pending entry and keeps assignment and li
       originalAssigneeAccountId: "dev-1",
       note: "This approval is reserved or needs recovery."
     }]
-  }, NOW);
+  }), NOW);
 
   assert.equal(view.operations.length, 1);
   assert.equal(view.pendingWithoutIssue.length, 0);
@@ -140,9 +140,8 @@ test("a partial issue result joins its pending entry and keeps assignment and li
 });
 
 test("a pending operation with an issue key still renders as one processing operation", () => {
-  const view = deriveApprovalResultView({
+  const view = deriveApprovalResultView(response({
     created: [operation({ status: "assigning" })],
-    failures: [],
     pending: [{
       clusterId: "cluster-1",
       status: "assigning",
@@ -151,7 +150,7 @@ test("a pending operation with an issue key still renders as one processing oper
       originalAssigneeAccountId: "dev-1",
       note: "This approval is reserved or needs recovery."
     }]
-  }, NOW);
+  }), NOW);
 
   assert.equal(view.operations.length, 1);
   assert.equal(view.operations[0].state, "processing");
@@ -160,31 +159,114 @@ test("a pending operation with an issue key still renders as one processing oper
 });
 
 test("an unconfirmed issue creation failure does not offer an ordinary retry", () => {
-  const view = deriveApprovalResultView({
-    created: [],
+  const view = deriveApprovalResultView(response({
     failures: [{
       clusterId: "cluster-1",
       stage: "create",
       code: "jira_create_failed",
       message: "The create response was lost."
-    }],
-    pending: []
-  }, NOW);
+    }]
+  }), NOW);
 
   assert.equal(view.canRetry, false);
 });
 
 test("a recovery-stage failure does not offer an ordinary retry", () => {
-  const view = deriveApprovalResultView({
+  const view = deriveApprovalResultView(response({
     created: [operation({ status: "partial" })],
     failures: [{
       clusterId: "cluster-1",
       stage: "recovery",
       code: "approval_recovery_failed",
       message: "The reservation could not be updated."
-    }],
-    pending: []
-  }, NOW);
+    }]
+  }), NOW);
 
+  assert.equal(view.canRetry, false);
+});
+
+test("an intent conflict displays saved and submitted owner and summary and blocks retry", () => {
+  const view = deriveApprovalResultView(response({
+    created: [operation({ status: "completed", alreadyProcessed: true })],
+    conflicts: [{
+      clusterId: "cluster-1",
+      code: "approval_intent_conflict",
+      message: "The existing approval intent remains authoritative; the newly submitted selection was not applied.",
+      existingIntent: {
+        summary: "Investigate export timeouts",
+        assigneeAccountId: "dev-1"
+      },
+      submittedIntent: {
+        summary: "Investigate billing failures",
+        assigneeAccountId: "dev-2"
+      },
+      existingIssueKey: "ENG-99",
+      existingStatus: "completed"
+    }],
+    failures: [{
+      clusterId: "cluster-1",
+      stage: "intent",
+      code: "approval_intent_conflict",
+      message: "The existing approval intent remains authoritative; the newly submitted selection was not applied.",
+      existingIntent: {
+        summary: "Investigate export timeouts",
+        assigneeAccountId: "dev-1"
+      },
+      submittedIntent: {
+        summary: "Investigate billing failures",
+        assigneeAccountId: "dev-2"
+      }
+    }]
+  }), NOW);
+
+  assert.equal(view.conflicts.length, 1);
+  assert.equal(view.conflicts[0].existingIntent.assigneeAccountId, "dev-1");
+  assert.equal(view.conflicts[0].submittedIntent.assigneeAccountId, "dev-2");
+  assert.equal(view.conflicts[0].existingIntent.summary, "Investigate export timeouts");
+  assert.equal(view.conflicts[0].submittedIntent.summary, "Investigate billing failures");
+  assert.equal(view.canRetry, false);
+});
+
+test("needs_reconciliation pending state plus reconcile failure is distinct and blocks ordinary retry", () => {
+  const view = deriveApprovalResultView(response({
+    failures: [{
+      clusterId: "cluster-1",
+      stage: "reconcile",
+      code: "jira_marker_not_visible",
+      message: "No issue with the marker is visible yet. Jira search is eventually consistent; no new issue was created."
+    }],
+    pending: [{
+      clusterId: "cluster-1",
+      status: "needs_reconciliation",
+      issueKey: undefined,
+      leaseExpiresAt: NOW - 1,
+      originalAssigneeAccountId: "dev-1",
+      note: "This approval is reserved or needs recovery. A retry will resume the saved manager-approved operation."
+    }]
+  }), NOW);
+
+  assert.equal(view.reconciliationRequired.length, 1);
+  assert.equal(view.reconciliationRequired[0].status, "needs_reconciliation");
+  assert.equal(view.reconciliationRequired[0].code, "jira_marker_not_visible");
+  assert.equal(view.pendingWithoutIssue.length, 1);
+  assert.equal(view.canRetry, false);
+});
+
+test("needs_reconciliation creation result is classified even if no pending detail is returned", () => {
+  const view = deriveApprovalResultView(response({
+    created: [operation({
+      status: "needs_reconciliation",
+      creation: {
+        status: "needs_reconciliation",
+        outcomeUnknown: true,
+        code: "jira_marker_not_visible",
+        message: "The marker search is inconclusive."
+      }
+    })]
+  }), NOW);
+
+  assert.equal(view.operations[0].state, "reconciliation_required");
+  assert.equal(view.operations[0].creation, "reconciliation_required");
+  assert.equal(view.reconciliationRequired.length, 1);
   assert.equal(view.canRetry, false);
 });
