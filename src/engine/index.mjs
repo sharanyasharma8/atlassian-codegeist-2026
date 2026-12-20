@@ -49,7 +49,7 @@ function resolveOptions(suppliedOptions = {}) {
     throw new TypeError("Analysis options must be an object.");
   }
 
-  const options = resolveOptions(suppliedOptions);
+  const options = { ...DEFAULTS, ...suppliedOptions };
   for (const name of [
     "clusterSimilarityThreshold",
     "coverageSimilarityThreshold",
