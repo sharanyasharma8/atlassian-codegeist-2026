@@ -59,7 +59,14 @@ A recorded Jira link is always kept separate from a text-similarity suggestion. 
 
 Historical evidence uses resolved issues and recorded historical assignees. It does not turn assignment history into a skill score. Workload counts are raw assigned-work indicators, not availability or capacity.
 
-The default thresholds are conservative starting values. Thresholds and explanation limits are validated when supplied. They have been checked against the included synthetic labelled fixtures, not calibrated as general-purpose accuracy thresholds. The fixtures are synthetic and do not establish production precision or recall.
+The default thresholds are conservative starting values:
+
+- Customer clustering cosine similarity: 0.055.
+- Possible engineering coverage cosine similarity: 0.18.
+- Historical evidence cosine similarity: 0.09.
+- Minimum shared informative terms: 2.
+
+Thresholds and explanation limits are validated when supplied. These values have been checked against the included synthetic labelled fixtures, not calibrated as general-purpose accuracy thresholds. The fixtures are synthetic and do not establish production precision or recall.
 
 ## Known limitations
 
