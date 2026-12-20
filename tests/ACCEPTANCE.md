@@ -10,6 +10,8 @@ Use this checklist on the installed Forge app. The automated fixture tests do no
 - [ ] Pagination is handled within the configured limits.
 - [ ] Restricted issues are not exposed.
 - [ ] Empty search results have a useful empty state.
+- [ ] Truncated or failed retrieval is shown as incomplete, not as exhaustive no-match data.
+- [ ] The dashboard request rejects empty or duplicate project selections and invalid lookback values.
 
 ## Clustering and matching
 
@@ -28,6 +30,8 @@ Use this checklist on the installed Forge app. The automated fixture tests do no
 - [ ] Current assigned-work counts show their project scope.
 - [ ] Overdue counts exclude resolved issues.
 - [ ] Recommendations include evidence.
+- [ ] Only users assignable in the selected target project are offered.
+- [ ] Recommendations are withheld when relevant source retrieval is incomplete.
 - [ ] Developers with missing history are handled honestly.
 - [ ] Manager can change the recommended owner.
 - [ ] Multiple clusters are considered in one allocation run.
@@ -45,6 +49,9 @@ Use this checklist on the installed Forge app. The automated fixture tests do no
 - [ ] Failed create, assign and link operations are reported accurately.
 - [ ] Retrying a partial link failure does not create another issue.
 - [ ] Repeating a successful confirmation does not create a duplicate issue.
+- [ ] Approval is rejected for a cluster that is not uncovered, is incomplete or lacks supported recommendation evidence.
+- [ ] Approval is rejected when the analysis snapshot belongs to another user or site or has expired.
+- [ ] Retrying an uncertain create checks the idempotency marker before creating another issue.
 
 ## Judge installation
 
@@ -52,7 +59,8 @@ Use this checklist on the installed Forge app. The automated fixture tests do no
 - [ ] Sharing enabled.
 - [ ] Installation link works on a site outside the contributor's development site.
 - [ ] Site administrator can install the app.
-- [ ] Project navigation entry appears.
+- [ ] Engineering Flow Orchestrator appears in Jira global navigation.
+- [ ] The global page opens without requiring a project-specific installation context.
 - [ ] Required permissions are explained.
 - [ ] Sample data or prepared-site instructions are tested.
 - [ ] README and judge setup match the final application.
