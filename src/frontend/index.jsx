@@ -19,7 +19,9 @@ import ForgeReconciler, {
 import { invoke } from "@forge/bridge";
 import { COVERAGE_STATUS, DEFAULT_LOOKBACK_DAYS } from "../shared/contracts.mjs";
 import {
+  getPreviouslySubmittedClusterIds,
   invokeApprovalOnce,
+  toggleSingleApprovalSelection,
   validateApprovalReview
 } from "./approval-validation.mjs";
 import { creationBadgeAppearance, deriveApprovalResultView, getIntentConflictFields } from "./approval-results.mjs";
@@ -247,8 +249,10 @@ function App() {
 
   const [approvalLoading, setApprovalLoading] = useState(false);
   const [approvalError, setApprovalError] = useState("");
-  const [approvalResult, setApprovalResult] = useState(null);
-  const [lastApprovalPayload, setLastApprovalPayload] = useState(null);
+  const [approvalRuns, setApprovalRuns] = useState([]);
+  const approvalResult = approvalRuns.length
+    ? approvalRuns[approvalRuns.length - 1].result
+    : null;
 
   useEffect(() => {
     let active = true;
@@ -424,6 +428,11 @@ function App() {
     );
   }, [analysis]);
 
+  const previouslySubmittedClusterIds = useMemo(
+    () => getPreviouslySubmittedClusterIds(approvalRuns),
+    [approvalRuns]
+  );
+
   const eligibleClusters = useMemo(() => {
     if (!analysisComplete) return [];
 
@@ -439,7 +448,7 @@ function App() {
   }, [analysis, analysisComplete, clusters, recommendationsByCluster]);
 
   const selectedApprovalClusters = eligibleClusters.filter((cluster) =>
-    selectedForApproval.includes(cluster.id)
+    !previouslySubmittedClusterIds.has(cluster.id) && selectedForApproval.includes(cluster.id)
   );
 
   const projectOptions = projects.map((project) => ({
@@ -475,9 +484,8 @@ function App() {
     setOwners({});
     setSummaries({});
     setSelectedForApproval([]);
-    setApprovalResult(null);
+    setApprovalRuns([]);
     setApprovalError("");
-    setLastApprovalPayload(null);
     setStage(0);
   }
 
@@ -565,11 +573,8 @@ function App() {
   }
 
   function toggleApprovalSelection(clusterId) {
-    setSelectedForApproval((current) => (
-      current.includes(clusterId)
-        ? current.filter((id) => id !== clusterId)
-        : [...current, clusterId]
-    ));
+    if (previouslySubmittedClusterIds.has(clusterId)) return;
+    setSelectedForApproval((current) => toggleSingleApprovalSelection(current, clusterId));
   }
 
   function makeApprovalPayload() {
@@ -588,7 +593,6 @@ function App() {
 
   function validateReview() {
     return validateApprovalReview({
-      approvalResult,
       analysis,
       engineeringProjectKey,
       selectedApprovalClusters,
@@ -604,7 +608,7 @@ function App() {
     });
   }
 
-  async function submitApproval(payload, isRetry = false) {
+  async function submitApproval(payload, isRetry = false, retryRunIndex = -1) {
     if (approvalInFlightRef.current) return;
     setApprovalLoading(true);
     setApprovalError("");
@@ -627,9 +631,22 @@ function App() {
       if (!result || !Array.isArray(result.created) || !Array.isArray(result.failures) || !Array.isArray(result.pending) || !Array.isArray(result.conflicts)) {
         throw new Error("The approval response did not contain the required created, failures, pending and conflicts results.");
       }
-      setApprovalResult(result);
-      setLastApprovalPayload(payload);
-      if (!isRetry) setStage(3);
+      if (isRetry) {
+        if (Number.isInteger(retryRunIndex) && retryRunIndex >= 0) {
+          setApprovalRuns((current) => current.map((run, index) => (
+            index === retryRunIndex ? { ...run, result } : run
+          )));
+        }
+      } else {
+        setApprovalRuns((current) => [...current, { payload, result }]);
+        const hasTrackedOperation =
+          result.created.length > 0 ||
+          result.pending.length > 0 ||
+          result.conflicts.length > 0 ||
+          result.failures.some((failure) => failure?.stage !== "validation" && failure?.clusterId);
+        if (hasTrackedOperation) setSelectedForApproval([]);
+        setStage(3);
+      }
     } catch (error) {
       setApprovalError(error?.message || "The Jira operation failed. Review the error and try again.");
     } finally {
@@ -640,13 +657,13 @@ function App() {
   async function confirmApproval() {
     if (approvalInFlightRef.current) return;
     const payload = makeApprovalPayload();
-    setLastApprovalPayload(payload);
     await submitApproval(payload, false);
   }
 
-  async function retryIncompleteOperations() {
-    if (!lastApprovalPayload) return;
-    await submitApproval(lastApprovalPayload, true);
+  async function retryIncompleteOperations(runIndex) {
+    const run = approvalRuns[runIndex];
+    if (!run?.payload) return;
+    await submitApproval(run.payload, true, runIndex);
   }
 
   const customerProjectName = getProjectOption(projects, customerProjectKey)?.label ?? customerProjectKey;
@@ -667,12 +684,10 @@ function App() {
     ...toArray(coverage.activeWork?.warnings)
   ];
   const warnings = [...toArray(coverage.warnings), ...sourceCoverageWarnings];
-  const approvalView = deriveApprovalResultView(
-    approvalResult ?? { created: [], failures: [], pending: [] }
-  );
-  const createdResults = approvalView.operations;
-  const failedResults = approvalView.failures;
-  const hasRetryableFailures = approvalView.canRetry;
+  const approvalRunViews = approvalRuns.map((run, index) => ({
+    index,
+    view: deriveApprovalResultView(run.result)
+  }));
 
   function renderStepNavigation() {
     return (
@@ -1021,13 +1036,18 @@ function App() {
     const ownerId = selectedOwner(cluster);
     const currentOwner = assignableUsers.find((user) => user.accountId === ownerId);
     const selected = selectedForApproval.includes(cluster.id);
+    const alreadySubmitted = previouslySubmittedClusterIds.has(cluster.id);
 
     return (
       <Box xcss={cardStyles} key={cluster.id}>
         <Stack space="space.150">
           <Inline alignBlock="center" spread="space-between" shouldWrap>
             <Heading size="small">{cluster.title}</Heading>
-            {selected ? <Lozenge appearance="success">Selected for approval</Lozenge> : <Lozenge appearance="neutral">Not selected</Lozenge>}
+            {selected
+              ? <Lozenge appearance="success">Selected for approval</Lozenge>
+              : alreadySubmitted
+                ? <Lozenge appearance="warning">Already submitted</Lozenge>
+                : <Lozenge appearance="neutral">Not selected</Lozenge>}
           </Inline>
           <Text color="color.text.subtle">{cluster.ticketCount} customer tickets. {listText(cluster.customerIssueKeys)}</Text>
           {hasSupportedOwner ? (
@@ -1063,6 +1083,11 @@ function App() {
                   id={"summary-" + cluster.id}
                 />
               </LabeledField>
+              {alreadySubmitted ? (
+                <SectionMessage appearance="information" title="Approval already submitted">
+                  <Text>This cluster already has an operation result from this analysis. Review that saved result below; it cannot be selected for another create.</Text>
+                </SectionMessage>
+              ) : null}
               <Inline space="space.100" shouldWrap>
                 <Button
                   appearance="subtle"
@@ -1072,10 +1097,10 @@ function App() {
                 </Button>
                 <Button
                   appearance={selected ? "default" : "primary"}
-                  isDisabled={!currentOwner}
+                  isDisabled={!currentOwner || alreadySubmitted}
                   onClick={() => toggleApprovalSelection(cluster.id)}
                 >
-                  {selected ? "Remove from approval" : "Select for approval"}
+                  {alreadySubmitted ? "Already submitted" : selected ? "Remove from approval" : "Select for approval"}
                 </Button>
               </Inline>
             </>
@@ -1132,6 +1157,9 @@ function App() {
     return (
       <Stack space="space.200">
         <Heading size="medium">Review allocations</Heading>
+        <SectionMessage appearance="information" title="One cluster per approval">
+          <Text>Select one cluster at a time. After its result is returned, you can approve a different cluster from this same analysis; earlier results stay available for review and recovery.</Text>
+        </SectionMessage>
         {!analysisComplete ? (
           <SectionMessage appearance="warning" title="Allocation is disabled">
             <Text>Complete analysis coverage is required before uncovered clusters can receive owner recommendations. Any raw no-match result is shown as incomplete until coverage is complete.</Text>
@@ -1220,9 +1248,11 @@ function App() {
     );
   }
 
-  function renderApprovalResults() {
-    if (!approvalResult) return null;
-
+  function renderApprovalResults(approvalView, runIndex) {
+    if (!approvalView) return null;
+    const createdResults = approvalView.operations;
+    const failedResults = approvalView.failures;
+    const hasRetryableFailures = approvalView.canRetry;
     const otherFailures = failedResults.filter((failure) =>
       failure.stage !== "assign" &&
       failure.stage !== "link" &&
@@ -1233,7 +1263,7 @@ function App() {
 
     return (
       <Stack space="space.150">
-        <Heading size="medium">Jira operation results</Heading>
+        <Heading size="medium">Jira operation results · approval {runIndex + 1}</Heading>
         {approvalView.activePending.length ? (
           <SectionMessage appearance="warning" title="Another approval is already processing">
             <Stack space="space.050">
@@ -1277,15 +1307,29 @@ function App() {
             </SectionMessage>
           );
         })}
-        {approvalView.reconciliationRequired.map((operation) => (
-          <SectionMessage appearance="error" title="Manual reconciliation required" key={operation.clusterId}>
-            <Stack space="space.050">
-              <Text>{operation.message || "The original Jira create outcome is uncertain and the idempotency marker has not been confirmed."}</Text>
-              <Text>Do not submit another issue-creation attempt. The marker result is inconclusive, so the existing Jira state must be checked before proceeding.</Text>
-              {operation.code ? <Text>Reference: {operation.code}</Text> : null}
-            </Stack>
-          </SectionMessage>
-        ))}
+        {approvalView.reconciliationRequired.map((operation) => {
+          const duplicateMarker = operation.code === "jira_duplicate_marker";
+          const emptyMarkerSearch = operation.code === "jira_marker_not_visible";
+          const title = duplicateMarker
+            ? "Duplicate marker requires manual inspection"
+            : emptyMarkerSearch
+              ? "Marker search is inconclusive"
+              : "Create outcome requires reconciliation";
+          const guidance = duplicateMarker
+            ? "Multiple Jira issues were found with the same idempotency marker. Inspect the matching issues manually and determine which issue represents this operation. Do not create another issue."
+            : emptyMarkerSearch
+              ? "The marker search returned no visible match. Jira search visibility can lag behind creation, so an empty result is inconclusive and does not prove that the issue was not created. Do not create another issue."
+              : "The original create outcome cannot be confirmed. Reconcile the saved operation and Jira state before taking further action. Do not create another issue.";
+          return (
+            <SectionMessage appearance="error" title={title} key={operation.clusterId}>
+              <Stack space="space.050">
+                {operation.message ? <Text>{operation.message}</Text> : null}
+                <Text>{guidance}</Text>
+                {operation.code ? <Text>Reference: {operation.code}</Text> : null}
+              </Stack>
+            </SectionMessage>
+          );
+        })}
         {createdResults.map((operation) => {
           const item = operation.item;
           const assignmentFailure = operation.failures.find((failure) => failure.stage === "assign");
@@ -1416,8 +1460,8 @@ function App() {
             <Text>The resolver returned no created issue, pending operation or failure. Check the Jira project before submitting another approval.</Text>
           </SectionMessage>
         ) : null}
-        {hasRetryableFailures && lastApprovalPayload ? (
-          <Button appearance="primary" onClick={retryIncompleteOperations} isDisabled={approvalLoading || approvalView.activePending.length > 0 || approvalView.reconciliationRequired.length > 0 || approvalView.conflicts.length > 0}>
+        {hasRetryableFailures && approvalRuns[runIndex]?.payload ? (
+          <Button appearance="primary" onClick={() => retryIncompleteOperations(runIndex)} isDisabled={approvalLoading || approvalView.activePending.length > 0 || approvalView.reconciliationRequired.length > 0 || approvalView.conflicts.length > 0}>
             Retry unfinished operations
           </Button>
         ) : null}
@@ -1435,13 +1479,21 @@ function App() {
     return (
       <Stack space="space.200">
         <Heading size="medium">Confirm Jira changes</Heading>
-        {!approvalResult ? (
+        {!approvalRuns.length ? (
           <SectionMessage appearance="warning" title="No Jira changes have been made yet">
             <Text>
               Review the issue, assignee, linked customer tickets and execution pack. Jira writes happen only after you select Create and assign below.
             </Text>
           </SectionMessage>
-        ) : null}
+        ) : selectedApprovalClusters.length ? (
+          <SectionMessage appearance="information" title="Earlier approval results are retained">
+            <Text>This approval covers only the currently selected cluster. Previous operation results remain below, with their own recovery actions.</Text>
+          </SectionMessage>
+        ) : (
+          <SectionMessage appearance="information" title="Previous approval results are retained">
+            <Text>To approve another cluster, return to allocations and select a different cluster from this same analysis. Clusters with an existing operation response cannot be submitted again.</Text>
+          </SectionMessage>
+        )}
         {approvalError ? (
           <SectionMessage appearance="error" title="Approval could not be completed">
             <Text>{approvalError}</Text>
@@ -1524,7 +1576,7 @@ function App() {
         ) : (
           <Stack space="space.200">
             <Heading size="small">
-              Create {selectedApprovalClusters.length} engineering issue{selectedApprovalClusters.length === 1 ? "" : "s"} and link {selectedTicketCount} customer ticket{selectedTicketCount === 1 ? "" : "s"}
+              Create one engineering issue and link {selectedTicketCount} customer ticket{selectedTicketCount === 1 ? "" : "s"}
             </Heading>
             {selectedApprovalClusters.map((cluster) => {
               const accountId = selectedOwner(cluster);
@@ -1547,7 +1599,7 @@ function App() {
           </Stack>
         )}
 
-        {validationError && !approvalResult ? (
+        {validationError && selectedApprovalClusters.length ? (
           <SectionMessage appearance="information" title="Complete the review to continue">
             <Text>{validationError}</Text>
           </SectionMessage>
@@ -1564,16 +1616,16 @@ function App() {
             onClick={confirmApproval}
             isDisabled={approvalLoading || Boolean(validationError)}
           >
-            {approvalLoading ? "Creating Jira issues" : "Create and assign"}
+            {approvalLoading ? "Creating Jira issue" : "Create and assign one issue"}
           </Button>
         </Inline>
         {approvalLoading ? (
           <Inline alignBlock="center" space="space.100">
             <Spinner label="Submitting Jira changes" />
-            <Text>Creating issues, assigning owners and linking customer tickets.</Text>
+            <Text>Creating one issue, assigning its owner and linking customer tickets.</Text>
           </Inline>
         ) : null}
-        {renderApprovalResults()}
+        {approvalRunViews.map((run) => renderApprovalResults(run.view, run.index))}
       </Stack>
     );
   }
