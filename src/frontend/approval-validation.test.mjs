@@ -3,9 +3,11 @@ import test from "node:test";
 import { MAX_APPROVED_CLUSTERS_PER_INVOCATION } from "../shared/contracts.mjs";
 
 import {
+  appendApprovalRun,
   getPreviouslySubmittedClusterIds,
   invokeApprovalOnce,
   toggleSingleApprovalSelection,
+  updateApprovalRunResult,
   validateApprovalReview
 } from "./approval-validation.mjs";
 
@@ -124,6 +126,27 @@ test("allocation selection allows only one cluster at a time", () => {
   assert.deepEqual(toggleSingleApprovalSelection(["cluster-1"], "cluster-1"), []);
   assert.deepEqual(toggleSingleApprovalSelection(["cluster-1"], "cluster-2"), ["cluster-2"]);
   assert.deepEqual(toggleSingleApprovalSelection(["cluster-1", "cluster-2"], "cluster-3"), ["cluster-3"]);
+});
+
+test("later approvals append to history and retries replace only their own result", () => {
+  const firstPayload = { analysisId: "analysis-123", approvedClusters: [{ clusterId: "cluster-1" }] };
+  const firstResult = { created: [{ clusterId: "cluster-1", issueKey: "ENG-41" }], pending: [], failures: [], conflicts: [] };
+  const secondPayload = { analysisId: "analysis-123", approvedClusters: [{ clusterId: "cluster-2" }] };
+  const secondResult = { created: [{ clusterId: "cluster-2", issueKey: "ENG-42" }], pending: [], failures: [], conflicts: [] };
+
+  const firstRun = appendApprovalRun([], firstPayload, firstResult);
+  const twoRuns = appendApprovalRun(firstRun, secondPayload, secondResult);
+  assert.equal(twoRuns.length, 2);
+  assert.equal(twoRuns[0].result.created[0].issueKey, "ENG-41");
+  assert.equal(twoRuns[1].result.created[0].issueKey, "ENG-42");
+
+  const retriedFirst = { created: [{ clusterId: "cluster-1", issueKey: "ENG-41", status: "completed" }], pending: [], failures: [], conflicts: [] };
+  const updatedHistory = updateApprovalRunResult(twoRuns, 0, retriedFirst);
+  assert.equal(updatedHistory.length, 2);
+  assert.equal(updatedHistory[0].result.created[0].status, "completed");
+  assert.equal(updatedHistory[1].payload.analysisId, "analysis-123");
+  assert.equal(updatedHistory[1].result.created[0].issueKey, "ENG-42");
+  assert.equal(updateApprovalRunResult(updatedHistory, 9, secondResult), updatedHistory);
 });
 
 test("clusters with prior operation responses cannot be selected for a second create", () => {
