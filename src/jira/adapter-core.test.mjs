@@ -222,7 +222,7 @@ test("listProjects and assignable-user lookup use current-user search resources"
   assert.ok(calls[1].path.includes("projectKeys=ENG"));
 });
 
-test("createEngineeringIssue checks marker before create and reports assignment failure without losing issue", async () => {
+test("createEngineeringIssue persists the issue before the resolver attempts assignment", async () => {
   const { adapter, calls } = makeClient((path, options) => {
     if (path.includes("/search/jql")) return response(200, { issues: [] });
     if (path === "/rest/api/3/issue") return response(201, {
@@ -245,8 +245,8 @@ test("createEngineeringIssue checks marker before create and reports assignment 
 
   assert.equal(result.key, "ENG-99");
   assert.equal(result.issueUrl, "https://example.atlassian.net/browse/ENG-99");
-  assert.equal(result.assignment.success, false);
-  assert.equal(result.assignment.code, "jira_permission_denied");
+  assert.equal(result.assignment, undefined);
+  assert.equal(calls.some((call) => call.path.endsWith("/assignee")), false);
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 1);
   const createPayload = JSON.parse(calls.find((call) => call.path === "/rest/api/3/issue").options.body);
   assert.deepEqual(createPayload.fields.labels, ["efo-cluster-123"]);
@@ -272,7 +272,8 @@ test("createEngineeringIssue reuses an existing marker issue and does not create
 
   assert.equal(result.key, "ENG-88");
   assert.equal(result.reused, true);
-  assert.equal(result.assignment.success, true);
+  assert.equal(result.assignment, undefined);
+  assert.equal(calls.some((call) => call.path.endsWith("/assignee")), false);
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 0);
 });
 
@@ -592,7 +593,11 @@ test("failed assignment can be retried without creating another engineering issu
     idempotencyMarker: "cluster-retry"
   });
   assert.equal(created.key, "ENG-99");
-  assert.equal(created.assignment.success, false);
+  assert.equal(created.assignment, undefined);
+  await assert.rejects(adapter.assignIssue({
+    issueKey: created.key,
+    assigneeAccountId: "dev-a"
+  }), /Assign permission missing/u);
 
   const retried = await adapter.assignIssue({
     issueKey: created.key,
