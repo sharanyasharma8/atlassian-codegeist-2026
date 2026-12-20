@@ -260,6 +260,9 @@ function App() {
 
   const [issueTypeId, setIssueTypeId] = useState("");
   const [linkTypeName, setLinkTypeName] = useState("");
+  const [creationMetadata, setCreationMetadata] = useState({ issueTypes: [], linkTypes: [], truncated: false, warnings: [] });
+  const [creationMetadataLoading, setCreationMetadataLoading] = useState(false);
+  const [creationMetadataError, setCreationMetadataError] = useState("");
 
   const [approvalLoading, setApprovalLoading] = useState(false);
   const [approvalError, setApprovalError] = useState("");
@@ -315,6 +318,52 @@ function App() {
       })
       .finally(() => {
         if (active) setUsersLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [engineeringProjectKey]);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!engineeringProjectKey) {
+      setCreationMetadata({ issueTypes: [], linkTypes: [], truncated: false, warnings: [] });
+      setIssueTypeId("");
+      setLinkTypeName("");
+      setCreationMetadataError("");
+      return () => {
+        active = false;
+      };
+    }
+
+    setCreationMetadataLoading(true);
+    setCreationMetadataError("");
+    setCreationMetadata({ issueTypes: [], linkTypes: [], truncated: false, warnings: [] });
+    setIssueTypeId("");
+    setLinkTypeName("");
+
+    invoke("getProjectCreationMetadata", { projectKey: engineeringProjectKey })
+      .then((result) => {
+        if (!active) return;
+        const issueTypes = toArray(result?.issueTypes);
+        const linkTypes = toArray(result?.linkTypes);
+        setCreationMetadata({
+          issueTypes,
+          linkTypes,
+          truncated: Boolean(result?.truncated),
+          warnings: toArray(result?.warnings)
+        });
+        if (issueTypes.length === 1) setIssueTypeId(issueTypes[0].id);
+        if (linkTypes.length === 1) setLinkTypeName(linkTypes[0].name);
+      })
+      .catch((error) => {
+        if (!active) return;
+        setCreationMetadataError(error?.message || "Unable to load issue creation metadata for this project.");
+      })
+      .finally(() => {
+        if (active) setCreationMetadataLoading(false);
       });
 
     return () => {
@@ -395,6 +444,14 @@ function App() {
   const assignableUserOptions = assignableUsers.map((user) => ({
     label: user.displayName,
     value: user.accountId
+  }));
+  const issueTypeOptions = creationMetadata.issueTypes.map((item) => ({
+    label: item.name,
+    value: item.id
+  }));
+  const linkTypeOptions = creationMetadata.linkTypes.map((item) => ({
+    label: item.name + (item.inward && item.outward ? " (" + item.inward + " / " + item.outward + ")" : ""),
+    value: item.name
   }));
 
   function resetAnalysis() {
@@ -482,7 +539,7 @@ function App() {
       approvedClusters: selectedApprovalClusters.map((cluster) => ({
         clusterId: cluster.id,
         assigneeAccountId: selectedOwner(cluster),
-        summary: (summaries[cluster.id] || "").trim()
+        summary: (summaries[cluster.id] ?? issueSummaryFor(cluster)).trim()
       }))
     };
   }
@@ -492,11 +549,13 @@ function App() {
     if (!analysis?.analysisId) return "The analysis snapshot is missing. Run the analysis again.";
     if (!analysis?.coverage?.analysisComplete) return "The analysis is incomplete. New engineering issues cannot be approved from incomplete results.";
     if (!selectedApprovalClusters.length) return "Select at least one uncovered cluster with a supported owner recommendation.";
-    if (!issueTypeId.trim()) return "Enter the Jira issue type ID configured for the target project.";
-    if (!linkTypeName.trim()) return "Enter the Jira issue link type configured for this site.";
+    if (creationMetadataLoading) return "Wait for Jira issue creation metadata to finish loading.";
+    if (creationMetadataError || creationMetadata.truncated) return creationMetadataError || "Jira issue creation metadata is incomplete. Refresh before approval.";
+    if (!issueTypeId) return "Select an issue type available in the target project.";
+    if (!linkTypeName) return "Select an issue link type configured on this Jira site.";
     for (const cluster of selectedApprovalClusters) {
       if (!selectedOwner(cluster)) return "Select a developer for " + cluster.title + ".";
-      if (!(summaries[cluster.id] || "").trim()) return "Enter an issue summary for " + cluster.title + ".";
+      if (!(summaries[cluster.id] ?? issueSummaryFor(cluster)).trim()) return "Enter an issue summary for " + cluster.title + ".";
     }
     return "";
   }
@@ -1128,30 +1187,42 @@ function App() {
           <Stack space="space.150">
             <Heading size="small">Write configuration</Heading>
             <Text>Target project: {engineeringProjectName}</Text>
-            <Field
-              id="jira-issue-type"
-              label="Jira issue type ID"
-              help="Enter the issue type ID configured for this project. The current shared resolver contract does not expose an issue-type options lookup, so this value is not guessed."
-            >
-              <Textfield
-                value={issueTypeId}
-                onChange={(event) => setIssueTypeId(event.target.value)}
-                placeholder="Enter issue type ID"
+            <Stack space="space.050">
+              <Label labelFor="jira-issue-type">Jira issue type</Label>
+              <Select
                 id="jira-issue-type"
+                options={issueTypeOptions}
+                value={issueTypeOptions.find((option) => option.value === issueTypeId) ?? null}
+                onChange={(option) => setIssueTypeId(option?.value ?? "")}
+                placeholder={creationMetadataLoading ? "Loading issue types" : "Select an issue type"}
+                isDisabled={creationMetadataLoading || Boolean(creationMetadataError) || creationMetadata.truncated}
+                isSearchable
               />
-            </Field>
-            <Field
-              id="jira-link-type"
-              label="Jira issue link type"
-              help="Enter the link type name configured on this Jira site. The value is not guessed."
-            >
-              <Textfield
-                value={linkTypeName}
-                onChange={(event) => setLinkTypeName(event.target.value)}
-                placeholder="Enter issue link type name"
+              <Text color="color.text.subtle">Only issue types available for creation in the selected engineering project are shown.</Text>
+            </Stack>
+            <Stack space="space.050">
+              <Label labelFor="jira-link-type">Jira issue link type</Label>
+              <Select
                 id="jira-link-type"
+                options={linkTypeOptions}
+                value={linkTypeOptions.find((option) => option.value === linkTypeName) ?? null}
+                onChange={(option) => setLinkTypeName(option?.value ?? "")}
+                placeholder={creationMetadataLoading ? "Loading link types" : "Select a link type"}
+                isDisabled={creationMetadataLoading || Boolean(creationMetadataError)}
+                isSearchable
               />
-            </Field>
+              <Text color="color.text.subtle">The selected relationship records a Jira link; it does not imply resolution.</Text>
+            </Stack>
+            {creationMetadataError ? (
+              <SectionMessage appearance="error" title="Jira creation options could not be loaded">
+                <Text>{creationMetadataError}</Text>
+              </SectionMessage>
+            ) : null}
+            {creationMetadata.truncated ? (
+              <SectionMessage appearance="warning" title="Jira creation options are incomplete">
+                <Text>Refresh project metadata before approving any changes.</Text>
+              </SectionMessage>
+            ) : null}
           </Stack>
         </Box>
 
