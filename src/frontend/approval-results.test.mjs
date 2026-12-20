@@ -250,6 +250,8 @@ test("duplicate-marker reconciliation state from the resolver never offers ordin
   assert.equal(view.retryableCreatePending.length, 0);
   assert.equal(view.reconciliationRequired.length, 1);
   assert.equal(view.reconciliationRequired[0].code, "jira_duplicate_marker");
+  assert.equal(view.reconciliationRequired[0].outcomeUnknown, false);
+  assert.equal(view.reconciliationRequired[0].reconciliationRequired, true);
   assert.equal(view.canRetry, false);
 });
 
