@@ -34,7 +34,9 @@ Engineering managers and technical leads who coordinate customer-facing problem 
 
 ## Architecture
 
-The intended application uses Atlassian Forge and Jira Cloud REST APIs. The application retrieves Jira data in the current user's permission context. The analysis path is designed to use the same normalization, clustering, matching and recommendation functions for live Jira records and synthetic fixtures.
+The intended application uses an Atlassian Forge Jira global page and Jira Cloud REST APIs. The frontend calls the shared resolver API. Jira reads and writes run in the current user's permission context. The analysis path uses the same normalization, clustering, matching and recommendation functions for live Jira records and synthetic fixtures.
+
+The shared resolver and payload contract is documented in [docs/IMPLEMENTATION_CONTRACT.md](docs/IMPLEMENTATION_CONTRACT.md) on the architecture workstream.
 
 See [Architecture](docs/ARCHITECTURE.md) for the product data flow and evidence rules.
 
@@ -98,4 +100,4 @@ See [Judge setup instructions](docs/JUDGE_SETUP.md). The document contains place
 
 ## Project status
 
-The fixtures and submission documentation are prepared on the Account 5 workstream branch. The live Forge application, resolver contracts, production installation link and end-to-end application test results are not confirmed by this workstream.
+The fixtures and submission documentation are prepared on the Account 5 workstream branch. The shared resolver contract and request validators are available on the architecture workstream. The live Forge application, Jira adapter, frontend, resolver implementation, production installation link and end-to-end write test results are not yet confirmed.
