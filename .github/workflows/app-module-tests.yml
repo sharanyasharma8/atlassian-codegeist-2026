@@ -45,7 +45,7 @@ jobs:
           fi
       - name: Check frontend for undefined variables
         run: |
-          npx --yes eslint@9 --no-config-lookup --config src/frontend/eslint.config.mjs src/frontend/index.jsx
+          npx --yes eslint@10.17.0 --no-config-lookup --config src/frontend/eslint.config.mjs src/frontend/index.jsx
           node --check src/frontend/approval-validation.mjs
           node --check src/frontend/eslint.config.mjs
       - name: Check shared and backend module syntax
