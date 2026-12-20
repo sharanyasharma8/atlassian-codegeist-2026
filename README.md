@@ -62,7 +62,7 @@ The frontend invokes the shared resolver. Jira REST operations execute in the cu
 
 The implementation contract is in [docs/IMPLEMENTATION_CONTRACT.md](docs/IMPLEMENTATION_CONTRACT.md). The data flow and evidence rules are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-The approval reservation model and its Forge storage configuration are documented in [the approval reservation design](docs/APPROVAL_STORAGE.md). The corresponding resolver recovery changes are still under review in PR #21 and are not part of the accepted main baseline. Frontend approval validation and result-state handling are under review in PRs #20 and #23. Treat these behaviors as integrated only after the source changes merge and the combined workflow passes. Live Forge storage behavior still requires a test-site acceptance run.
+The approval reservation model and its Forge storage configuration are documented in [the approval reservation design](docs/APPROVAL_STORAGE.md). The remaining implementation and regression work is under review in PRs #20, #21, #23, #24 and #25. PR #20 covers frontend approval validation and duplicate-click protection. PR #21 covers approval reservation, intent conflicts, recovery and the one-cluster invocation limit. PR #23 covers approval-result, conflict and reconciliation rendering. PR #24 extends adapter handling for duplicate and uncertain Jira creates and records a request-count audit. PR #25 checks fixture-driven analysis against independent ground truth. These branches are not yet part of the accepted main baseline. Treat their combined behavior as integrated only after the changes are in main and the integrated workflow passes. Live Forge storage behavior still requires a test-site acceptance run.
 
 ## Synthetic data
 
