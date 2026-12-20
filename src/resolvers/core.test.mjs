@@ -477,6 +477,189 @@ test("different summaries across snapshots return an explicit intent conflict", 
   assert.equal(second.conflicts[0].submittedIntent.summary, "Investigate billing failures");
 });
 
+test("issue type changes are returned with saved and submitted intent values", async () => {
+  let creates = 0;
+  const { handlers } = makeHarness({
+    async listIssueTypes() {
+      return {
+        issueTypes: [
+          { id: "100", name: "Bug" },
+          { id: "101", name: "Task" }
+        ],
+        truncated: false,
+        warnings: []
+      };
+    },
+    async createEngineeringIssue() {
+      creates += 1;
+      return { key: "ENG-99", reused: false };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues(input) {
+      return input.customerIssueKeys.map((customerIssueKey) => ({ customerIssueKey, success: true }));
+    }
+  });
+  const firstAnalysis = await handlers.getDashboardData(scope, context);
+  const secondAnalysis = await handlers.getDashboardData(scope, context);
+  await handlers.approveRecommendations(approvalPayload(firstAnalysis.analysisId), context);
+  const changedPayload = approvalPayload(secondAnalysis.analysisId);
+  changedPayload.issueTypeId = "101";
+  const result = await handlers.approveRecommendations(changedPayload, context);
+
+  assert.equal(creates, 1);
+  assert.deepEqual(result.conflicts[0].changedFields, [{
+    field: "issueTypeId",
+    savedValue: "100",
+    submittedValue: "101"
+  }]);
+  assert.equal(result.conflicts[0].existingIntent.issueTypeId, "100");
+  assert.equal(result.conflicts[0].submittedIntent.issueTypeId, "101");
+});
+
+test("link type changes are returned with saved and submitted intent values", async () => {
+  let creates = 0;
+  const { handlers } = makeHarness({
+    async listIssueLinkTypes() {
+      return {
+        linkTypes: [
+          { id: "1", name: "Relates", inward: "relates to", outward: "relates to" },
+          { id: "2", name: "Blocks", inward: "is blocked by", outward: "blocks" }
+        ]
+      };
+    },
+    async createEngineeringIssue() {
+      creates += 1;
+      return { key: "ENG-99", reused: false };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues(input) {
+      return input.customerIssueKeys.map((customerIssueKey) => ({ customerIssueKey, success: true }));
+    }
+  });
+  const firstAnalysis = await handlers.getDashboardData(scope, context);
+  const secondAnalysis = await handlers.getDashboardData(scope, context);
+  await handlers.approveRecommendations(approvalPayload(firstAnalysis.analysisId), context);
+  const changedPayload = approvalPayload(secondAnalysis.analysisId);
+  changedPayload.linkTypeName = "blocks";
+  const result = await handlers.approveRecommendations(changedPayload, context);
+
+  assert.equal(creates, 1);
+  assert.deepEqual(result.conflicts[0].changedFields, [{
+    field: "linkTypeName",
+    savedValue: "relates to",
+    submittedValue: "blocks"
+  }]);
+  assert.equal(result.conflicts[0].existingIntent.linkTypeName, "relates to");
+  assert.equal(result.conflicts[0].submittedIntent.linkTypeName, "blocks");
+});
+
+test("customer issue-key changes across snapshots are returned in full", async () => {
+  let creates = 0;
+  const { handlers, records } = makeHarness({
+    async createEngineeringIssue() {
+      creates += 1;
+      return { key: "ENG-99", reused: false };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues(input) {
+      return input.customerIssueKeys.map((customerIssueKey) => ({ customerIssueKey, success: true }));
+    }
+  });
+  const firstAnalysis = await handlers.getDashboardData(scope, context);
+  const secondAnalysis = await handlers.getDashboardData(scope, context);
+  await handlers.approveRecommendations(approvalPayload(firstAnalysis.analysisId), context);
+
+  for (const [key, snapshot] of records.entries()) {
+    if (snapshot.analysisId === secondAnalysis.analysisId) {
+      snapshot.clusters[0].customerIssueKeys = ["SUP-1", "SUP-3"];
+      records.set(key, snapshot);
+    }
+  }
+
+  const result = await handlers.approveRecommendations(
+    approvalPayload(secondAnalysis.analysisId),
+    context
+  );
+
+  assert.equal(creates, 1);
+  assert.deepEqual(result.conflicts[0].changedFields, [{
+    field: "customerIssueKeys",
+    savedValue: ["SUP-1", "SUP-2"],
+    submittedValue: ["SUP-1", "SUP-3"]
+  }]);
+  assert.deepEqual(result.conflicts[0].existingIntent.customerIssueKeys, ["SUP-1", "SUP-2"]);
+  assert.deepEqual(result.conflicts[0].submittedIntent.customerIssueKeys, ["SUP-1", "SUP-3"]);
+});
+
+test("multiple approved clusters are rejected before any Jira approval calls", async () => {
+  const { handlers, calls } = makeHarness();
+  const analysis = await handlers.getDashboardData(scope, context);
+  const payload = approvalPayload(analysis.analysisId);
+  payload.approvedClusters.push({
+    clusterId: "cluster-extra",
+    assigneeAccountId: "dev-2",
+    summary: "Investigate another customer issue"
+  });
+  const callsBeforeApproval = calls.length;
+
+  const result = await handlers.approveRecommendations(payload, context);
+
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0].code, "approval_cluster_limit_exceeded");
+  assert.equal(result.failures[0].maxApprovedClusters, 1);
+  assert.equal(result.failures[0].submittedClusterCount, 2);
+  assert.deepEqual(result.failures[0].clusterIds, [cluster.id, "cluster-extra"]);
+  assert.equal(calls.length, callsBeforeApproval);
+});
+
+test("duplicate-marker reconciliation-required errors persist needs_reconciliation without retrying create", async () => {
+  let createCalls = 0;
+  let reconcileCalls = 0;
+  const { handlers, approvals, advanceTime } = makeHarness({
+    async createEngineeringIssue() {
+      createCalls += 1;
+      const error = new Error("Multiple Jira issues carry this idempotency marker.");
+      error.code = "jira_duplicate_marker";
+      error.reconciliationRequired = true;
+      throw error;
+    },
+    async reconcileEngineeringIssue() {
+      reconcileCalls += 1;
+      return {
+        status: "inconclusive",
+        code: "jira_duplicate_marker",
+        message: "Multiple marker matches require manual reconciliation."
+      };
+    }
+  });
+  const analysis = await handlers.getDashboardData(scope, context);
+  const first = await handlers.approveRecommendations(approvalPayload(analysis.analysisId), context);
+  const saved = [...approvals.values()][0];
+
+  assert.equal(createCalls, 1);
+  assert.equal(saved.status, "needs_reconciliation");
+  assert.equal(saved.creation.status, "needs_reconciliation");
+  assert.equal(saved.creation.reconciliationRequired, true);
+  assert.equal(saved.creation.outcomeUnknown, false);
+  assert.equal(first.failures[0].stage, "reconcile");
+  assert.equal(first.failures[0].code, "jira_duplicate_marker");
+  assert.equal(first.pending[0].status, "needs_reconciliation");
+
+  advanceTime(6 * 60 * 1000);
+  const retry = await handlers.approveRecommendations(approvalPayload(analysis.analysisId), context);
+  assert.equal(createCalls, 1);
+  assert.equal(reconcileCalls, 1);
+  assert.equal(retry.failures[0].stage, "reconcile");
+  assert.equal(retry.failures[0].code, "jira_duplicate_marker");
+  assert.equal(retry.pending[0].status, "needs_reconciliation");
+});
+
 test("concurrent initial claims are serialized and only one manager creates the issue", async () => {
   let releaseCreate;
   let createStarted;
