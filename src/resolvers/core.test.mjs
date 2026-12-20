@@ -711,6 +711,13 @@ test("duplicate-marker reconciliation-required errors persist needs_reconciliati
   assert.equal(first.failures[0].stage, "reconcile");
   assert.equal(first.failures[0].code, "jira_duplicate_marker");
   assert.equal(first.pending[0].status, "needs_reconciliation");
+  assert.deepEqual(first.pending[0].creation, {
+    status: "needs_reconciliation",
+    outcomeUnknown: false,
+    reconciliationRequired: true,
+    code: "jira_duplicate_marker",
+    message: "Multiple Jira issues carry this idempotency marker."
+  });
 
   advanceTime(6 * 60 * 1000);
   const retry = await handlers.approveRecommendations(approvalPayload(analysis.analysisId), context);
@@ -719,6 +726,13 @@ test("duplicate-marker reconciliation-required errors persist needs_reconciliati
   assert.equal(retry.failures[0].stage, "reconcile");
   assert.equal(retry.failures[0].code, "jira_duplicate_marker");
   assert.equal(retry.pending[0].status, "needs_reconciliation");
+  assert.deepEqual(retry.pending[0].creation, {
+    status: "needs_reconciliation",
+    outcomeUnknown: false,
+    reconciliationRequired: true,
+    code: "jira_duplicate_marker",
+    message: "Multiple marker matches require manual reconciliation."
+  });
 });
 
 test("concurrent initial claims are serialized and only one manager creates the issue", async () => {
@@ -952,12 +966,27 @@ test("lost create response plus empty marker search stays needs_reconciliation a
   const payload = approvalPayload(analysis.analysisId);
   const first = await handlers.approveRecommendations(payload, context);
   assert.equal([...approvals.values()][0].creation.status, "needs_reconciliation");
+  assert.deepEqual(first.pending[0].creation, {
+    status: "needs_reconciliation",
+    outcomeUnknown: true,
+    reconciliationRequired: false,
+    code: "jira_network_error",
+    message: "Jira may have created the issue before the response was lost."
+  });
+  assert.equal(first.failures[0].stage, "reconcile");
   assert.equal(createCalls, 1);
 
   advanceTime(6 * 60 * 1000);
   const retry = await handlers.approveRecommendations(payload, context);
   assert.equal(retry.pending[0].status, "needs_reconciliation");
   assert.equal(retry.failures[0].stage, "reconcile");
+  assert.deepEqual(retry.pending[0].creation, {
+    status: "needs_reconciliation",
+    outcomeUnknown: true,
+    reconciliationRequired: false,
+    code: "jira_marker_not_visible",
+    message: "No marker result is visible yet."
+  });
   assert.equal(createCalls, 1);
   assert.equal(reconcileCalls, 1);
 });
