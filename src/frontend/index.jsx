@@ -94,9 +94,6 @@ function priorityMix(cluster) {
     : "Not available";
 }
 
-function recommendationFor(data, clusterId) {
-  return toArray(data?.recommendations).find((item) => item.clusterId === clusterId) ?? null;
-}
 
 function relatedEvidence(developer, clusterId) {
   const evidence = developer?.historicalEvidenceByCluster?.[clusterId];
@@ -172,10 +169,10 @@ function Metric({ label, value, detail }) {
   );
 }
 
-function Field({ label, children, help }) {
+function Field({ label, id, children, help }) {
   return (
     <Stack space="space.050">
-      <Label>{label}</Label>
+      <Label labelFor={id}>{label}</Label>
       {children}
       {help ? <Text color="color.text.subtle">{help}</Text> : null}
     </Stack>
@@ -477,6 +474,7 @@ function App() {
   }
 
   function validateReview() {
+    if (approvalResult) return "This approval has already been submitted. Use Retry unfinished operations if any operation failed, or run a new analysis.";
     if (!analysis?.analysisId) return "The analysis snapshot is missing. Run the analysis again.";
     if (!analysis?.coverage?.analysisComplete) return "The analysis is incomplete. New engineering issues cannot be approved from incomplete results.";
     if (!selectedApprovalClusters.length) return "Select at least one uncovered cluster with a supported owner recommendation.";
@@ -560,7 +558,7 @@ function App() {
             ) : null}
             <Inline space="space.200" shouldWrap>
               <Box>
-                <Field label="Customer project">
+                <Field label="Customer project" id="customer-project">
                   <Select
                     options={projectOptions}
                     value={getProjectOption(projects, customerProjectKey)}
@@ -569,13 +567,14 @@ function App() {
                       resetAnalysis();
                     }}
                     placeholder="Select customer project"
+                    id="customer-project"
                     isDisabled={projectsLoading}
                     isSearchable
                   />
                 </Field>
               </Box>
               <Box>
-                <Field label="Engineering project">
+                <Field label="Engineering project" id="engineering-project">
                   <Select
                     options={projectOptions}
                     value={getProjectOption(projects, engineeringProjectKey)}
@@ -584,13 +583,14 @@ function App() {
                       resetAnalysis();
                     }}
                     placeholder="Select engineering project"
+                    id="engineering-project"
                     isDisabled={projectsLoading}
                     isSearchable
                   />
                 </Field>
               </Box>
               <Box>
-                <Field label="Analysis time window">
+                <Field label="Analysis time window" id="analysis-window">
                   <Select
                     options={LOOKBACK_OPTIONS}
                     value={LOOKBACK_OPTIONS.find((option) => option.value === String(lookbackDays))}
@@ -599,6 +599,7 @@ function App() {
                       resetAnalysis();
                     }}
                     isSearchable={false}
+                    id="analysis-window"
                   />
                 </Field>
               </Box>
@@ -853,7 +854,7 @@ function App() {
               <SectionMessage appearance="information" title="Original recommendation">
                 <Text>{recommendation.explanation}</Text>
               </SectionMessage>
-              <Field label="Primary developer">
+              <Field label="Primary developer" id={"owner-" + cluster.id}>
                 <Select
                   options={assignableUserOptions}
                   value={currentOwner ? { label: currentOwner.displayName, value: currentOwner.accountId } : null}
@@ -861,6 +862,7 @@ function App() {
                     setOwners((current) => ({ ...current, [cluster.id]: option?.value ?? "" }));
                   }}
                   placeholder={usersLoading ? "Loading assignable users" : "Select a developer"}
+                  id={"owner-" + cluster.id}
                   isDisabled={usersLoading || assignableUsers.length === 0}
                   isSearchable
                 />
@@ -870,13 +872,14 @@ function App() {
                   <Text>Refresh project access or choose another assignable developer before approving this cluster.</Text>
                 </SectionMessage>
               ) : null}
-              <Field label="Engineering issue summary">
+              <Field label="Engineering issue summary" id={"summary-" + cluster.id}>
                 <Textfield
                   value={summaries[cluster.id] ?? issueSummaryFor(cluster)}
                   onChange={(event) => {
                     setSummaries((current) => ({ ...current, [cluster.id]: event.target.value }));
                   }}
                   maxLength={255}
+                  id={"summary-" + cluster.id}
                 />
               </Field>
               <Button
@@ -991,7 +994,7 @@ function App() {
           <Heading size="small">Execution pack preview</Heading>
           {items.map((item) => (
             <Stack space="space.025" key={item.title}>
-              <Text weight="semibold">{item.title}</Text>
+              <Text as="strong">{item.title}</Text>
               <Text>{item.value}</Text>
             </Stack>
           ))}
@@ -1074,6 +1077,7 @@ function App() {
             <Heading size="small">Write configuration</Heading>
             <Text>Target project: {engineeringProjectName}</Text>
             <Field
+              id="jira-issue-type"
               label="Jira issue type ID"
               help="Enter the issue type ID configured for this project. The current shared resolver contract does not expose an issue-type options lookup, so this value is not guessed."
             >
@@ -1081,9 +1085,11 @@ function App() {
                 value={issueTypeId}
                 onChange={(event) => setIssueTypeId(event.target.value)}
                 placeholder="Enter issue type ID"
+                id="jira-issue-type"
               />
             </Field>
             <Field
+              id="jira-link-type"
               label="Jira issue link type"
               help="Enter the link type name configured on this Jira site. The value is not guessed."
             >
@@ -1091,6 +1097,7 @@ function App() {
                 value={linkTypeName}
                 onChange={(event) => setLinkTypeName(event.target.value)}
                 placeholder="Enter issue link type name"
+                id="jira-link-type"
               />
             </Field>
           </Stack>
