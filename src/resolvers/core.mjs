@@ -255,6 +255,13 @@ function addOperationToResponse(record, response, alreadyProcessed = false) {
       issueKey: record.issueKey,
       leaseExpiresAt: record.leaseExpiresAt,
       originalAssigneeAccountId: record.intent?.assigneeAccountId,
+      creation: {
+        status: record.creation?.status ?? "pending",
+        outcomeUnknown: record.creation?.outcomeUnknown === true,
+        reconciliationRequired: record.creation?.reconciliationRequired === true,
+        code: record.creation?.code ?? null,
+        message: record.creation?.message ?? null
+      },
       note: "This approval is reserved or needs recovery. A retry will resume the saved manager-approved operation."
     });
   }
