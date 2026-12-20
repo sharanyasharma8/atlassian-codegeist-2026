@@ -48,6 +48,7 @@ jobs:
           npx --yes eslint@10.17.0 --no-config-lookup --config src/frontend/eslint.config.mjs src/frontend/index.jsx
           node --check src/frontend/approval-validation.mjs
           node --check src/frontend/approval-results.mjs
+          node --check src/frontend/execution-pack.mjs
           node --check src/frontend/eslint.config.mjs
       - name: Check shared and backend module syntax
         run: |
@@ -83,5 +84,8 @@ jobs:
           fi
           if [ -f src/frontend/approval-results.test.mjs ]; then
             test_files+=(src/frontend/approval-results.test.mjs)
+          fi
+          if [ -f src/frontend/execution-pack.test.mjs ]; then
+            test_files+=(src/frontend/execution-pack.test.mjs)
           fi
           node --test "${test_files[@]}"
