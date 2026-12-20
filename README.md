@@ -40,15 +40,15 @@ The local Node test command for the accepted main baseline is:
 
     node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs
 
-After PRs #20, #21 and #23 are integrated, run the complete suite including frontend regression tests with:
+After PRs #20, #21, #23, #24 and #25 are integrated, run the complete suite including frontend regression tests with:
 
     node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs src/frontend/approval-validation.test.mjs src/frontend/approval-results.test.mjs
 
-PR #20 adds frontend approval validation and its regression tests. PR #21 adds approval reservation and recovery. PR #23 adds approval-result rendering, reconciliation states and their regression tests. The full command above is for the integrated state after those changes are present.
+PR #20 adds frontend approval validation and its regression tests. PR #21 adds approval reservation, intent-conflict handling and recovery. PR #23 adds approval-result rendering, reconciliation states and their regression tests. PR #24 extends Jira adapter handling and tests for duplicate markers and uncertain create outcomes, and includes a request-count audit. PR #25 strengthens fixture testing by running the analysis entry point against independent ground truth. The full command above is for the integrated state after all five PRs are present.
 
 The single integrated workflow is .github/workflows/app-module-tests.yml. It uses Node 26, checks backend module syntax, runs the contract, engine, fixture, resolver, Jira adapter and available frontend regression tests, and bundle-checks the frontend JSX when present. The workflow runs for relevant application changes. Do not add a second workflow for these modules.
 
-The test count in Project status refers to the accepted main baseline. The final combined count must come from a successful main workflow after PRs #20, #21 and #23 have been integrated. Do not add the counts from separate pull request runs.
+The test count in Project status refers to the accepted main baseline. The final combined count must come from a successful main workflow after PRs #20, #21, #23, #24 and #25 have been integrated. Do not add the counts from separate pull request runs.
 
 ### Live Forge and Jira acceptance
 
