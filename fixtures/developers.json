@@ -1,0 +1,27 @@
+{
+  "_fixture": {
+    "synthetic": true
+  },
+  "users": [
+    {
+      "accountId": "demo-account-asha",
+      "displayName": "Asha Rao",
+      "active": true
+    },
+    {
+      "accountId": "demo-account-ravi",
+      "displayName": "Ravi Mehta",
+      "active": true
+    },
+    {
+      "accountId": "demo-account-noor",
+      "displayName": "Noor Khan",
+      "active": true
+    },
+    {
+      "accountId": "demo-account-devika",
+      "displayName": "Devika Iyer",
+      "active": true
+    }
+  ]
+}

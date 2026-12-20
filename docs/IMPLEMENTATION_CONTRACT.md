@@ -78,13 +78,38 @@ Output:
 {
   users: [
     { accountId: "jira-account-id", displayName: "Developer Name", active: true }
+  ],
+  truncated: false,
+  warnings: []
+}
+```
+
+Users must be assignable in the specified destination project. Do not infer assignment eligibility from historical data. The adapter must not silently return an arbitrarily truncated user list. If the documented lookup cap is reached, return `truncated: true` and a warning.
+
+### 3. `getProjectCreationMetadata`
+
+Input:
+
+```js
+{ projectKey: "ENG" }
+```
+
+Output:
+
+```js
+{
+  issueTypes: [
+    { id: "10001", name: "Bug", description: "An error or defect." }
+  ],
+  linkTypes: [
+    { id: "10000", name: "relates to", inward: "relates to", outward: "relates to" }
   ]
 }
 ```
 
-Users must be assignable in the specified destination project. Do not infer assignment eligibility from historical data.
+Return only issue types available for creation in the selected project and the link types configured on the Jira site. The frontend must present these as selections. Managers should not have to guess or manually type Jira IDs and link type names.
 
-### 3. `getDashboardData`
+### 4. `getDashboardData`
 
 Input:
 
@@ -101,6 +126,8 @@ Validation:
 - Both project-key arrays must be non-empty, unique and contain valid strings.
 - `targetProjectKey` must be one of `engineeringProjectKeys`.
 - `lookbackDays` must be an integer from 1 through 365.
+- Customer and engineering project selections must not overlap.
+- The combined selection is limited to four projects per analysis, matching the adapter's explicit Forge invocation budget.
 - Apply a documented per-project retrieval cap. The default demo window is 90 days.
 - Reject requests whose selection cannot be analysed within the Forge invocation budget rather than silently processing an arbitrary subset.
 
@@ -202,7 +229,7 @@ Its output is:
 
 Current engine coverage statuses are `confirmed`, `possible`, `uncovered` and `insufficient_evidence`. The resolver may add `incomplete` when Jira retrieval is truncated or a selected project/history source failed. When analysis is incomplete, an engine `uncovered` result must be presented as `incomplete`, and its owner recommendation must be withheld. Confirmed Jira links remain confirmed recorded links. Possible matches must include a warning that candidate coverage may be incomplete.
 
-### 4. `approveRecommendations`
+### 5. `approveRecommendations`
 
 Input:
 
@@ -270,11 +297,13 @@ Required exports:
 | Function | Input | Output |
 |---|---|---|
 | `listProjects` | `{ query? }` | `{ projects }` |
-| `listAssignableUsers` | `{ projectKey, query? }` | `{ users }` |
+| `listAssignableUsers` | `{ projectKey, query? }` | `{ users, truncated, warnings }` |
+| `listIssueTypes` | `{ projectKey }` | `{ issueTypes }` |
 | `listIssueLinkTypes` | `{}` | `{ linkTypes }` |
 | `fetchDashboardIssues` | Dashboard scope | Normalized source records plus coverage |
-| `createEngineeringIssue` | Project, issue type, summary, ADF description, assignee and idempotency marker | Created issue |
-| `linkCustomerIssues` | Engineering issue key, customer issue keys and link type | Per-customer-issue success/failure |
+| `createEngineeringIssue` | `{ projectKey, issueTypeId, summary, description, assigneeAccountId, idempotencyMarker }` | Created/reused issue plus assignment result |
+| `assignIssue` | `{ issueKey, assigneeAccountId }` | Assignment success/failure, used for retries |
+| `linkCustomerIssues` | `{ engineeringIssueKey, customerIssueKeys, linkTypeName }` | Per-customer-issue success/failure |
 
 `fetchDashboardIssues` returns:
 
@@ -295,6 +324,12 @@ Required exports:
   }
 }
 ```
+
+### Creation metadata
+
+`listIssueTypes({ projectKey })` must retrieve issue types available for creating issues in the selected project. Use Jira's project-scoped create-metadata issue-type endpoint, rather than asking the frontend to guess an ID. Exclude subtask issue types because the product creates one independent engineering issue per problem cluster and does not decompose work into subtasks.
+
+The resolver exposes both issue types and configured Jira link types through `getProjectCreationMetadata({ projectKey })`. The frontend uses the returned IDs/names as select options and still validates the chosen values during approval.
 
 ### Normalized issue shape consumed by the engine
 
@@ -397,9 +432,11 @@ It must not include unsupported skill ratings, availability claims, similarity d
 
 Use KVS for a minimal analysis snapshot and per-cluster approval record. Store the initiating account/site, scope, cluster IDs, customer issue keys, evidence keys, recommended owner, generated time and expiry time. Do not store full Jira descriptions when keys and generated evidence are sufficient.
 
-Use an idempotency marker derived from the stable cluster ID on the created issue, in addition to the KVS approval record. Before retrying a create with an uncertain outcome, look up the marker in the target project. If the issue already exists, reuse it and retry only incomplete assignment/link operations. A repeated completed approval returns the existing result.
+Use a stable marker derived from the engine cluster ID, for example `efo-cluster-abc12345`, as a Jira label on the created issue and alongside the KVS approval record. The adapter checks the marker in the target project before creating. If one issue is found, reuse it. If multiple issues carry the marker, stop and report a duplicate-marker error instead of selecting one arbitrarily. If a create request times out, the next attempt must check the marker before another create request.
 
-The write path must separately report create, assignment and link results. A created issue must never be lost from the result because a later link operation failed. Do not retry a create after a timeout until the marker lookup has been performed.
+`createEngineeringIssue` creates or reuses the issue and attempts assignment, returning the created issue even when assignment fails, with an explicit nested `assignment` result. The adapter also exports `assignIssue` so the resolver can retry a failed assignment without creating another issue. The resolver stores the issue key and operation results in KVS as soon as it can.
+
+The write path must separately report create, assignment and link results. A created issue must never be lost from the result because a later operation failed. On retry, reuse the marker issue, retry assignment only if it is still not assigned to the manager-selected user, and retry only failed customer links. The adapter must make repeated link requests safe so an approval retry cannot create duplicate issue relationships. A repeated completed approval returns the existing result.
 
 ## Integration and tests
 
@@ -425,15 +462,26 @@ Minimum contract tests:
 - One approved cluster creates at most one engineering issue.
 - Partial link failures preserve the created issue and retry only missing links.
 
-## Known project blockers
+## Current project status and remaining blockers
 
-As of the contract audit:
-- The repository has a main branch containing only a one-line README. There is no generated Forge scaffold, `manifest.yml`, `package.json`, lockfile or registered Forge app ID in the repository.
-- The Account 3 analysis engine exists on `work/account-3-analysis-engine` and exports `analyzeEngineeringFlow`, but its branch is not integrated.
-- Account 5 fixtures and submission docs are on draft PR #1 and are not integrated.
-- No Jira adapter or frontend branch is present in the repository.
-- The Forge app must be registered before a valid app ID can be added to `manifest.yml`. Account 1 must create the manifest and package files after the registration/scaffold details are available. Do not commit a fake app ID or a manifest that cannot deploy.
-- The final app cannot be installed or tested end-to-end until the scaffold, adapter, frontend and resolver are integrated and a Jira test site is available.
+The following is integrated into `main`:
+- The shared resolver, Jira adapter, analysis engine and frontend contracts.
+- Dashboard and approval request validators.
+- The deterministic analysis engine, synthetic Jira fixtures and separate ground-truth labels.
+- The engine, fixture-integrity and request-contract test suites.
+- Judge setup, acceptance, demo storyboard and submission documentation.
+
+The Node 26 engine and fixture workflow passed 34 tests with 34 passing and 0 failing. The Node 26 request-contract workflow passed all 8 contract tests.
+
+The remaining application blockers are:
+- No registered Forge application ID, `manifest.yml`, `package.json` or lockfile is present on `main`.
+- The Jira adapter implementation is under review in PR #9. It must pass the adapter test workflow and align its issue-type, assignment and retry behaviour with this contract before integration.
+- The manager-facing frontend is under review in draft PR #6. It must fix the unsupported/unimported form field usage, submit the displayed default summary correctly, and replace manually entered Jira IDs/link names with project creation metadata selects.
+- The Account 1 resolver entry point and the final cross-module integration tests are not yet present.
+- A developer with access to the Atlassian Developer account must install the Forge CLI, authenticate with `forge login`, and register this existing app once using `forge register engineering-flow-orchestrator`. Registration assigns the real app ID and writes it to the manifest. Do not run registration a second time for an already registered app because a new app ID disconnects existing environments and app data.
+- The final app cannot be deployed or tested end-to-end until registration, manifest/package configuration, adapter, resolver and frontend are integrated and Forge lint/deploy plus live Jira acceptance tests pass.
+
+The current execution environment has no Forge CLI installation or Atlassian CLI login. It cannot perform app registration or deploy to an Atlassian site from this session.
 
 ## Official references
 

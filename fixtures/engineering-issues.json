@@ -1,0 +1,439 @@
+{
+  "_fixture": {
+    "synthetic": true,
+    "purpose": "Current engineering candidate set for issue matching."
+  },
+  "startAt": 0,
+  "maxResults": 100,
+  "total": 6,
+  "issues": [
+    {
+      "id": "9201",
+      "key": "ENG-201",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Large CSV export jobs exceed the gateway timeout",
+        "description": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Large export jobs remain in the preparing state and time out when a customer requests a report with more than ten thousand rows. Smaller reports complete normally."
+                }
+              ]
+            }
+          ]
+        },
+        "issuetype": {
+          "id": "10020",
+          "name": "Bug"
+        },
+        "status": {
+          "id": "3",
+          "name": "In Progress",
+          "statusCategory": {
+            "id": 4,
+            "key": "indeterminate",
+            "name": "In Progress"
+          }
+        },
+        "priority": {
+          "id": "2",
+          "name": "High"
+        },
+        "assignee": {
+          "accountId": "demo-account-ravi",
+          "displayName": "Ravi Mehta",
+          "active": true
+        },
+        "reporter": {
+          "accountId": "demo-engineering-lead",
+          "displayName": "Demo Engineering Lead",
+          "active": true
+        },
+        "created": "2026-09-22T09:00:00.000+0000",
+        "updated": "2026-12-18T14:00:00.000+0000",
+        "duedate": "2026-12-24",
+        "resolution": null,
+        "labels": [
+          "reporting"
+        ],
+        "components": [
+          {
+            "id": "203",
+            "name": "Reporting"
+          }
+        ],
+        "issuelinks": [
+          {
+            "id": "91001",
+            "type": {
+              "id": "10000",
+              "name": "Relates",
+              "inward": "relates to",
+              "outward": "relates to"
+            },
+            "inwardIssue": {
+              "id": "10101",
+              "key": "CUST-101",
+              "fields": {
+                "summary": "CSV export stalls on workspaces with more than 10,000 rows"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "9202",
+      "key": "ENG-202",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Connector marks inventory sync complete before quantities are refreshed",
+        "description": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "The inventory connector records a successful run before the stock update transaction has been fully applied. Some warehouse quantity views continue to show stale values after synchronization."
+                }
+              ]
+            }
+          ]
+        },
+        "issuetype": {
+          "id": "10020",
+          "name": "Bug"
+        },
+        "status": {
+          "id": "1",
+          "name": "To Do",
+          "statusCategory": {
+            "id": 2,
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "priority": {
+          "id": "2",
+          "name": "High"
+        },
+        "assignee": {
+          "accountId": "demo-account-asha",
+          "displayName": "Asha Rao",
+          "active": true
+        },
+        "reporter": {
+          "accountId": "demo-engineering-lead",
+          "displayName": "Demo Engineering Lead",
+          "active": true
+        },
+        "created": "2026-10-04T09:00:00.000+0000",
+        "updated": "2026-12-17T14:00:00.000+0000",
+        "duedate": "2026-12-27",
+        "resolution": null,
+        "labels": [
+          "inventory"
+        ],
+        "components": [
+          {
+            "id": "201",
+            "name": "Inventory"
+          }
+        ],
+        "issuelinks": []
+      }
+    },
+    {
+      "id": "9203",
+      "key": "ENG-203",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "One-time login codes expire during outbound email delays",
+        "description": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "The authentication service creates a time-limited code, but delayed delivery can cause the code to expire before the user receives the message."
+                }
+              ]
+            }
+          ]
+        },
+        "issuetype": {
+          "id": "10020",
+          "name": "Bug"
+        },
+        "status": {
+          "id": "3",
+          "name": "In Progress",
+          "statusCategory": {
+            "id": 4,
+            "key": "indeterminate",
+            "name": "In Progress"
+          }
+        },
+        "priority": {
+          "id": "3",
+          "name": "Medium"
+        },
+        "assignee": {
+          "accountId": "demo-account-noor",
+          "displayName": "Noor Khan",
+          "active": true
+        },
+        "reporter": {
+          "accountId": "demo-engineering-lead",
+          "displayName": "Demo Engineering Lead",
+          "active": true
+        },
+        "created": "2026-10-12T09:00:00.000+0000",
+        "updated": "2026-12-15T14:00:00.000+0000",
+        "duedate": "2026-12-22",
+        "resolution": null,
+        "labels": [
+          "identity"
+        ],
+        "components": [
+          {
+            "id": "204",
+            "name": "Identity"
+          }
+        ],
+        "issuelinks": []
+      }
+    },
+    {
+      "id": "9204",
+      "key": "ENG-204",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Invoice PDF access fails for delegated billing users",
+        "description": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Delegated billing users can access invoice metadata but the document endpoint rejects PDF downloads. The issue appears limited to users with delegated access."
+                }
+              ]
+            }
+          ]
+        },
+        "issuetype": {
+          "id": "10020",
+          "name": "Bug"
+        },
+        "status": {
+          "id": "1",
+          "name": "To Do",
+          "statusCategory": {
+            "id": 2,
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "priority": {
+          "id": "3",
+          "name": "Medium"
+        },
+        "assignee": {
+          "accountId": "demo-account-devika",
+          "displayName": "Devika Iyer",
+          "active": true
+        },
+        "reporter": {
+          "accountId": "demo-engineering-lead",
+          "displayName": "Demo Engineering Lead",
+          "active": true
+        },
+        "created": "2026-10-16T09:00:00.000+0000",
+        "updated": "2026-12-10T14:00:00.000+0000",
+        "duedate": "2026-12-29",
+        "resolution": null,
+        "labels": [
+          "billing"
+        ],
+        "components": [
+          {
+            "id": "205",
+            "name": "Billing"
+          }
+        ],
+        "issuelinks": []
+      }
+    },
+    {
+      "id": "9205",
+      "key": "ENG-205",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Import progress panel resets after file validation",
+        "description": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "The bulk import view loses its progress state after validation completes. The background import can continue even though the user interface no longer shows its progress."
+                }
+              ]
+            }
+          ]
+        },
+        "issuetype": {
+          "id": "10020",
+          "name": "Bug"
+        },
+        "status": {
+          "id": "1",
+          "name": "To Do",
+          "statusCategory": {
+            "id": 2,
+            "key": "new",
+            "name": "To Do"
+          }
+        },
+        "priority": {
+          "id": "4",
+          "name": "Low"
+        },
+        "assignee": {
+          "accountId": "demo-account-asha",
+          "displayName": "Asha Rao",
+          "active": true
+        },
+        "reporter": {
+          "accountId": "demo-engineering-lead",
+          "displayName": "Demo Engineering Lead",
+          "active": true
+        },
+        "created": "2026-10-24T09:00:00.000+0000",
+        "updated": "2026-12-12T14:00:00.000+0000",
+        "duedate": "2026-12-28",
+        "resolution": null,
+        "labels": [
+          "imports"
+        ],
+        "components": [
+          {
+            "id": "206",
+            "name": "Imports"
+          }
+        ],
+        "issuelinks": []
+      }
+    },
+    {
+      "id": "9206",
+      "key": "ENG-206",
+      "fields": {
+        "project": {
+          "id": "10002",
+          "key": "ENG",
+          "name": "Engineering"
+        },
+        "summary": "Password reset token is rejected after account recovery",
+        "description": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "A password reset link can be rejected when the user has recently completed account recovery. The token validation path needs to handle the recovery state."
+                }
+              ]
+            }
+          ]
+        },
+        "issuetype": {
+          "id": "10020",
+          "name": "Bug"
+        },
+        "status": {
+          "id": "10001",
+          "name": "Done",
+          "statusCategory": {
+            "id": 3,
+            "key": "done",
+            "name": "Done"
+          }
+        },
+        "priority": {
+          "id": "3",
+          "name": "Medium"
+        },
+        "assignee": {
+          "accountId": "demo-account-devika",
+          "displayName": "Devika Iyer",
+          "active": true
+        },
+        "reporter": {
+          "accountId": "demo-engineering-lead",
+          "displayName": "Demo Engineering Lead",
+          "active": true
+        },
+        "created": "2026-09-30T09:00:00.000+0000",
+        "updated": "2026-11-14T14:00:00.000+0000",
+        "duedate": null,
+        "resolution": {
+          "id": "10000",
+          "name": "Done"
+        },
+        "labels": [
+          "identity"
+        ],
+        "components": [
+          {
+            "id": "204",
+            "name": "Identity"
+          }
+        ],
+        "issuelinks": []
+      }
+    }
+  ]
+}
