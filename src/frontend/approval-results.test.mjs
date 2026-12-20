@@ -56,6 +56,7 @@ test("an issue found through the idempotency marker is labelled as reused", () =
         status: "succeeded",
         issueKey: "ENG-88",
         reused: true,
+        recoveredFromMarker: true,
         idempotencyMarker: "efo-cluster-1"
       },
       issueKey: "ENG-88"
@@ -63,6 +64,7 @@ test("an issue found through the idempotency marker is labelled as reused", () =
   }), NOW);
 
   assert.equal(view.operations[0].creation, "reused");
+  assert.notEqual(view.operations[0].creation, "created");
 });
 
 test("a completed operation returned on a later approval is marked already processed", () => {
@@ -132,6 +134,8 @@ test("a partial issue result joins its pending entry and keeps assignment and li
   assert.equal(view.operations.length, 1);
   assert.equal(view.pendingWithoutIssue.length, 0);
   assert.equal(view.operations[0].pending.status, "partial");
+  assert.equal(view.operations[0].item.issueKey, "ENG-99");
+  assert.equal(view.operations[0].creation, "created");
   assert.equal(view.operations[0].failures.length, 2);
   assert.equal(view.operations[0].failures[0].stage, "assign");
   assert.equal(view.operations[0].failures[1].stage, "link");
@@ -188,12 +192,15 @@ test("a definitive create failure with an explicitly known outcome can be retrie
         status: "failed",
         outcomeUnknown: false,
         reconciliationRequired: false,
-        code: "jira_validation_rejected"
+        code: "jira_validation_rejected",
+        message: "Jira definitively rejected the create request."
       }
     }]
   }), NOW);
 
   assert.equal(view.retryableCreatePending.length, 1);
+  assert.equal(view.retryableCreatePending[0].creation.outcomeUnknown, false);
+  assert.equal(view.retryableCreatePending[0].creation.reconciliationRequired, false);
   assert.equal(view.canRetry, true);
 });
 
@@ -217,7 +224,36 @@ test("a create-stage failure without explicit outcome details does not offer ret
   assert.equal(view.canRetry, false);
 });
 
-test("a create failure marked reconciliation-required does not offer retry", () => {
+test("duplicate-marker reconciliation state from the resolver never offers ordinary retry", () => {
+  const view = deriveApprovalResultView(response({
+    failures: [{
+      clusterId: "cluster-1",
+      stage: "reconcile",
+      code: "jira_duplicate_marker",
+      message: "Multiple issues already carry this marker. Manual reconciliation is required."
+    }],
+    pending: [{
+      clusterId: "cluster-1",
+      status: "needs_reconciliation",
+      issueKey: undefined,
+      leaseExpiresAt: NOW - 1,
+      creation: {
+        status: "needs_reconciliation",
+        outcomeUnknown: false,
+        reconciliationRequired: true,
+        code: "jira_duplicate_marker",
+        message: "Multiple issues already carry this marker. Manual reconciliation is required."
+      }
+    }]
+  }), NOW);
+
+  assert.equal(view.retryableCreatePending.length, 0);
+  assert.equal(view.reconciliationRequired.length, 1);
+  assert.equal(view.reconciliationRequired[0].code, "jira_duplicate_marker");
+  assert.equal(view.canRetry, false);
+});
+
+test("duplicate-marker code remains blocked if an older response omits its reconciliation flag", () => {
   const view = deriveApprovalResultView(response({
     failures: [{
       clusterId: "cluster-1",
@@ -233,7 +269,7 @@ test("a create failure marked reconciliation-required does not offer retry", () 
       creation: {
         status: "failed",
         outcomeUnknown: false,
-        reconciliationRequired: true,
+        reconciliationRequired: false,
         code: "jira_duplicate_marker"
       }
     }]
@@ -313,6 +349,13 @@ test("needs_reconciliation pending state plus reconcile failure is distinct and 
       issueKey: undefined,
       leaseExpiresAt: NOW - 1,
       originalAssigneeAccountId: "dev-1",
+      creation: {
+        status: "needs_reconciliation",
+        outcomeUnknown: true,
+        reconciliationRequired: true,
+        code: "jira_marker_not_visible",
+        message: "No issue with the marker is visible yet. Jira search is eventually consistent."
+      },
       note: "This approval is reserved or needs recovery. A retry will resume the saved manager-approved operation."
     }]
   }), NOW);
