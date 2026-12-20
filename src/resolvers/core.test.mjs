@@ -50,8 +50,10 @@ function makeHarness(overrides = {}) {
   let idSequence = 0;
   let currentTime = Date.parse("2026-12-20T12:00:00.000Z");
   const storeOverrides = overrides.__store ?? {};
+  const failCreatedUpdate = overrides.__failCreatedUpdate;
   const adapterOverrides = { ...overrides };
   delete adapterOverrides.__store;
+  delete adapterOverrides.__failCreatedUpdate;
 
   const store = {
     async get(key) {
@@ -82,6 +84,9 @@ function makeHarness(overrides = {}) {
     async updateApproval(key, token, value) {
       const existing = approvals.get(key);
       if (!existing || existing.reservationToken !== token) return false;
+      if (failCreatedUpdate?.(value)) {
+        throw new Error("Simulated interruption before the created issue key was persisted.");
+      }
       approvals.set(key, structuredClone(value));
       return true;
     },
