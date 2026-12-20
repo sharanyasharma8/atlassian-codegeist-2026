@@ -11,10 +11,10 @@ This directory contains the Jira Cloud REST API adapter for Engineering Flow Orc
 - `listIssueTypes({ projectKey })` (project-scoped createable issue types, excluding subtasks)
 - `listIssueLinkTypes({})`
 - `fetchDashboardIssues(scope)`
-- `createEngineeringIssue(input)`
+- `reconcileEngineeringIssue({ projectKey, idempotencyMarker })` (read-only marker lookup)
+- `createEngineeringIssue(input)` (create or reuse only; it does not assign)
+- `assignIssue({ issueKey, assigneeAccountId })` (separate assignment stage and retry)
 - `linkCustomerIssues(input)`
-
-It also exports `assignIssue({ issueKey, assigneeAccountId })`. The shared contract lists assignment as a separate write stage but does not list a separate adapter export. The resolver can use this function to retry assignment without creating another issue.
 
 `adapter-core.mjs` contains the request and normalization logic. It accepts an injected `requestJira` function so the adapter can be tested without a Jira site or Forge runtime.
 
@@ -35,9 +35,13 @@ Search results include only issues visible to the current Jira user. Issue-level
 
 ## Writes and retries
 
-`createEngineeringIssue` checks for an existing issue carrying the cluster idempotency label before creating a new issue. The label is included on creation so a retry can find and reuse the issue. It then attempts assignment and returns the created issue even when assignment fails. The assignment result is included separately. The marker reduces duplicate-creation risk, but it does not guarantee atomic exactly-once creation. Marker lookup and issue creation are separate Jira requests, so concurrent or uncertain retries can race. The resolver's approval record and a marker lookup before retry are still required.
+`reconcileEngineeringIssue` is read-only and never creates an issue. It returns `status: "found"` with one visible marker match, or `status: "inconclusive"` when no match is visible, the search fails, a result is malformed, or multiple matches require manual reconciliation. An empty JQL result is not proof that a previous create failed because Jira search visibility can lag behind the create request.
 
-Use `assignIssue` to retry a failed assignment. `linkCustomerIssues` first reads the engineering issue's existing links and skips relationships already present, making a repeated request safe after partial failure. A link preflight failure, including missing or malformed `fields.issuelinks` data or a permission error, fails closed and performs no writes. Existing Jira links are detected using the single linked counterpart returned as `inwardIssue` or `outwardIssue`.
+`createEngineeringIssue` checks the marker before creating. Exactly one match is reused; multiple matches stop before a new create request and raise the stable `jira_duplicate_marker` code for manual reconciliation. The create request is not blindly retried. A network failure, 5xx response, unreadable or invalid successful response, or missing issue key is marked with `error.reconciliationRequired = true` (and the compatibility `error.outcomeUnknown = true`) so the resolver can persist `needs_reconciliation`. The resolver persists `needs_reconciliation`; a later retry performs only the read-only marker lookup and must not issue another create while the result remains inconclusive. A definitive Jira rejection (for example, a received 400/401/403) remains a failed creation rather than an unknown outcome. Marker lookup and issue creation are separate Jira requests, so this is not an atomic exactly-once guarantee.
+
+Creation and assignment are separate. The resolver persists the returned issue key before calling `assignIssue`; a failed assignment can therefore be retried without creating another issue. `linkCustomerIssues` first reads the engineering issue's existing links and skips relationships already present, making a repeated request safe after partial failure. A link preflight failure, including missing or malformed `fields.issuelinks` data or a permission error, fails closed and performs no writes. Existing Jira links are detected using the single linked counterpart returned as `inwardIssue` or `outwardIssue`.
+
+See [the bounded Jira API performance audit](../../docs/JIRA_API_PERFORMANCE_AUDIT.md) for request-count estimates and the Forge invocation-budget assessment.
 
 The resolver must call write functions only from the explicit manager approval flow. The adapter does not expose writes to the frontend directly.
 
