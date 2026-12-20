@@ -141,6 +141,10 @@ function issueSummaryFor(cluster) {
 
 function buildExecutionPackPreview(cluster, owner, developerSummary, data, recommendation) {
   const historicalKeys = toArray(recommendation?.relatedHistoricalIssueKeys);
+  const recommendedDeveloper = recommendation?.chosenDeveloper;
+  const originalRecommendedDeveloper = recommendedDeveloper?.displayName
+    ? recommendedDeveloper.displayName + " (" + recommendedDeveloper.accountId + ")"
+    : recommendedDeveloper?.accountId ?? "Not available";
   const scope = data?.scope ?? {};
 
   return [
@@ -158,21 +162,25 @@ function buildExecutionPackPreview(cluster, owner, developerSummary, data, recom
     },
     { title: "Shared terms", value: listText(cluster.sharedTerms) },
     {
-      title: "Relevant completed engineering issues used as assignment evidence",
+      title: "Original recommended developer",
+      value: originalRecommendedDeveloper
+    },
+    {
+      title: "Historical assignment evidence supporting the original recommendation",
       value: listText(historicalKeys)
     },
     {
-      title: "Selected owner",
+      title: "Manager-selected final owner",
       value: owner?.displayName
         ? owner.displayName + " (" + owner.accountId + ")"
         : "No owner selected"
     },
     {
-      title: "Recorded unresolved assigned work at analysis time",
+      title: "Recorded unresolved assigned work for the manager-selected final owner at analysis time",
       value: developerSummary?.openAssignedIssueCount ?? "Not available"
     },
     {
-      title: "Recorded overdue assigned work at analysis time",
+      title: "Recorded overdue assigned work for the manager-selected final owner at analysis time",
       value: developerSummary?.overdueAssignedIssueCount ?? "Not available"
     },
     {
