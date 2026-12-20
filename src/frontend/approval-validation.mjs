@@ -102,6 +102,25 @@ export function toggleSingleApprovalSelection(currentSelection, clusterId) {
 }
 
 /**
+ * Append a new one-cluster approval response without discarding earlier runs.
+ */
+export function appendApprovalRun(currentRuns, payload, result) {
+  const runs = Array.isArray(currentRuns) ? currentRuns : [];
+  return [...runs, { payload, result }];
+}
+
+/**
+ * Replace only the response for the run being retried; retain every other run.
+ */
+export function updateApprovalRunResult(currentRuns, runIndex, result) {
+  const runs = Array.isArray(currentRuns) ? currentRuns : [];
+  if (!Number.isInteger(runIndex) || runIndex < 0 || runIndex >= runs.length) {
+    return runs;
+  }
+  return runs.map((run, index) => index === runIndex ? { ...run, result } : run);
+}
+
+/**
  * Cluster IDs that already have a resolver operation response in this
  * analysis. Validation-only failures did not reserve or write an operation
  * and therefore remain selectable after the manager corrects the input.
