@@ -2,7 +2,7 @@
 
 ## Status
 
-The shared resolver and data contract is available in `docs/IMPLEMENTATION_CONTRACT.md` on the architecture workstream. The current repository still lacks the complete Forge app, Jira adapter, frontend and approval/write implementation. The cases below are acceptance requirements. They are not a report of completed end-to-end tests.
+The proposed shared resolver and data contract is available in `docs/IMPLEMENTATION_CONTRACT.md` on the architecture workstream. The current repository still lacks the complete Forge app, Jira adapter, frontend and approval/write implementation. The cases below are acceptance requirements. They are not a report of completed end-to-end tests.
 
 The pure analysis engine and fixture-backed tests are available. Convert resolver and write-path cases into automated tests when those implementation files are integrated. Do not add dependencies or change the Node runtime without approval from Account 1.
 
