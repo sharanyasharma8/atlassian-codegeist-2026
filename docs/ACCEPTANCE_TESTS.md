@@ -2,15 +2,28 @@
 
 ## Status
 
-This is the Account 5 acceptance plan. The repository currently has no application source, package manifest or shared resolver contract. The cases below are test requirements, not a report of completed application tests.
+The shared resolver and data contract is available in `docs/IMPLEMENTATION_CONTRACT.md` on the architecture workstream. The current repository still lacks the complete Forge app, Jira adapter, frontend and approval/write implementation. The cases below are acceptance requirements. They are not a report of completed end-to-end tests.
 
-Once the shared interfaces are available, convert the applicable cases into automated tests using the approved test directory and existing test runner. Do not add dependencies or change the Node runtime to make this plan runnable.
+The pure analysis engine and fixture-backed tests are available. Convert resolver and write-path cases into automated tests when those implementation files are integrated. Do not add dependencies or change the Node runtime without approval from Account 1.
 
 ## Test data
 
 Use the synthetic records in `fixtures/`.
 
 The ground-truth file is an evaluation reference only. Do not pass its expected clusters or classifications into the analysis functions.
+
+## Resolver request validation
+
+| ID | Scenario | Expected result |
+|---|---|---|
+| R01 | `getProjectOptions` is called without a query | Returns a bounded set of projects visible to the current user |
+| R02 | `getAssignableUsers` is called for the target project | Returns only users assignable in that project |
+| R03 | Dashboard request has an empty customer or engineering project list | Request is rejected before Jira API calls |
+| R04 | Dashboard request contains duplicate project keys | Request is rejected |
+| R05 | Target project is not in the selected engineering project list | Request is rejected |
+| R06 | Lookback is outside 1 through 365 days or is not an integer | Request is rejected |
+| R07 | Approval request contains duplicate cluster IDs | Request is rejected before loading or writing |
+| R08 | Approval request has a blank assignee, summary, issue type or link type | Request is rejected |
 
 ## Core workflow
 
@@ -26,6 +39,15 @@ The ground-truth file is an evaluation reference only. Do not pass its expected 
 | A08 | Analyze the bulk import progress singleton | It is not automatically merged into the CSV export cluster |
 | A09 | Include ambiguous wording | The result exposes uncertain matches rather than forcing a cluster |
 | A10 | Include unrelated issues | Unrelated issues are not grouped solely because they share a generic term |
+
+## Incomplete retrieval
+
+| ID | Scenario | Expected result |
+|---|---|---|
+| A11 | A customer project search fails or is truncated | Coverage is marked incomplete and no no-match recommendation is made for affected clusters |
+| A12 | Engineering search fails or is truncated | A cluster is not presented as uncovered solely because candidate data is missing |
+| A13 | Changelog bulk fetch is truncated or fails | Historical evidence is marked incomplete and unsupported owner recommendations are withheld |
+| A14 | One selected project returns 403 | The failed project is listed in coverage warnings and partial data is not presented as exhaustive |
 
 ## Engineering relationship classification
 
@@ -94,6 +116,15 @@ The ground-truth file is an evaluation reference only. Do not pass its expected 
 | F13 | Link type is unavailable | No unverified relationship is claimed |
 | F14 | User lacks Create Issues permission | No create request is treated as successful |
 | F15 | User lacks Link Issues permission | Issue creation result is preserved and linking failure is explained |
+| F16 | Approved cluster belongs to a different analysis snapshot | Approval is rejected |
+| F17 | Analysis snapshot belongs to another account or Jira site | Approval is rejected |
+| F18 | Analysis snapshot has expired | Approval is rejected |
+| F19 | Cluster is confirmed, possible, incomplete or has insufficient evidence | Cluster cannot be approved for new issue creation |
+| F20 | Selected owner is no longer assignable at approval time | Approval is rejected before issue creation |
+| F21 | Analysis or preview is requested | No Jira write endpoint is called |
+| F22 | Completed approval is submitted again | Existing result is returned without creating another issue |
+| F23 | Create request times out with an uncertain outcome | Idempotency marker is checked before any create retry |
+| F24 | Issue creation succeeds but assignment or linking fails | Created issue is preserved and only unfinished operations are retried |
 
 ## Reliability and empty states
 
@@ -121,9 +152,10 @@ After the shared implementation contract is available, the smallest useful autom
 5. Historical assignee reconstruction.
 6. Workload counts and overdue calculations.
 7. Recommendation evidence and assignability.
-8. Approval gating.
-9. Create, assign and link success and failure paths.
-10. Duplicate confirmation protection.
+8. Resolver request validation and incomplete-coverage handling.
+9. Approval gating and snapshot ownership/expiry validation.
+10. Create, assign and link success and failure paths.
+11. Idempotency marker lookup and duplicate confirmation protection.
 
 The complete live installation flow remains a manual acceptance test because it requires an Atlassian site and installation permissions.
 
