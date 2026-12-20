@@ -267,6 +267,7 @@ export function createJiraAdapter(requestJira, options = {}) {
         } catch {
           const error = createJiraError(response.status, "Jira returned an invalid JSON response.");
           error.outcomeUnknown = requestOptions.method === "POST" && path === "/rest/api/3/issue";
+          error.reconciliationRequired = error.outcomeUnknown;
           throw error;
         }
       }
