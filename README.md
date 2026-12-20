@@ -1,1 +1,98 @@
-# atlassian-codegeist-2026
+# Engineering Flow Orchestrator
+
+Engineering Flow Orchestrator is a manager-facing Jira application for turning recurring customer problems into explainable engineering work.
+
+It analyzes selected customer-facing and engineering Jira projects, groups similar customer issues and checks whether each problem has a recorded engineering relationship or a possible text match.
+
+For problem clusters without matching engineering work in the analyzed data, it uses relevant historical assignment records and current assigned-work indicators to recommend one primary developer. A manager can change the owner and approve the creation of one engineering issue for each selected cluster.
+
+## Intended users
+
+Engineering managers and technical leads who coordinate customer-facing problem resolution across support and engineering projects.
+
+## Main workflow
+
+1. Select the customer-facing and engineering projects.
+2. Retrieve issues within the selected analysis periods.
+3. Group similar customer issues and show the evidence behind each cluster.
+4. Distinguish confirmed Jira relationships from possible text matches.
+5. Identify clusters with no matching engineering work in the analyzed data.
+6. Review historical assignment evidence and current assigned-work indicators.
+7. Review and edit one recommended owner per uncovered cluster.
+8. Approve issue creation.
+9. Create, assign and link one engineering issue per approved cluster.
+10. Add a structured execution pack to each created issue.
+
+## Product accuracy
+
+- A Jira issue link confirms a recorded relationship. It does not prove resolution.
+- A text-similarity result is a possible match, not a confirmed relationship.
+- No matching engineering work means no qualifying match was found in the selected projects and analysis period.
+- Assignment history is evidence of previous involvement, not proof of expertise.
+- Assigned-work counts are indicators of recorded work, not capacity or availability.
+- Recommendations remain subject to manager review and approval.
+
+## Architecture
+
+The intended application uses Atlassian Forge and Jira Cloud REST APIs. The application retrieves Jira data in the current user's permission context. The analysis path is designed to use the same normalization, clustering, matching and recommendation functions for live Jira records and synthetic fixtures.
+
+See [Architecture](docs/ARCHITECTURE.md) for the product data flow and evidence rules.
+
+## Synthetic data
+
+The synthetic Jira-shaped fixtures are in [fixtures](fixtures/README.md).
+
+They cover:
+
+- Recurring export timeout reports with a confirmed engineering relationship.
+- Inventory synchronization reports with a possible engineering match.
+- Delayed login-code reports with a possible engineering match.
+- Payment retry reports with no current engineering match.
+- Billing webhook reports with no current engineering match.
+- Ambiguous and unrelated control issues.
+- Historical assignment events.
+- Different current unresolved and overdue assigned-work counts.
+
+The expected labels are stored separately from the analysis inputs. They must not be loaded as application results.
+
+## Testing
+
+Run fixture-integrity tests with Node's built-in test runner:
+
+```bash
+node --test tests/fixtures.test.mjs
+```
+
+The test file checks fixture structure, issue relationships, ground-truth separation, synthetic user references and workload calculations.
+
+The end-to-end application acceptance plan is in [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md). It includes approval gating, partial write failures and duplicate confirmation checks.
+
+The repository currently contains the Account 5 fixtures and documentation workstream. Application integration tests must be connected to the approved resolver and analysis interfaces when those are available. Do not interpret fixture-integrity tests as proof that the Forge workflow has passed.
+
+## Documentation
+
+- [Architecture and data interpretation](docs/ARCHITECTURE.md)
+- [Acceptance test plan](docs/ACCEPTANCE_TESTS.md)
+- [End-to-end acceptance checklist](tests/ACCEPTANCE.md)
+- [Judge setup instructions](docs/JUDGE_SETUP.md)
+- [Demo storyboard](docs/DEMO_STORYBOARD.md)
+- [Devpost submission copy](docs/SUBMISSION_COPY.md)
+
+## Installation
+
+The production Forge installation link and final configuration steps will be added after the application is deployed and sharing is enabled.
+
+See [Judge setup instructions](docs/JUDGE_SETUP.md). The document contains placeholders that must be replaced and tested before submission.
+
+## Limitations
+
+- Similarity can produce false positives and false negatives.
+- Similar descriptions do not prove a shared root cause.
+- Recorded links do not prove that a problem is resolved.
+- Assignment history does not prove expertise.
+- Assigned-work counts do not prove availability.
+- Results are limited to accessible issues in the selected projects and analysis periods.
+
+## Project status
+
+The fixtures and submission documentation are prepared on the Account 5 workstream branch. The live Forge application, resolver contracts, production installation link and end-to-end application test results are not confirmed by this workstream.
