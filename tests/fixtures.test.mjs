@@ -229,3 +229,190 @@ test("ground-truth labels are separate from analysis input", async () => {
     assert.equal("expectedConfirmedEngineeringKeys" in issue, false);
   }
 });
+
+
+function extractFixtureDescription(node) {
+  if (!node) return "";
+  if (typeof node === "string") return node;
+  if (Array.isArray(node)) return node.map(extractFixtureDescription).join(" ");
+  if (typeof node === "object") {
+    return [node.text, ...(node.content ?? []).map(extractFixtureDescription)]
+      .filter(Boolean)
+      .join(" ");
+  }
+  return "";
+}
+
+function normalizeAnalysisFixtureIssue(raw, engineeringProjectKeys = new Set()) {
+  const fields = raw.fields ?? {};
+  const issueLinks = (fields.issuelinks ?? []).flatMap((link) => {
+    const linkedIssue = link.inwardIssue ?? link.outwardIssue;
+    const linkedKey = linkedIssue?.key;
+    const linkedProjectKey = linkedIssue?.fields?.project?.key ??
+      (typeof linkedKey === "string" ? linkedKey.slice(0, linkedKey.lastIndexOf("-")) : null);
+    if (!linkedKey || !engineeringProjectKeys.has(linkedProjectKey)) return [];
+    return [{
+      issueKey: linkedKey,
+      linkType: link.type?.name ?? link.type?.outward ?? link.type?.inward ?? null
+    }];
+  });
+
+  return {
+    key: raw.key,
+    summary: fields.summary ?? "",
+    description: extractFixtureDescription(fields.description),
+    priority: fields.priority?.name ?? null,
+    statusCategoryKey: fields.status?.statusCategory?.key ?? "indeterminate",
+    resolution: fields.resolution?.name ?? null,
+    assigneeAccountId: fields.assignee?.accountId ?? null,
+    dueDate: fields.duedate ?? null,
+    issueLinks,
+    labels: fields.labels ?? [],
+    assignedAccountIds: [],
+    assignmentHistory: []
+  };
+}
+
+test("fixture analysis matches independent ground truth through the application entry point", async () => {
+  const customerRaw = await load("customer-issues.json");
+  const engineeringRaw = await load("engineering-issues.json");
+  const historicalRaw = await load("historical-assignment-context.json");
+  const assignmentHistoryRaw = await load("engineering-changelogs.json");
+  const activeWorkRaw = await load("active-work.json");
+  const developersRaw = await load("developers.json");
+  const groundTruth = await load("ground-truth.json");
+
+  const engineeringProjectKeys = new Set(
+    engineeringRaw.issues.map((issue) => issue.key.split("-")[0])
+  );
+  const customerIssues = customerRaw.issues.map((issue) =>
+    normalizeAnalysisFixtureIssue(issue, engineeringProjectKeys)
+  );
+  const engineeringIssues = engineeringRaw.issues.map((issue) =>
+    normalizeAnalysisFixtureIssue(issue, engineeringProjectKeys)
+  );
+  const historicalIssues = historicalRaw.issues.map((raw) => {
+    const issue = normalizeAnalysisFixtureIssue(raw, engineeringProjectKeys);
+    const history = assignmentHistoryRaw[raw.key];
+    const assignmentHistory = (history?.values ?? []).flatMap((entry) =>
+      (entry.items ?? [])
+        .filter((item) => item.field === "assignee")
+        .flatMap((item) =>
+          [item.from, item.to]
+            .filter((accountId) => typeof accountId === "string" && accountId)
+            .map((accountId) => ({ accountId, assignedAt: entry.created }))
+        )
+    );
+    return {
+      ...issue,
+      assignmentHistory,
+      assignedAccountIds: [...new Set(assignmentHistory.map((item) => item.accountId))]
+    };
+  });
+  const activeWorkIssues = activeWorkRaw.issues.map((issue) =>
+    normalizeAnalysisFixtureIssue(issue, engineeringProjectKeys)
+  );
+  const developers = developersRaw.users.map(({ accountId, displayName }) => ({
+    accountId,
+    displayName
+  }));
+
+  // Ground-truth labels stay outside the analysis input.
+  const analysis = analyzeEngineeringFlow({
+    customerIssues,
+    engineeringIssues,
+    historicalIssues,
+    activeWorkIssues,
+    developers,
+    asOf: groundTruth.analysisAsOf
+  });
+
+  const recurring = analysis.clusters.filter((cluster) => cluster.ticketCount > 1);
+  const issueSet = (keys) => [...keys].sort().join(",");
+  assert.deepEqual(
+    recurring.map((cluster) => issueSet(cluster.customerIssueKeys)).sort(),
+    groundTruth.expectedRecurringClusters
+      .map((cluster) => issueSet(cluster.customerIssueKeys))
+      .sort()
+  );
+
+  const statusByClassification = {
+    confirmed: "confirmed",
+    possible: "possible",
+    no_match: "uncovered"
+  };
+  for (const expected of groundTruth.expectedRecurringClusters) {
+    const cluster = recurring.find((item) =>
+      issueSet(item.customerIssueKeys) === issueSet(expected.customerIssueKeys)
+    );
+    assert.ok(cluster, "Missing expected recurring cluster " + expected.id);
+    assert.equal(cluster.coverageStatus, statusByClassification[expected.expectedClassification]);
+    assert.deepEqual(
+      cluster.confirmedEngineeringLinks.map((item) => item.issueKey).sort(),
+      [...expected.expectedConfirmedEngineeringKeys].sort(),
+      expected.id + " confirmed links"
+    );
+    assert.deepEqual(
+      cluster.possibleEngineeringMatches.map((item) => item.issueKey).sort(),
+      [...expected.expectedCandidateEngineeringKeys].sort(),
+      expected.id + " possible candidates"
+    );
+  }
+
+  const controlIssueKeys = new Set([
+    ...groundTruth.singletonAndAmbiguousIssues.map((item) => item.issueKey),
+    ...groundTruth.unrelatedControls.map((item) => item.issueKey),
+    ...groundTruth.ambiguousCases.map((item) => item.customerKey)
+  ]);
+  for (const issueKey of controlIssueKeys) {
+    const cluster = analysis.clusters.find((item) => item.customerIssueKeys.includes(issueKey));
+    assert.ok(cluster, "Missing control issue " + issueKey);
+    assert.deepEqual(cluster.customerIssueKeys, [issueKey], issueKey + " must remain a singleton");
+    assert.equal(cluster.coverageStatus, "insufficient_evidence", issueKey + " coverage");
+    assert.deepEqual(cluster.confirmedEngineeringLinks, []);
+    assert.deepEqual(cluster.possibleEngineeringMatches, []);
+    assert.equal(
+      analysis.recommendations.some((item) => item.clusterId === cluster.id),
+      false,
+      issueKey + " must not receive an owner recommendation"
+    );
+  }
+
+  const currentCoverageKeys = new Set(analysis.clusters.flatMap((cluster) => [
+    ...cluster.confirmedEngineeringLinks.map((item) => item.issueKey),
+    ...cluster.possibleEngineeringMatches.map((item) => item.issueKey)
+  ]));
+  for (const historicalKey of historicalRaw.issues.map((issue) => issue.key)) {
+    assert.equal(currentCoverageKeys.has(historicalKey), false, historicalKey + " is historical context, not current coverage");
+  }
+  assert.ok(analysis.clusters.every((cluster) =>
+    !cluster.confirmedEngineeringLinks.some((item) => ["ENG-310", "ENG-311"].includes(item.issueKey)) &&
+    !cluster.possibleEngineeringMatches.some((item) => ["ENG-310", "ENG-311"].includes(item.issueKey))
+  ));
+
+  const webhookCluster = recurring.find((cluster) =>
+    cluster.customerIssueKeys.includes("CUST-113")
+  );
+  const webhookRecommendation = analysis.recommendations.find((item) =>
+    item.clusterId === webhookCluster.id
+  );
+  assert.deepEqual(webhookRecommendation?.relatedHistoricalIssueKeys, ["ENG-311"]);
+
+  const expectedRecommendationClusterIds = recurring
+    .filter((cluster) => cluster.coverageStatus === "uncovered")
+    .map((cluster) => cluster.id)
+    .sort();
+  assert.deepEqual(
+    analysis.recommendations.map((item) => item.clusterId).sort(),
+    expectedRecommendationClusterIds
+  );
+
+  const workload = Object.fromEntries(analysis.developerSummaries.map((developer) => [
+    developer.accountId,
+    {
+      unresolvedAssigned: developer.openAssignedIssueCount,
+      overdueAssigned: developer.overdueAssignedIssueCount
+    }
+  ]));
+  assert.deepEqual(workload, groundTruth.expectedWorkload);
+});
