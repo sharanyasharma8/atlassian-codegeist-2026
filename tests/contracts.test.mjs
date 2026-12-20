@@ -5,6 +5,7 @@ import {
   COVERAGE_STATUS,
   DEFAULT_LOOKBACK_DAYS,
   MAX_LOOKBACK_DAYS,
+  MAX_PROJECTS_PER_RUN,
   validateApprovalRequest,
   validateDashboardRequest
 } from "../src/shared/contracts.mjs";
@@ -60,6 +61,27 @@ test("dashboard request rejects missing projects and duplicate project keys", ()
       engineeringProjectKeys: ["ENG", "ENG"]
     }),
     /duplicate project keys/
+  );
+});
+
+test("dashboard request rejects overlapping project roles and selections above the run cap", () => {
+  assert.equal(MAX_PROJECTS_PER_RUN, 4);
+
+  assert.throws(
+    () => validateDashboardRequest({
+      ...dashboardRequest(),
+      customerProjectKeys: ["SUP", "ENG"]
+    }),
+    /must not overlap/
+  );
+
+  assert.throws(
+    () => validateDashboardRequest({
+      ...dashboardRequest(),
+      customerProjectKeys: ["SUP", "CS"],
+      engineeringProjectKeys: ["ENG", "CORE", "PLATFORM"]
+    }),
+    /no more than 4 projects/
   );
 });
 
