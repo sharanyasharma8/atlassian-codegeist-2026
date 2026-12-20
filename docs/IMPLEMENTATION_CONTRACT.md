@@ -472,7 +472,7 @@ The following application components are integrated into `main`:
 - Manager-facing UI Kit flow for project selection, problem evidence, allocation review, creation preview and partial-write results.
 - Engine, fixture-integrity, shared-contract, Jira-adapter and resolver tests, plus the frontend JSX build check.
 
-The integrated Node 26 application workflow passed **60 tests with 60 passing and 0 failing**. The same run passed the frontend JSX build check. This is code-level validation; it is not proof of a Forge installation or a live Jira workflow.
+The latest integrated Node 26 application workflow on `main` passed **73 tests with 73 passing and 0 failing**. The same run passed the frontend JSX build check. This is code-level validation; it is not proof of a Forge installation or a live Jira workflow.
 
 The remaining blockers are external deployment and submission requirements:
 - No registered Forge application ID, `manifest.yml`, `package.json` or lockfile is present on `main`.
