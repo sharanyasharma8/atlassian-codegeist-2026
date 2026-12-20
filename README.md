@@ -102,7 +102,7 @@ See [Judge setup instructions](docs/JUDGE_SETUP.md). The document contains place
 
 The shared contract, request validators, analysis engine, synthetic fixtures, Jira adapter, resolver core and manager-facing Forge UI are integrated into `main`.
 
-The Node 26 application workflow passed **60 tests with 60 passing and 0 failing**. It also passed the JSX build check for the frontend. These checks cover shared request validation, the analysis engine, fixture integrity, Jira adapter behaviour and resolver approval safeguards.
+The latest Node 26 application workflow on `main` passed **73 tests with 73 passing and 0 failing**. It also passed the JSX build check for the frontend. These checks cover shared request validation, the analysis engine, fixture integrity, Jira adapter behaviour and resolver approval safeguards.
 
 The project is not yet deployable. There is no registered Forge app ID, `manifest.yml`, `package.json` or lockfile in this repository. The app must be registered once from an Atlassian Developer account before a deployable manifest can be completed. Forge lint/deploy and live Jira-site acceptance tests have not been run.
 
