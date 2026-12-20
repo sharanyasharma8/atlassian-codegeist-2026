@@ -40,15 +40,15 @@ The local Node test command for the accepted main baseline is:
 
     node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs
 
-After PRs #20, #21, #23, #24 and #25 are integrated, run the complete suite including frontend regression tests with:
+After PRs #20, #21, #23 and #24 are integrated, run the complete suite including frontend regression tests with:
 
     node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs src/frontend/approval-validation.test.mjs src/frontend/approval-results.test.mjs
 
-PR #20 adds frontend approval validation and its regression tests. PR #21 adds approval reservation, intent-conflict handling and recovery. PR #23 adds approval-result rendering, reconciliation states and their regression tests. PR #24 extends Jira adapter handling and tests for duplicate markers and uncertain create outcomes, and includes a request-count audit. PR #25 strengthens fixture testing by running the analysis entry point against independent ground truth. The full command above is for the integrated state after all five PRs are present.
+PR #20 adds frontend approval validation and its regression tests. PR #21 adds approval reservation, intent-conflict handling and recovery. PR #23 adds approval-result rendering, reconciliation states and their regression tests. PR #24 extends Jira adapter handling and tests for duplicate markers and uncertain create outcomes, and includes a request-count audit. PR #25 has merged to main and strengthens fixture testing by running the analysis entry point against independent ground truth. The full command above is for the integrated state after PRs #20, #21, #23 and #24 are present; the fixture-ground-truth check from PR #25 is already included in main.
 
 The single integrated workflow is .github/workflows/app-module-tests.yml. It uses Node 26, checks backend module syntax, runs the contract, engine, fixture, resolver, Jira adapter and available frontend regression tests, and bundle-checks the frontend JSX when present. The workflow runs for relevant application changes. Do not add a second workflow for these modules.
 
-The test count in Project status refers to the accepted main baseline. The final combined count must come from a successful main workflow after PRs #20, #21, #23, #24 and #25 have been integrated. Do not add the counts from separate pull request runs.
+The 73-test figure in Project status is the last recorded baseline before PR #25 was integrated. PR #25 is now on main and its post-merge workflow passed. The final combined count must come from a successful main workflow after PRs #20, #21, #23 and #24 are also integrated. Do not add the counts from separate pull request runs.
 
 ### Live Forge and Jira acceptance
 
@@ -62,7 +62,7 @@ The frontend invokes the shared resolver. Jira REST operations execute in the cu
 
 The implementation contract is in [docs/IMPLEMENTATION_CONTRACT.md](docs/IMPLEMENTATION_CONTRACT.md). The data flow and evidence rules are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-The approval reservation model and its Forge storage configuration are documented in [the approval reservation design](docs/APPROVAL_STORAGE.md). The remaining implementation and regression work is under review in PRs #20, #21, #23, #24 and #25. PR #20 covers frontend approval validation and duplicate-click protection. PR #21 covers approval reservation, intent conflicts, recovery and the one-cluster invocation limit. PR #23 covers approval-result, conflict and reconciliation rendering. PR #24 extends adapter handling for duplicate and uncertain Jira creates and records a request-count audit. PR #25 checks fixture-driven analysis against independent ground truth. These branches are not yet part of the accepted main baseline. Treat their combined behavior as integrated only after the changes are in main and the integrated workflow passes. Live Forge storage behavior still requires a test-site acceptance run.
+The approval reservation model and its Forge storage configuration are documented in [the approval reservation design](docs/APPROVAL_STORAGE.md). The remaining implementation and regression work is under review in PRs #20, #21, #23 and #24. PR #25 has merged to main. PR #20 covers frontend approval validation and duplicate-click protection. PR #21 covers approval reservation, intent conflicts, recovery and the one-cluster invocation limit. PR #23 covers approval-result, conflict and reconciliation rendering. PR #24 extends adapter handling for duplicate and uncertain Jira creates and records a request-count audit. PR #25 checks fixture-driven analysis against independent ground truth. These branches are not yet part of the accepted main baseline. Treat their combined behavior as integrated only after the changes are in main and the integrated workflow passes. Live Forge storage behavior still requires a test-site acceptance run.
 
 ## Synthetic data
 
