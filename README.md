@@ -20,11 +20,11 @@ A Jira link proves that a relationship is recorded. It does not prove resolution
 
 ## Project status
 
-The latest accepted source baseline is commit b2838d7. The integrated Node 26 application workflow passed 73 tests with 73 passing and 0 failing. The run also completed the frontend JSX bundle check and backend syntax checks. See [the verified workflow run](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50643854040).
+The latest accepted source baseline is commit 0032b9b, which includes PR #25. The integrated Node 26 application workflow passed **74 tests, 74 passed and 0 failed**. The run also completed the frontend JSX bundle check and backend syntax checks. See [the verified workflow run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752).
 
-That count is the pre-integration baseline for the accepted source on main. It is not a combined count for changes that are still under review. Record a new count only from a successful workflow run on main after those changes have been integrated.
+This is the current accepted-main baseline. It includes the independent-ground-truth fixture analysis added by PR #25. It is not a combined count for the remaining changes under review. Record a new final count only from a successful workflow run on main after those changes have been integrated.
 
-The repository is not yet deployable as a Forge app. It does not contain a registered Forge app ID, root manifest.yml, package.json or lockfile. Forge lint, deployment, installation and live Jira-site acceptance have not been verified. Do not treat the CI result as evidence of a deployed app.
+A Forge scaffold has been generated in the Codegeist 2026 developer space. The repository does not yet contain a verified root manifest.yml, package.json and lockfile integrated with the current source. Forge lint, deployment, installation and live Jira-site acceptance have not been verified. This is a repository integration and verification gap, not a claim that no app has been registered. Do not treat the CI result as evidence of a deployed app.
 
 ## Testing
 
