@@ -750,6 +750,78 @@ export function createJiraAdapter(requestJira, options = {}) {
     return result.issues;
   }
 
+  function issueCreationResult(issue, markerLabel, outcome) {
+    return {
+      id: issue.id == null ? null : String(issue.id),
+      key: issue.key,
+      self: issue.self ?? null,
+      issueUrl: formatBrowseUrl(issue.self, issue.key),
+      idempotencyMarker: markerLabel,
+      reused: outcome !== "created",
+      outcome
+    };
+  }
+
+  function duplicateMarkerResult(markerLabel, matchingIssues) {
+    return {
+      outcome: "duplicate",
+      status: "duplicate",
+      idempotencyMarker: markerLabel,
+      matchingIssueKeys: matchingIssues.map((issue) => issue?.key).filter((key) => typeof key === "string"),
+      matchCount: matchingIssues.length,
+      code: "jira_duplicate_marker",
+      message: `More than one Jira issue carries the idempotency marker ${markerLabel}. Resolve the duplicate before retrying.`
+    };
+  }
+
+  function isAmbiguousCreateError(error) {
+    if (error?.name === "JiraAdapterNetworkError") return true;
+    return Number.isInteger(error?.status) &&
+      (error.status >= 500 || (error.status >= 200 && error.status < 300));
+  }
+
+  function uncertainCreateResult(markerLabel, cause, verificationError = null) {
+    const detail = verificationError
+      ? ` Marker verification also failed: ${verificationError.message}`
+      : " Marker verification returned no matching issue.";
+    return {
+      outcome: "uncertain",
+      status: "uncertain",
+      idempotencyMarker: markerLabel,
+      code: "jira_create_outcome_uncertain",
+      message: `Jira may have created the issue, but the result could not be verified.${detail} Do not submit another create request automatically.`,
+      causeCode: cause?.code ?? "jira_create_response_uncertain"
+    };
+  }
+
+  async function findEngineeringIssueByMarker({ projectKey, idempotencyMarker } = {}) {
+    const key = requireProjectKey(projectKey);
+    const markerLabel = makeMarkerLabel(idempotencyMarker);
+    const matches = await findIssueByMarker(key, markerLabel);
+
+    if (matches.length > 1) {
+      return duplicateMarkerResult(markerLabel, matches);
+    }
+    if (matches.length === 0) {
+      return {
+        status: "not_found",
+        idempotencyMarker: markerLabel
+      };
+    }
+
+    const issue = matches[0];
+    if (!issue?.key || !issue.key.startsWith(`${key}-`)) {
+      const error = createJiraError(502, "Jira idempotency-marker search returned an invalid issue for the requested project.");
+      error.code = "jira_marker_lookup_invalid_issue";
+      throw error;
+    }
+    return {
+      status: "found",
+      idempotencyMarker: markerLabel,
+      issue: issueCreationResult(issue, markerLabel, "reused")
+    };
+  }
+
   async function assignIssue({ issueKey, assigneeAccountId } = {}) {
     const key = requireIssueKey(issueKey);
     const accountId = requireString(assigneeAccountId, "assigneeAccountId");
@@ -780,22 +852,36 @@ export function createJiraAdapter(requestJira, options = {}) {
     }
     const markerLabel = makeMarkerLabel(idempotencyMarker);
 
-    let existing = [];
+    let existing;
     try {
-      existing = await findIssueByMarker(key, markerLabel);
+      existing = await findEngineeringIssueByMarker({
+        projectKey: key,
+        idempotencyMarker: markerLabel
+      });
     } catch (error) {
-      throw new Error("Could not check the issue idempotency marker before creation: " + error.message);
+      const wrapped = new Error("Could not check the issue idempotency marker before creation: " + error.message);
+      wrapped.name = error.name;
+      wrapped.code = error.code ?? "jira_marker_lookup_failed";
+      wrapped.status = error.status;
+      throw wrapped;
+    }
+
+    if (existing.status === "duplicate") {
+      return {
+        ...existing,
+        outcome: "duplicate"
+      };
+    }
+    if (existing.status === "found") {
+      return {
+        ...existing.issue,
+        outcome: "reused",
+        reused: true
+      };
     }
 
     let issue;
-    let reused = false;
-    if (existing.length > 1) {
-      throw new Error("More than one Jira issue carries the idempotency marker " + markerLabel + ". Resolve the duplicate before retrying.");
-    }
-    if (existing.length === 1) {
-      issue = existing[0];
-      reused = true;
-    } else {
+    try {
       issue = await requestJson("/rest/api/3/issue", {
         method: "POST",
         headers: {
@@ -812,20 +898,46 @@ export function createJiraAdapter(requestJira, options = {}) {
           }
         })
       }, { retryable: false });
+
+      if (!issue?.key || !issue.key.startsWith(`${key}-`)) {
+        const error = new Error("Jira returned an incomplete issue-creation response.");
+        error.status = 201;
+        error.code = "jira_create_response_incomplete";
+        throw error;
+      }
+    } catch (error) {
+      if (!isAmbiguousCreateError(error)) throw error;
+
+      let verification;
+      try {
+        verification = await findEngineeringIssueByMarker({
+          projectKey: key,
+          idempotencyMarker: markerLabel
+        });
+      } catch (verificationError) {
+        return uncertainCreateResult(markerLabel, error, verificationError);
+      }
+
+      if (verification.status === "found") {
+        return {
+          ...verification.issue,
+          outcome: "recovered",
+          reused: true,
+          recoveredAfterUncertainCreate: true,
+          causeCode: error.code ?? "jira_create_response_uncertain"
+        };
+      }
+      if (verification.status === "duplicate") {
+        return {
+          ...verification,
+          outcome: "duplicate",
+          causeCode: error.code ?? "jira_create_response_uncertain"
+        };
+      }
+      return uncertainCreateResult(markerLabel, error);
     }
 
-    if (!issue?.key) {
-      throw new Error("Jira did not return an issue key after issue creation or marker lookup.");
-    }
-
-    return {
-      id: issue.id == null ? null : String(issue.id),
-      key: issue.key,
-      self: issue.self ?? null,
-      issueUrl: formatBrowseUrl(issue.self, issue.key),
-      idempotencyMarker: markerLabel,
-      reused
-    };
+    return issueCreationResult(issue, markerLabel, "created");
   }
 
   async function linkCustomerIssues({ engineeringIssueKey, customerIssueKeys, linkTypeName } = {}) {
@@ -973,6 +1085,7 @@ export function createJiraAdapter(requestJira, options = {}) {
     listIssueTypes,
     listIssueLinkTypes,
     fetchDashboardIssues,
+    findEngineeringIssueByMarker,
     createEngineeringIssue,
     assignIssue,
     linkCustomerIssues
