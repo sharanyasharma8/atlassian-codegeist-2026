@@ -2,7 +2,6 @@ import { MAX_APPROVED_CLUSTERS_PER_INVOCATION } from "../shared/contracts.mjs";
 
 export function validateApprovalReview(state) {
   const {
-    approvalResult,
     analysis,
     engineeringProjectKey,
     selectedApprovalClusters,
@@ -17,9 +16,6 @@ export function validateApprovalReview(state) {
     summaries = {}
   } = state ?? {};
 
-  if (approvalResult) {
-    return "This approval has already been submitted. Use Retry unfinished operations if any operation failed, or run a new analysis.";
-  }
   if (!analysis?.analysisId) return "The analysis snapshot is missing. Run the analysis again.";
   if (analysis.coverage?.analysisComplete !== true) {
     return "The analysis is incomplete. New engineering issues cannot be approved from incomplete results.";
@@ -94,3 +90,46 @@ export async function invokeApprovalOnce({ validate, invoke, payload, inFlightRe
     inFlightRef.current = false;
   }
 }
+
+/**
+ * Keep the manager allocation selection aligned with the one-cluster resolver
+ * limit. Selecting another cluster replaces the current selection.
+ */
+export function toggleSingleApprovalSelection(currentSelection, clusterId) {
+  const selected = Array.isArray(currentSelection) ? currentSelection : [];
+  if (selected.length === 1 && selected[0] === clusterId) return [];
+  return [clusterId];
+}
+
+/**
+ * Cluster IDs that already have a resolver operation response in this
+ * analysis. Validation-only failures did not reserve or write an operation
+ * and therefore remain selectable after the manager corrects the input.
+ */
+export function getPreviouslySubmittedClusterIds(approvalRuns) {
+  const clusterIds = new Set();
+  const entries = (value) => Array.isArray(value) ? value : [];
+
+  for (const run of entries(approvalRuns)) {
+    const result = run?.result;
+    if (!result) continue;
+
+    for (const key of ["created", "pending", "conflicts"]) {
+      for (const item of entries(result[key])) {
+        if (typeof item?.clusterId === "string" && item.clusterId) {
+          clusterIds.add(item.clusterId);
+        }
+      }
+    }
+
+    for (const failure of entries(result.failures)) {
+      if (failure?.stage !== "validation" &&
+          typeof failure?.clusterId === "string" && failure.clusterId) {
+        clusterIds.add(failure.clusterId);
+      }
+    }
+  }
+
+  return clusterIds;
+}
+
