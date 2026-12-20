@@ -248,6 +248,7 @@ function App() {
   const [usersLoading, setUsersLoading] = useState(false);
   const [usersError, setUsersError] = useState("");
   const [usersTruncated, setUsersTruncated] = useState(false);
+  const [usersTruncated, setUsersTruncated] = useState(false);
   const [userWarnings, setUserWarnings] = useState([]);
 
   const [analysis, setAnalysis] = useState(null);
@@ -1145,6 +1146,11 @@ function App() {
         {usersError ? (
           <SectionMessage appearance="error" title="Assignable users could not be loaded">
             <Text>{usersError}</Text>
+          </SectionMessage>
+        ) : null}
+        {usersTruncated ? (
+          <SectionMessage appearance="warning" title="Assignable-user results were capped">
+            <Text>Jira returned the first 100 assignable users for this project. The displayed list may omit additional users; narrow the lookup in Jira before approving an owner who is not shown.</Text>
           </SectionMessage>
         ) : null}
         {usersLoading ? (
