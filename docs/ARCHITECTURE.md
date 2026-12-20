@@ -41,9 +41,23 @@ A text-based candidate found by comparing a customer cluster with engineering is
 
 This means no qualifying candidate was found in the selected engineering project and analysis window. It does not establish that no work exists elsewhere in the organization.
 
+## Analysis engine
+
+The current analysis engine is a pure JavaScript module at `src/engine/index.mjs`. Its public functions are:
+
+- `normalizeText` and `tokenize`
+- `cosineSimilarity`
+- `clusterCustomerIssues`
+- `matchEngineeringCoverage`
+- `buildDeveloperSummaries`
+- `recommendDevelopers`
+- `analyzeEngineeringFlow`
+
+The normalized input contract is documented in [src/engine/README.md](../src/engine/README.md). The Jira adapter must convert Jira REST records and Atlassian Document Format descriptions into that contract.
+
 ## Text analysis
 
-The proposed baseline uses text normalization, TF-IDF and cosine similarity. It does not require an external model provider.
+The baseline uses text normalization, TF-IDF and cosine similarity. It does not require an external model provider.
 
 The pipeline should:
 
@@ -57,6 +71,8 @@ The pipeline should:
 - Keep singleton and ambiguous records visible as controls during evaluation.
 
 A similarity score is a text-similarity measure. It is not a probability that two issues have the same root cause.
+
+The current engine uses deterministic complete-linkage merging, informative shared terms and label overlap as guardrails. Its starting thresholds are documented in [src/engine/README.md](../src/engine/README.md). The labelled fixtures are used by `src/engine/analysis.test.mjs` to check the expected cluster and coverage states.
 
 The final similarity threshold must be evaluated against labelled examples. Thresholds should not be selected only to make the demo look clean.
 
@@ -125,7 +141,7 @@ The integration owner must define the stable cluster identity and duplicate-prev
 
 ## Test data path
 
-Synthetic fixtures are source records, not precomputed analysis results.
+Synthetic fixtures are source records, not precomputed analysis results. The current engine fixture integration tests are in `src/engine/analysis.test.mjs`, and fixture integrity tests are in `tests/fixtures.test.mjs`.
 
 The fixture loader should feed the same normalization, clustering, matching and recommendation functions used for Jira data. Only the data source should change.
 
