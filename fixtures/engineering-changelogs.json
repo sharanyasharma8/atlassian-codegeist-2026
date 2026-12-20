@@ -218,5 +218,53 @@
         ]
       }
     ]
+  },
+  "ENG-310": {
+    "issueKey": "ENG-310",
+    "values": [
+      {
+        "id": "30011",
+        "created": "2026-04-12T10:00:00.000+0000",
+        "author": {
+          "accountId": "demo-project-admin",
+          "displayName": "Demo Project Admin",
+          "active": true
+        },
+        "items": [
+          {
+            "field": "assignee",
+            "fieldtype": "jira",
+            "from": null,
+            "fromString": null,
+            "to": "demo-account-ravi",
+            "toString": "Ravi Mehta"
+          }
+        ]
+      }
+    ]
+  },
+  "ENG-311": {
+    "issueKey": "ENG-311",
+    "values": [
+      {
+        "id": "30012",
+        "created": "2026-05-06T10:00:00.000+0000",
+        "author": {
+          "accountId": "demo-project-admin",
+          "displayName": "Demo Project Admin",
+          "active": true
+        },
+        "items": [
+          {
+            "field": "assignee",
+            "fieldtype": "jira",
+            "from": null,
+            "fromString": null,
+            "to": "demo-account-asha",
+            "toString": "Asha Rao"
+          }
+        ]
+      }
+    ]
   }
 }

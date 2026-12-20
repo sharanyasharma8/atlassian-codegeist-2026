@@ -17,7 +17,7 @@ test("customer and engineering fixtures use unique issue keys", async () => {
   ];
 
   assert.equal(new Set(keys).size, keys.length);
-  assert.equal(customer.issues.length, 14);
+  assert.equal(customer.issues.length, 16);
   assert.equal(engineering.issues.length, 6);
 });
 
@@ -101,7 +101,7 @@ test("no-match labels are scoped to the current engineering candidate set", asyn
 
   assert.ok([...historicalKeys].length > 0);
   assert.ok([...historicalKeys].every((key) => !currentKeys.has(key)));
-  assert.match(groundTruth.candidateWindowNote, /outside the 90-day engineering match window/);
+  assert.match(groundTruth.candidateWindowNote, /outside the 90-day engineering match candidate set/);
 });
 
 test("every recurring cluster contains multiple known customer issues", async () => {
@@ -132,6 +132,11 @@ test("ambiguous and unrelated controls remain outside the labelled recurring clu
     assert.equal(clustered.has(item.issueKey), false);
   }
   assert.ok(groundTruth.ambiguousCases.length >= 2);
+
+  assert.ok(groundTruth.unrelatedControls.length >= 2);
+  for (const item of groundTruth.unrelatedControls) {
+    assert.equal(clustered.has(item.issueKey), false);
+  }
 });
 
 test("historical assignment events reference known synthetic developers", async () => {
@@ -143,8 +148,10 @@ test("historical assignment events reference known synthetic developers", async 
     assert.equal(history.issueKey, issueKey);
     for (const entry of history.values) {
       for (const item of entry.items) {
-        if (item.field !== "assignee" || !item.to) continue;
-        assert.ok(accountIds.has(item.to), `Unknown assignee ${item.to} in ${issueKey}`);
+        if (item.field !== "assignee") continue;
+        for (const accountId of [item.from, item.to].filter(Boolean)) {
+          assert.ok(accountIds.has(accountId), `Unknown assignee ${accountId} in ${issueKey}`);
+        }
       }
     }
   }
@@ -184,5 +191,41 @@ test("synthetic descriptions use Jira document format", async () => {
     assert.equal(description.type, "doc", `${issue.key} description is not ADF`);
     assert.equal(description.version, 1);
     assert.ok(Array.isArray(description.content));
+  }
+});
+
+
+test("assignment transitions preserve both previous and new assignees", async () => {
+  const histories = await load("engineering-changelogs.json");
+  const extractAssignedAccounts = (history) => {
+    const events = [];
+    for (const entry of history.values) {
+      for (const item of entry.items) {
+        if (item.field !== "assignee") continue;
+        for (const accountId of [item.from, item.to].filter(Boolean)) {
+          events.push({ accountId, assignedAt: entry.created });
+        }
+      }
+    }
+    return events;
+  };
+
+  const exportAssignments = extractAssignedAccounts(histories["ENG-201"]);
+  const accountIds = new Set(exportAssignments.map((event) => event.accountId));
+
+  assert.ok(accountIds.has("demo-account-asha"));
+  assert.ok(accountIds.has("demo-account-ravi"));
+  assert.ok(exportAssignments.every((event) => event.assignedAt));
+});
+
+test("ground-truth labels are separate from analysis input", async () => {
+  const customer = await load("customer-issues.json");
+  const engineering = await load("engineering-issues.json");
+  const issues = [...customer.issues, ...engineering.issues];
+
+  for (const issue of issues) {
+    assert.equal("expectedClassification" in issue, false);
+    assert.equal("expectedCandidateEngineeringKeys" in issue, false);
+    assert.equal("expectedConfirmedEngineeringKeys" in issue, false);
   }
 });
