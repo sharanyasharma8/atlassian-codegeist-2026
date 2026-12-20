@@ -246,7 +246,7 @@ export function createJiraAdapter(requestJira, options = {}) {
         error.name = "JiraAdapterNetworkError";
         error.code = "jira_network_error";
         error.outcomeUnknown = requestOptions.method === "POST" && path === "/rest/api/3/issue";
-        error.reconciliationRequired = error.outcomeUnknown;
+        error.reconciliationRequired = false;
         throw error;
       }
 
@@ -258,7 +258,7 @@ export function createJiraAdapter(requestJira, options = {}) {
         } catch {
           const error = createJiraError(response.status, "Jira response body could not be read.");
           error.outcomeUnknown = requestOptions.method === "POST" && path === "/rest/api/3/issue";
-          error.reconciliationRequired = error.outcomeUnknown;
+          error.reconciliationRequired = false;
           throw error;
         }
         if (!bodyText.trim()) return null;
@@ -267,7 +267,7 @@ export function createJiraAdapter(requestJira, options = {}) {
         } catch {
           const error = createJiraError(response.status, "Jira returned an invalid JSON response.");
           error.outcomeUnknown = requestOptions.method === "POST" && path === "/rest/api/3/issue";
-          error.reconciliationRequired = error.outcomeUnknown;
+          error.reconciliationRequired = false;
           throw error;
         }
       }
@@ -295,7 +295,7 @@ export function createJiraAdapter(requestJira, options = {}) {
       const error = createJiraError(status, readErrorMessage(payload, fallback), retryAfterSeconds);
       error.outcomeUnknown = requestOptions.method === "POST" &&
         path === "/rest/api/3/issue" && (status === 408 || status >= 500);
-      error.reconciliationRequired = error.outcomeUnknown;
+      error.reconciliationRequired = false;
       throw error;
     }
   }
@@ -891,7 +891,7 @@ export function createJiraAdapter(requestJira, options = {}) {
     if (!issue?.key) {
       const error = new Error("Jira did not return an issue key after issue creation or marker lookup.");
       error.outcomeUnknown = createAttempted;
-      error.reconciliationRequired = createAttempted;
+      error.reconciliationRequired = false;
       error.code = "jira_create_response_missing_key";
       throw error;
     }
