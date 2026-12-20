@@ -7,7 +7,8 @@ This directory contains the Jira Cloud REST API adapter for Engineering Flow Orc
 `adapter.js` exports the shared Jira adapter functions:
 
 - `listProjects({ query? })`
-- `listAssignableUsers({ projectKey, query? })`
+- `listAssignableUsers({ projectKey, query? })` (returns an explicit truncation flag and warning at 100 users)
+- `listIssueTypes({ projectKey })` (project-scoped createable issue types, excluding subtasks)
 - `listIssueLinkTypes({})`
 - `fetchDashboardIssues(scope)`
 - `createEngineeringIssue(input)`
@@ -25,7 +26,7 @@ It also exports `assignIssue({ issueKey, assigneeAccountId })`. The shared contr
 - Historical assignment data covers resolved engineering issues from the last 365 days.
 - Bulk assignment history is limited to three pages per request batch.
 - Current assigned-work data includes unresolved, non-Done issues with an assignee.
-- The assignable-user lookup is limited to Jira's first 1,000 returned users.
+- The assignable-user lookup is limited to 100 users per query and returns `truncated: true` with a warning when it reaches that cap. Refine the query to narrow the list.
 - Up to 25 customer issues are linked in one adapter call. Any remaining links are returned as explicit failures.
 
 Any search cap, failed project request, incomplete changelog retrieval or truncated active-work result marks `coverage.analysisComplete` false. The analysis must not present an uncovered result or owner recommendation as complete when this flag is false.
@@ -36,7 +37,7 @@ Search results include only issues visible to the current Jira user. Issue-level
 
 `createEngineeringIssue` checks for an existing issue carrying the cluster idempotency label before creating a new issue. The label is included on creation so a retry can find and reuse the issue. It then attempts assignment and returns the created issue even when assignment fails. The assignment result is included separately.
 
-Use `assignIssue` to retry a failed assignment. Use `linkCustomerIssues` to link customer issues individually. It returns one success or failure result per customer issue so partial link failures can be retried without repeating issue creation.
+Use `assignIssue` to retry a failed assignment. `linkCustomerIssues` first reads the engineering issue's existing links and skips relationships already present, making a repeated request safe after partial failure. A link preflight failure fails closed and performs no writes.
 
 The resolver must call write functions only from the explicit manager approval flow. The adapter does not expose writes to the frontend directly.
 
