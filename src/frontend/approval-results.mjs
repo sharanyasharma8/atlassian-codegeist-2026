@@ -230,3 +230,22 @@ export function creationBadgeAppearance(creation) {
   if (creation === "reconciliation_required") return "warning";
   return "neutral";
 }
+export function getReconciliationPresentation(operation) {
+  if (operation?.code === "jira_duplicate_marker") {
+    return {
+      title: "Duplicate marker requires manual inspection",
+      guidance: "Multiple Jira issues were found with the same idempotency marker. Inspect the matching issues manually and determine which issue represents this operation. Do not create another issue."
+    };
+  }
+  if (operation?.code === "jira_marker_not_visible") {
+    return {
+      title: "Marker search is inconclusive",
+      guidance: "The marker search returned no visible match. Jira search visibility can lag behind creation, so an empty result is inconclusive and does not prove that the issue was not created. Do not create another issue."
+    };
+  }
+  return {
+    title: "Create outcome requires reconciliation",
+    guidance: "The original create outcome cannot be confirmed. Reconcile the saved operation and Jira state before taking further action. Do not create another issue."
+  };
+}
+
