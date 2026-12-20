@@ -144,7 +144,7 @@ function linkedProjectKey(linkedIssue) {
   return key.slice(0, key.lastIndexOf("-"));
 }
 
-function normalizeIssue(issue, allowedLinkedProjectKeys) {
+export function normalizeIssue(issue, allowedLinkedProjectKeys) {
   const fields = issue?.fields ?? {};
   const projectKey = fields.project?.key ?? issue?.key?.split("-")[0] ?? "";
   const issueLinks = [];
