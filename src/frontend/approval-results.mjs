@@ -1,0 +1,216 @@
+const ACTIVE_LEASE_STATUSES = new Set([
+  "reserved",
+  "creating",
+  "created",
+  "assigning",
+  "assigned",
+  "linking",
+  "recovering",
+  "reconciling"
+]);
+
+function asArray(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+function hasActiveLease(operation, nowMs) {
+  const leaseExpiresAt = Number(operation?.leaseExpiresAt);
+  return Number.isFinite(leaseExpiresAt) &&
+    leaseExpiresAt > nowMs &&
+    ACTIVE_LEASE_STATUSES.has(operation?.status);
+}
+
+function linkFailuresFor(item) {
+  const explicitFailures = asArray(item?.failedCustomerIssueLinks);
+  if (explicitFailures.length) return explicitFailures;
+  return asArray(item?.links?.results).filter((result) => result?.success !== true);
+}
+
+function deriveReconciliationRequired(createdResults, pending, failures) {
+  const byCluster = new Map();
+  const add = (entry) => {
+    if (!entry?.clusterId) return;
+    const existing = byCluster.get(entry.clusterId) ?? {};
+    byCluster.set(entry.clusterId, { ...existing, ...entry });
+  };
+
+  for (const item of createdResults) {
+    if (item.creation?.status === "needs_reconciliation") {
+      add({
+        clusterId: item.clusterId,
+        status: item.status,
+        issueKey: item.issueKey,
+        code: item.creation.code,
+        message: item.creation.message,
+        outcomeUnknown: item.creation.outcomeUnknown === true
+      });
+    }
+  }
+
+  for (const item of pending) {
+    if (item?.status === "needs_reconciliation") {
+      add({
+        clusterId: item.clusterId,
+        status: item.status,
+        issueKey: item.issueKey,
+        leaseExpiresAt: item.leaseExpiresAt,
+        note: item.note,
+        outcomeUnknown: true
+      });
+    }
+  }
+
+  for (const failure of failures) {
+    if (failure?.stage === "reconcile") {
+      add({
+        clusterId: failure.clusterId,
+        stage: failure.stage,
+        code: failure.code,
+        message: failure.message,
+        outcomeUnknown: true
+      });
+    }
+  }
+
+  return [...byCluster.values()];
+}
+
+/**
+ * Map the Account 1 approveRecommendations response into conservative UI
+ * state. Incomplete issue operations can appear in both created and pending;
+ * those entries describe one operation, not two.
+ */
+export function deriveApprovalResultView(response, nowMs = Date.now()) {
+  const createdEntries = asArray(response?.created);
+  const createdResults = createdEntries.filter(
+    (item) => item && typeof item.issueKey === "string" && item.issueKey.trim()
+  );
+  const failures = asArray(response?.failures);
+  const pending = asArray(response?.pending);
+  const conflicts = asArray(response?.conflicts);
+  const reconciliationRequired = deriveReconciliationRequired(createdResults, pending, failures);
+
+  const operations = createdResults.map((item) => {
+    const pendingEntry = pending.find((entry) => entry?.clusterId === item.clusterId) ?? null;
+    const active = hasActiveLease(pendingEntry, nowMs);
+    const alreadyProcessed = item.alreadyProcessed === true;
+    const completed = item.status === "completed";
+    const state = active
+      ? "processing"
+      : alreadyProcessed
+        ? "already_processed"
+        : completed
+          ? "completed"
+          : item.creation?.status === "needs_reconciliation"
+            ? "reconciliation_required"
+            : "incomplete";
+    const creation = item.creation?.status === "succeeded"
+      ? (item.creation.reused === true ? "reused" : "created")
+      : item.creation?.status === "needs_reconciliation"
+        ? "reconciliation_required"
+        : "unknown";
+
+    return {
+      item,
+      pending: pendingEntry,
+      active,
+      alreadyProcessed,
+      completed,
+      state,
+      creation,
+      failures: failures.filter((failure) => failure?.clusterId === item.clusterId),
+      linkFailures: linkFailuresFor(item)
+    };
+  });
+
+  const pendingWithoutIssue = pending.filter((entry) =>
+    !createdResults.some((item) => item.clusterId === entry?.clusterId)
+  );
+  const activePending = pending.filter((entry) => hasActiveLease(entry, nowMs));
+  const createFailures = failures.filter((failure) => failure?.stage === "create");
+  const retryableCreatePending = pending.filter((entry) => {
+    const hasCreateFailure = createFailures.some((failure) => failure.clusterId === entry?.clusterId);
+    const creation = entry?.creation;
+    const knownFailure = creation?.status === "failed" && creation.outcomeUnknown === false &&
+      creation.reconciliationRequired !== true;
+    return hasCreateFailure && knownFailure && entry.status !== "needs_reconciliation";
+  });
+  const retryableCreateClusterIds = new Set(retryableCreatePending.map((entry) => entry.clusterId));
+  const hasUnconfirmedCreateFailure = createFailures.some((failure) =>
+    !retryableCreateClusterIds.has(failure.clusterId)
+  );
+  const hasRecoveryFailure = failures.some((failure) => failure?.stage === "recovery");
+  const hasRetryableExistingIssue = operations.some((operation) =>
+    operation.state === "incomplete" && !operation.active
+  );
+  const hasRetryableOperation = hasRetryableExistingIssue || retryableCreatePending.length > 0;
+
+  return {
+    operations,
+    failures,
+    pending,
+    conflicts,
+    reconciliationRequired,
+    pendingWithoutIssue,
+    activePending,
+    retryableCreatePending,
+    malformedCreatedResults: createdEntries.length - createdResults.length,
+    hasRetryableOperation,
+    canRetry: hasRetryableOperation &&
+      activePending.length === 0 &&
+      conflicts.length === 0 &&
+      reconciliationRequired.length === 0 &&
+      !hasUnconfirmedCreateFailure &&
+      !hasRecoveryFailure
+  };
+}
+
+
+const INTENT_FIELD_LABELS = Object.freeze({
+  assigneeAccountId: "Owner",
+  summary: "Summary",
+  issueTypeId: "Issue type ID",
+  linkTypeName: "Link type",
+  projectKey: "Engineering project",
+  targetProjectKey: "Engineering project",
+  customerIssueKeys: "Customer issues"
+});
+
+/**
+ * Preserve Account 1's structured changedFields records so the UI renders the
+ * server-supplied saved/submitted values instead of reconstructing them.
+ */
+export function getIntentConflictFields(conflict) {
+  const changedFields = Array.isArray(conflict?.changedFields)
+    ? conflict.changedFields
+    : ["assigneeAccountId", "summary"];
+  const seen = new Set();
+  return changedFields
+    .map((change) => typeof change === "string" ? { field: change } : change)
+    .filter((change) =>
+      change &&
+      typeof change.field === "string" &&
+      Object.prototype.hasOwnProperty.call(INTENT_FIELD_LABELS, change.field) &&
+      !seen.has(change.field)
+    )
+    .map((change) => {
+      const field = change.field;
+      seen.add(field);
+      return {
+        key: field,
+        label: INTENT_FIELD_LABELS[field],
+        existingValue: Object.prototype.hasOwnProperty.call(change, "savedValue")
+          ? change.savedValue
+          : conflict?.existingIntent?.[field] ?? null,
+        submittedValue: Object.prototype.hasOwnProperty.call(change, "submittedValue")
+          ? change.submittedValue
+          : conflict?.submittedIntent?.[field] ?? null
+      };
+    });
+}
+
+export function creationBadgeAppearance(creation) {
+  if (creation === "created" || creation === "reused") return "success";
+  if (creation === "reconciliation_required") return "warning";
+  return "neutral";
+}
