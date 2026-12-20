@@ -1,3 +1,5 @@
+import { MAX_APPROVED_CLUSTERS_PER_INVOCATION } from "../shared/contracts.mjs";
+
 export function validateApprovalReview(state) {
   const {
     approvalResult,
@@ -27,6 +29,9 @@ export function validateApprovalReview(state) {
   }
   if (!Array.isArray(selectedApprovalClusters) || !selectedApprovalClusters.length) {
     return "Select at least one uncovered cluster with a supported owner recommendation.";
+  }
+  if (selectedApprovalClusters.length > MAX_APPROVED_CLUSTERS_PER_INVOCATION) {
+    return "Approve one cluster per invocation. Submit additional clusters in separate approval requests.";
   }
   if (creationMetadataLoading || creationMetadataProjectKey !== engineeringProjectKey) {
     return "Wait for Jira issue and link types to load for the selected engineering project.";
