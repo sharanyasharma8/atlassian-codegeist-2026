@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { analyzeEngineeringFlow } from "../src/engine/index.mjs";
+import { normalizeIssue } from "../src/jira/adapter-core.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixturePath = (name) => resolve(here, "../fixtures", name);
@@ -232,49 +233,7 @@ test("ground-truth labels are separate from analysis input", async () => {
 });
 
 
-function extractFixtureDescription(node) {
-  if (!node) return "";
-  if (typeof node === "string") return node;
-  if (Array.isArray(node)) return node.map(extractFixtureDescription).join(" ");
-  if (typeof node === "object") {
-    return [node.text, ...(node.content ?? []).map(extractFixtureDescription)]
-      .filter(Boolean)
-      .join(" ");
-  }
-  return "";
-}
-
-function normalizeAnalysisFixtureIssue(raw, engineeringProjectKeys = new Set()) {
-  const fields = raw.fields ?? {};
-  const issueLinks = (fields.issuelinks ?? []).flatMap((link) => {
-    const linkedIssue = link.inwardIssue ?? link.outwardIssue;
-    const linkedKey = linkedIssue?.key;
-    const linkedProjectKey = linkedIssue?.fields?.project?.key ??
-      (typeof linkedKey === "string" ? linkedKey.slice(0, linkedKey.lastIndexOf("-")) : null);
-    if (!linkedKey || !engineeringProjectKeys.has(linkedProjectKey)) return [];
-    return [{
-      issueKey: linkedKey,
-      linkType: link.type?.name ?? link.type?.outward ?? link.type?.inward ?? null
-    }];
-  });
-
-  return {
-    key: raw.key,
-    summary: fields.summary ?? "",
-    description: extractFixtureDescription(fields.description),
-    priority: fields.priority?.name ?? null,
-    statusCategoryKey: fields.status?.statusCategory?.key ?? "indeterminate",
-    resolution: fields.resolution?.name ?? null,
-    assigneeAccountId: fields.assignee?.accountId ?? null,
-    dueDate: fields.duedate ?? null,
-    issueLinks,
-    labels: fields.labels ?? [],
-    assignedAccountIds: [],
-    assignmentHistory: []
-  };
-}
-
-test("fixture analysis matches independent ground truth through the application entry point", async () => {
+test("fixture analysis uses Jira adapter normalization and matches independent ground truth through the application entry point", async () => {
   const customerRaw = await load("customer-issues.json");
   const engineeringRaw = await load("engineering-issues.json");
   const historicalRaw = await load("historical-assignment-context.json");
@@ -283,17 +242,20 @@ test("fixture analysis matches independent ground truth through the application 
   const developersRaw = await load("developers.json");
   const groundTruth = await load("ground-truth.json");
 
+  const customerProjectKeys = new Set(
+    customerRaw.issues.map((issue) => issue.key.split("-")[0])
+  );
   const engineeringProjectKeys = new Set(
     engineeringRaw.issues.map((issue) => issue.key.split("-")[0])
   );
   const customerIssues = customerRaw.issues.map((issue) =>
-    normalizeAnalysisFixtureIssue(issue, engineeringProjectKeys)
+    normalizeIssue(issue, engineeringProjectKeys)
   );
   const engineeringIssues = engineeringRaw.issues.map((issue) =>
-    normalizeAnalysisFixtureIssue(issue, engineeringProjectKeys)
+    normalizeIssue(issue, customerProjectKeys)
   );
   const historicalIssues = historicalRaw.issues.map((raw) => {
-    const issue = normalizeAnalysisFixtureIssue(raw, engineeringProjectKeys);
+    const issue = normalizeIssue(raw, customerProjectKeys);
     const history = assignmentHistoryRaw[raw.key];
     const assignmentHistory = (history?.values ?? []).flatMap((entry) =>
       (entry.items ?? [])
@@ -311,7 +273,7 @@ test("fixture analysis matches independent ground truth through the application 
     };
   });
   const activeWorkIssues = activeWorkRaw.issues.map((issue) =>
-    normalizeAnalysisFixtureIssue(issue, engineeringProjectKeys)
+    normalizeIssue(issue, customerProjectKeys)
   );
   const developers = developersRaw.users.map(({ accountId, displayName }) => ({
     accountId,
