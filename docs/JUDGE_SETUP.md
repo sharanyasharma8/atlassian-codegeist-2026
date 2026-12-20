@@ -8,7 +8,7 @@ This is a repository integration and verification gap. It does not imply that an
 
 ## Required Forge configuration
 
-Use the existing scaffold generated in the Codegeist 2026 developer space. Preserve its actual app ID, package versions and module structure when integrating it into this repository.
+Recover the original local Forge CLI scaffold for the registered app. Its exact directory is not available in this repository. Preserve its actual app ID, package versions and module structure when integrating it into this repository.
 
 The final manifest must include:
 
