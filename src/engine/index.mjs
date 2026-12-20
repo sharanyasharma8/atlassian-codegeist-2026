@@ -186,6 +186,24 @@ function sharedTokenCount(tokensA, tokensB) {
   return count;
 }
 
+function normalizedLabels(issue) {
+  return new Set(
+    (Array.isArray(issue.labels) ? issue.labels : [])
+      .map((label) => normalizeText(label))
+      .filter(Boolean)
+  );
+}
+
+function labelsCompatible(issueA, issueB, similarity) {
+  const labelsA = normalizedLabels(issueA);
+  const labelsB = normalizedLabels(issueB);
+
+  if (labelsA.size === 0 || labelsB.size === 0) return true;
+
+  const commonLabels = sharedTokenCount(labelsA, labelsB);
+  return commonLabels >= 2 || (commonLabels === 1 && similarity >= 0.25);
+}
+
 function stableHash(value) {
   let hash = 2166136261;
   for (let index = 0; index < value.length; index += 1) {
@@ -332,7 +350,8 @@ export function clusterCustomerIssues(customerIssues, suppliedOptions = {}) {
 
             if (
               similarity < options.clusterSimilarityThreshold ||
-              commonTerms < options.minimumSharedTerms
+              commonTerms < options.minimumSharedTerms ||
+              !labelsCompatible(leftIssue, rightIssue, similarity)
             ) {
               valid = false;
               break;
@@ -393,32 +412,6 @@ function linkedIssues(issue) {
 
 function average(values) {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
-}
-
-function clusterVector(cluster, model) {
-  const combined = new Map();
-  const count = cluster.customerIssueKeys.length;
-
-  for (const issueKey of cluster.customerIssueKeys) {
-    const vector = model.vectors.get(issueKey);
-    if (!vector) continue;
-
-    for (const [token, weight] of vector) {
-      combined.set(token, (combined.get(token) ?? 0) + weight / count);
-    }
-  }
-
-  let magnitudeSquared = 0;
-  for (const weight of combined.values()) magnitudeSquared += weight * weight;
-  const magnitude = Math.sqrt(magnitudeSquared);
-
-  if (magnitude > 0) {
-    for (const [token, weight] of combined) {
-      combined.set(token, weight / magnitude);
-    }
-  }
-
-  return combined;
 }
 
 function clusterRecurringTerms(cluster, model) {
@@ -526,7 +519,6 @@ export function matchEngineeringCoverage(
       };
     }
 
-    const centroid = clusterVector(cluster, textModel);
     const recurringTerms = clusterRecurringTerms(cluster, textModel);
     const possibleEngineeringMatches = [];
 
@@ -546,10 +538,22 @@ export function matchEngineeringCoverage(
           return idfB - idfA || a.localeCompare(b);
         });
 
+      const labelsMatch = members.every((issue) =>
+        labelsCompatible(
+          issue,
+          engineeringIssue,
+          cosineSimilarity(
+            textModel.vectors.get(issue.key),
+            candidateVector
+          )
+        )
+      );
+
       if (
         averageSimilarity < options.coverageSimilarityThreshold ||
         minimumSimilarity < options.coverageSimilarityThreshold ||
-        sharedTerms.length < options.minimumSharedTerms
+        sharedTerms.length < options.minimumSharedTerms ||
+        !labelsMatch
       ) {
         continue;
       }
