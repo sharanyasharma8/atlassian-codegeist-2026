@@ -1,0 +1,33 @@
+name: Shared contract tests
+
+on:
+  push:
+    branches:
+      - work/account-1-architecture-contract
+    paths:
+      - src/shared/contracts.mjs
+      - tests/contracts.test.mjs
+      - .github/workflows/contract-tests.yml
+  pull_request:
+    branches:
+      - main
+    paths:
+      - src/shared/contracts.mjs
+      - tests/contracts.test.mjs
+      - .github/workflows/contract-tests.yml
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check shared contract syntax
+        run: node --check src/shared/contracts.mjs
+      - name: Run shared contract tests
+        run: node --test tests/contracts.test.mjs
