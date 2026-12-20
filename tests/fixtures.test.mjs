@@ -186,3 +186,15 @@ test("synthetic descriptions use Jira document format", async () => {
     assert.ok(Array.isArray(description.content));
   }
 });
+
+test("ground-truth labels are separate from analysis input", async () => {
+  const customer = await load("customer-issues.json");
+  const engineering = await load("engineering-issues.json");
+  const issues = [...customer.issues, ...engineering.issues];
+
+  for (const issue of issues) {
+    assert.equal("expectedClassification" in issue, false);
+    assert.equal("expectedCandidateEngineeringKeys" in issue, false);
+    assert.equal("expectedConfirmedEngineeringKeys" in issue, false);
+  }
+});
