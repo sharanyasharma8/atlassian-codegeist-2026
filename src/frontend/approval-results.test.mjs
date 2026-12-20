@@ -270,3 +270,11 @@ test("needs_reconciliation creation result is classified even if no pending deta
   assert.equal(view.reconciliationRequired.length, 1);
   assert.equal(view.canRetry, false);
 });
+
+test("creation outcome badge is warning for reconciliation, success only for created or reused issues", async () => {
+  const { creationBadgeAppearance } = await import("./approval-results.mjs");
+  assert.equal(creationBadgeAppearance("created"), "success");
+  assert.equal(creationBadgeAppearance("reused"), "success");
+  assert.equal(creationBadgeAppearance("reconciliation_required"), "warning");
+  assert.equal(creationBadgeAppearance("unknown"), "neutral");
+});
