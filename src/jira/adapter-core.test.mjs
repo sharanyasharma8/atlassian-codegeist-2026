@@ -384,6 +384,33 @@ test("createEngineeringIssue marks a Jira 5xx create response for reconciliation
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 1);
 });
 
+test("createEngineeringIssue marks a Jira 408 timeout for reconciliation without retrying", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    if (path === "/rest/api/3/issue") {
+      return response(408, { errorMessages: ["Jira gateway timed out."] });
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  await assert.rejects(
+    adapter.createEngineeringIssue({
+      projectKey: "ENG",
+      issueTypeId: "10020",
+      summary: "Investigate recurring issue",
+      description: { type: "doc", version: 1, content: [] },
+      idempotencyMarker: "cluster-123"
+    }),
+    (error) => {
+      assert.equal(error.status, 408);
+      assert.equal(error.outcomeUnknown, true);
+      assert.equal(error.reconciliationRequired, true);
+      return true;
+    }
+  );
+  assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 1);
+});
+
 test("createEngineeringIssue does not mark a failed preflight marker search as an unknown create", async () => {
   const { adapter, calls } = makeClient((path) => {
     if (path.includes("/search/jql")) return response(403, { errorMessages: ["Browse permission missing"] });
