@@ -513,9 +513,8 @@ function App() {
     setOwners({});
     setSummaries({});
     setSelectedForApproval([]);
-    setApprovalResult(null);
+    setApprovalRuns([]);
     setApprovalError("");
-    setLastApprovalPayload(null);
 
     try {
       const result = await invoke("getDashboardData", {
