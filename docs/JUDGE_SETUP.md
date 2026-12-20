@@ -51,11 +51,11 @@ The application must respect the current user's Jira permissions. It must not us
 
 ## Reproducible data
 
-The repository contains synthetic Jira-shaped source records under `fixtures/`.
+The repository contains synthetic Jira-shaped source records under `fixtures/`. The pure analysis engine and its fixture-backed tests are in `src/engine/`.
 
 The ground-truth labels are separate from the source records. They are used for evaluation and must not be loaded as application results.
 
-[BEFORE SUBMISSION: confirm the implemented sample-data or seeded-site procedure.]
+[BEFORE SUBMISSION: confirm the implemented sample-data or seeded-site procedure. The repository fixtures are not automatically installed into Jira.]
 
 Preferred judge path:
 
@@ -69,7 +69,7 @@ Preferred judge path:
 8. Approve the write.
 9. Open the created engineering issue and inspect its execution pack and customer issue links.
 
-The sample-data path must run the same normalization, clustering, matching and recommendation functions as the live Jira path. It must not return precomputed dashboard results.
+The sample-data path must run the same normalization, clustering, matching and recommendation functions as the live Jira path. It must not return precomputed dashboard results. The current pure engine tests exercise the same exported analysis functions with the synthetic issue fixtures.
 
 If the app does not provide a sample-data mode, use a prepared Jira site containing records seeded from the synthetic fixtures. Do not ask judges to create dozens of issues manually.
 
