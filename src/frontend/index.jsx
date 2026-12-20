@@ -22,7 +22,7 @@ import {
   invokeApprovalOnce,
   validateApprovalReview
 } from "./approval-validation.mjs";
-import { deriveApprovalResultView } from "./approval-results.mjs";
+import { creationBadgeAppearance, deriveApprovalResultView } from "./approval-results.mjs";
 
 const cardStyles = xcss({
   backgroundColor: "elevation.surface.raised",
@@ -1351,13 +1351,7 @@ function App() {
             <Box xcss={cardStyles} key={item.clusterId}>
               <Stack space="space.100">
                 <Inline alignBlock="center" space="space.100" shouldWrap>
-                  <Lozenge appearance={
-                    operation.creation === "created" || operation.creation === "reused"
-                      ? "success"
-                      : operation.creation === "reconciliation_required"
-                        ? "warning"
-                        : "neutral"
-                  }>
+                  <Lozenge appearance={creationBadgeAppearance(operation.creation)}>
                     {issueCreationLabel}
                   </Lozenge>
                   <Lozenge appearance={operation.state === "completed" || operation.state === "already_processed" ? "success" : "warning"}>
