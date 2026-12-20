@@ -329,7 +329,7 @@ export function createResolverHandlers({
         },
         assignment: record.assignment ?? { status: "pending" },
         links: record.links ?? { status: "pending", results: [] },
-        lastError: ""
+        lastError: undefined
       });
     }
 
