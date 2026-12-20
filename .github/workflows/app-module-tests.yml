@@ -22,6 +22,7 @@ on:
       - src/shared/**
       - src/engine/**
       - src/jira/**
+      - src/resolvers/**
       - src/frontend/**
       - tests/**
       - fixtures/**
