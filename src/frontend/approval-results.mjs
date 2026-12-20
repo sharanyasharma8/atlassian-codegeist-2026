@@ -182,14 +182,25 @@ export function getIntentConflictFields(conflict) {
     : ["assigneeAccountId", "summary"];
   const seen = new Set();
   return changedFields
-    .filter((field) => Object.prototype.hasOwnProperty.call(INTENT_FIELD_LABELS, field) && !seen.has(field))
-    .map((field) => {
+    .map((change) => typeof change === "string" ? { field: change } : change)
+    .filter((change) =>
+      change &&
+      typeof change.field === "string" &&
+      Object.prototype.hasOwnProperty.call(INTENT_FIELD_LABELS, change.field) &&
+      !seen.has(change.field)
+    )
+    .map((change) => {
+      const field = change.field;
       seen.add(field);
       return {
         key: field,
         label: INTENT_FIELD_LABELS[field],
-        existingValue: conflict?.existingIntent?.[field] ?? null,
-        submittedValue: conflict?.submittedIntent?.[field] ?? null
+        existingValue: Object.prototype.hasOwnProperty.call(change, "savedValue")
+          ? change.savedValue
+          : conflict?.existingIntent?.[field] ?? null,
+        submittedValue: Object.prototype.hasOwnProperty.call(change, "submittedValue")
+          ? change.submittedValue
+          : conflict?.submittedIntent?.[field] ?? null
       };
     });
 }
