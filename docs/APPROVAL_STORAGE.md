@@ -56,7 +56,7 @@ The existing Forge manifest must also declare the `storage:app` scope required b
 
 ## Reservation and recovery
 
-- The operation key is scoped by Jira site, target project, and cluster ID. It is independent of the initiating account and analysis ID, so two managers cannot reserve the same cluster independently.
+- The operation key is `efo:approval:` plus a SHA-256 digest of the Jira site, target project, and cluster ID tuple. It is independent of the initiating account and analysis ID, and uses only Forge-supported storage-key characters.
 - The initial claim uses `kvs.entity("efoApproval").set(key, record, { keyPolicy: "FAIL_IF_EXISTS" })`. Forge applies the write conflict policy to the individual key atomically.
 - Active reservations have a five-minute logical lease. The lease is stored as a float epoch timestamp in milliseconds.
 - A stale reservation is reclaimed using a Custom Entity Store transaction whose conditions require the stored lease to be expired and the operation not to be completed. Concurrent reclaimers cannot both satisfy the condition after the first transaction replaces the lease.
