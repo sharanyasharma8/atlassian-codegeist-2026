@@ -352,7 +352,7 @@ test("needs_reconciliation pending state plus reconcile failure is distinct and 
       creation: {
         status: "needs_reconciliation",
         outcomeUnknown: true,
-        reconciliationRequired: true,
+        reconciliationRequired: false,
         code: "jira_marker_not_visible",
         message: "No issue with the marker is visible yet. Jira search is eventually consistent."
       },
@@ -363,7 +363,32 @@ test("needs_reconciliation pending state plus reconcile failure is distinct and 
   assert.equal(view.reconciliationRequired.length, 1);
   assert.equal(view.reconciliationRequired[0].status, "needs_reconciliation");
   assert.equal(view.reconciliationRequired[0].code, "jira_marker_not_visible");
+  assert.equal(view.reconciliationRequired[0].outcomeUnknown, true);
+  assert.equal(view.reconciliationRequired[0].reconciliationRequired, false);
   assert.equal(view.pendingWithoutIssue.length, 1);
+  assert.equal(view.canRetry, false);
+});
+
+test("pending creation state alone marks an ambiguous create as reconciliation-required", () => {
+  const view = deriveApprovalResultView(response({
+    pending: [{
+      clusterId: "cluster-1",
+      status: "partial",
+      issueKey: undefined,
+      leaseExpiresAt: NOW - 1,
+      creation: {
+        status: "needs_reconciliation",
+        outcomeUnknown: true,
+        reconciliationRequired: false,
+        code: "jira_network_error",
+        message: "The create response was lost."
+      }
+    }]
+  }), NOW);
+
+  assert.equal(view.reconciliationRequired.length, 1);
+  assert.equal(view.reconciliationRequired[0].code, "jira_network_error");
+  assert.equal(view.reconciliationRequired[0].outcomeUnknown, true);
   assert.equal(view.canRetry, false);
 });
 
