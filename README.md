@@ -57,17 +57,19 @@ The expected labels are stored separately from the analysis inputs. They must no
 
 ## Testing
 
-Run fixture-integrity tests with Node's built-in test runner:
+Run the analysis engine and fixture-integrity tests with Node's built-in test runner:
 
 ```bash
-node --test tests/fixtures.test.mjs
+node --test src/engine/analysis.test.mjs tests/fixtures.test.mjs
 ```
 
-The test file checks fixture structure, issue relationships, ground-truth separation, synthetic user references and workload calculations.
+The analysis-engine tests exercise clustering, match classification, historical assignment evidence, recommendations and assigned-work calculations against the synthetic fixtures. The fixture-integrity tests check issue relationships, ground-truth separation, synthetic user references, ADF descriptions and workload calculations.
 
-The end-to-end application acceptance plan is in [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md). It includes approval gating, partial write failures and duplicate confirmation checks.
+The engine's normalized input contract and decision rules are documented in [src/engine/README.md](src/engine/README.md). The Jira adapter must convert Jira REST records into that contract.
 
-The repository currently contains the Account 5 fixtures and documentation workstream. Application integration tests must be connected to the approved resolver and analysis interfaces when those are available. Do not interpret fixture-integrity tests as proof that the Forge workflow has passed.
+The end-to-end application acceptance plan is in [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md). It includes approval gating, partial write failures and duplicate confirmation checks. These write-path checks remain manual acceptance requirements until the application write handlers and their shared contracts are available.
+
+Do not interpret fixture and engine unit tests as proof that the full Forge application has passed installation or live Jira testing.
 
 ## Documentation
 
