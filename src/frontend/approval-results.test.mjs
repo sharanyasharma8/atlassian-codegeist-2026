@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { deriveApprovalResultView } from "./approval-results.mjs";
+import { creationBadgeAppearance, deriveApprovalResultView, getIntentConflictFields } from "./approval-results.mjs";
 
 const NOW = Date.parse("2026-12-20T12:00:00.000Z");
 
@@ -171,6 +171,78 @@ test("an unconfirmed issue creation failure does not offer an ordinary retry", (
   assert.equal(view.canRetry, false);
 });
 
+test("a definitive create failure with an explicitly known outcome can be retried", () => {
+  const view = deriveApprovalResultView(response({
+    failures: [{
+      clusterId: "cluster-1",
+      stage: "create",
+      code: "jira_validation_rejected",
+      message: "Jira definitively rejected the create request."
+    }],
+    pending: [{
+      clusterId: "cluster-1",
+      status: "partial",
+      issueKey: undefined,
+      leaseExpiresAt: NOW - 1,
+      creation: {
+        status: "failed",
+        outcomeUnknown: false,
+        reconciliationRequired: false,
+        code: "jira_validation_rejected"
+      }
+    }]
+  }), NOW);
+
+  assert.equal(view.retryableCreatePending.length, 1);
+  assert.equal(view.canRetry, true);
+});
+
+test("a create-stage failure without explicit outcome details does not offer retry", () => {
+  const view = deriveApprovalResultView(response({
+    failures: [{
+      clusterId: "cluster-1",
+      stage: "create",
+      code: "jira_create_failed",
+      message: "The resolver did not provide persisted creation details."
+    }],
+    pending: [{
+      clusterId: "cluster-1",
+      status: "partial",
+      issueKey: undefined,
+      leaseExpiresAt: NOW - 1
+    }]
+  }), NOW);
+
+  assert.equal(view.retryableCreatePending.length, 0);
+  assert.equal(view.canRetry, false);
+});
+
+test("a create failure marked reconciliation-required does not offer retry", () => {
+  const view = deriveApprovalResultView(response({
+    failures: [{
+      clusterId: "cluster-1",
+      stage: "create",
+      code: "jira_duplicate_marker",
+      message: "Multiple issues already carry this marker."
+    }],
+    pending: [{
+      clusterId: "cluster-1",
+      status: "partial",
+      issueKey: undefined,
+      leaseExpiresAt: NOW - 1,
+      creation: {
+        status: "failed",
+        outcomeUnknown: false,
+        reconciliationRequired: true,
+        code: "jira_duplicate_marker"
+      }
+    }]
+  }), NOW);
+
+  assert.equal(view.retryableCreatePending.length, 0);
+  assert.equal(view.canRetry, false);
+});
+
 test("a recovery-stage failure does not offer an ordinary retry", () => {
   const view = deriveApprovalResultView(response({
     created: [operation({ status: "partial" })],
@@ -277,4 +349,52 @@ test("creation outcome badge is warning for reconciliation, success only for cre
   assert.equal(creationBadgeAppearance("reused"), "success");
   assert.equal(creationBadgeAppearance("reconciliation_required"), "warning");
   assert.equal(creationBadgeAppearance("unknown"), "neutral");
+});
+
+test("changedFields returns all saved and submitted intent values with labels", () => {
+  const fields = getIntentConflictFields({
+    changedFields: [
+      "assigneeAccountId",
+      "summary",
+      "issueTypeId",
+      "linkTypeName",
+      "projectKey",
+      "customerIssueKeys"
+    ],
+    existingIntent: {
+      assigneeAccountId: "dev-1",
+      summary: "Saved summary",
+      issueTypeId: "10001",
+      linkTypeName: "relates to",
+      projectKey: "ENG",
+      customerIssueKeys: ["SUP-1", "SUP-2"]
+    },
+    submittedIntent: {
+      assigneeAccountId: "dev-2",
+      summary: "Submitted summary",
+      issueTypeId: "10002",
+      linkTypeName: "blocks",
+      projectKey: "ENG2",
+      customerIssueKeys: ["SUP-3"]
+    }
+  });
+
+  assert.deepEqual(fields, [
+    { key: "assigneeAccountId", label: "Owner", existingValue: "dev-1", submittedValue: "dev-2" },
+    { key: "summary", label: "Summary", existingValue: "Saved summary", submittedValue: "Submitted summary" },
+    { key: "issueTypeId", label: "Issue type ID", existingValue: "10001", submittedValue: "10002" },
+    { key: "linkTypeName", label: "Link type", existingValue: "relates to", submittedValue: "blocks" },
+    { key: "projectKey", label: "Engineering project", existingValue: "ENG", submittedValue: "ENG2" },
+    { key: "customerIssueKeys", label: "Customer issues", existingValue: ["SUP-1", "SUP-2"], submittedValue: ["SUP-3"] }
+  ]);
+});
+
+test("unknown fields in a conflict changedFields list are ignored instead of guessed", () => {
+  const fields = getIntentConflictFields({
+    changedFields: ["assigneeAccountId", "unreviewedField"],
+    existingIntent: { assigneeAccountId: "dev-1" },
+    submittedIntent: { assigneeAccountId: "dev-2" }
+  });
+
+  assert.deepEqual(fields.map((field) => field.key), ["assigneeAccountId"]);
 });
