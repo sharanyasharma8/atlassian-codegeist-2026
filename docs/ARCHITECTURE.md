@@ -54,13 +54,13 @@ No Jira write occurs during analysis or preview. The frontend calls approveRecom
 
 Approval operations are reserved by Jira site, target project and cluster ID. The operation key is a SHA-256 digest of that tuple, so two managers approving the same cluster in the same site and target project contend for the same reservation. The initiating manager and analysis ID are not part of the key.
 
-The resolver stores these approval records in the Forge Custom Entity Store entity efoApproval. The initial reservation uses FAIL_IF_EXISTS. Active reservations have a five-minute logical lease. An expired, incomplete reservation can be reclaimed with a conditional transaction. Progress updates also use conditional transactions tied to the reservation token, preventing an older invocation from overwriting a newer reservation.
+The resolver stores these approval records in the Forge Custom Entity Store entity `efo-approval`. The initial reservation uses `FAIL_IF_EXISTS`. Active reservations have a five-minute logical lease. An expired, incomplete reservation can be reclaimed with a conditional transaction. Progress updates also use conditional transactions tied to the reservation token, preventing an older invocation from overwriting a newer reservation.
 
 The created Jira issue key is persisted immediately after creation and before assignment or linking begins. Creation, assignment and per-issue link outcomes are stored separately. A retry resumes the saved manager-approved intent, skips completed stages and retries only unfinished work. The Jira adapter checks existing links before creating missing links. Completed records allow repeated approvals to return the saved result.
 
 The Jira issue label is a best-effort marker for recovering an uncertain create response. Marker search and issue creation are separate Jira requests, not one atomic operation. Search indexing can be delayed and a network failure can leave the outcome ambiguous. The reservation flow is not an exactly-once guarantee. If multiple Jira issues carry the same marker, automated creation stops and an operator must inspect and reconcile the duplicates manually.
 
-The unit tests for this flow use a controlled storage harness and stubbed Jira operations. They do not prove the deployed Forge Custom Entity Store transaction behavior. A live test site is still required. See [Approval reservation storage](APPROVAL_STORAGE.md) for the entity schema, Forge scope and recovery details.
+The unit tests for this flow use a controlled storage harness and stubbed Jira operations. They do not prove the deployed Forge Custom Entity Store transaction behavior. A live test site is still required. The current resolver also limits each approval invocation to one cluster until live Forge timing is measured. Account 2's request-count and control-flow findings are documented in [the Jira API performance audit](JIRA_API_PERFORMANCE_AUDIT.md) on its follow-up branch. See [Approval reservation storage](APPROVAL_STORAGE.md) for the entity schema, Forge scope and recovery details.
 
 ## Test data path
 
@@ -74,7 +74,7 @@ The intended app uses a Jira global page and a Forge resolver function. The fron
 
 Jira REST requests run in the current user's context through api.asUser().requestJira(). The adapter uses enhanced JQL search with pagination and bulk changelog retrieval filtered to assignee changes.
 
-The deployment manifest must use runtime nodejs26.x and declare the Jira scopes required by the implementation: read:jira-work, write:jira-work and read:jira-user. The @forge/kvs package also requires storage:app. The efoApproval Custom Entity Store schema and leaseExpiresAt index must be declared under app.storage.entities. Preserve the app ID and dependencies from the generated Forge scaffold.
+The deployment manifest must use runtime nodejs26.x and declare the Jira scopes required by the implementation: read:jira-work, write:jira-work and read:jira-user. The @forge/kvs package also requires storage:app. The efo-approval Custom Entity Store schema and leaseExpiresAt index must be declared under app.storage.entities. Preserve the app ID and dependencies from the generated Forge scaffold.
 
 Forge user-initiated invocations have a 25-second runtime limit. Searches must be bounded, request only required fields and return explicit truncation or permission warnings. Incomplete retrieval must never be presented as a complete no-match result.
 
