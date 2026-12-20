@@ -36,7 +36,7 @@ Engineering managers and technical leads who coordinate customer-facing problem 
 
 The intended application uses an Atlassian Forge Jira global page and Jira Cloud REST APIs. The frontend calls the shared resolver API. Jira reads and writes run in the current user's permission context. The analysis path uses the same normalization, clustering, matching and recommendation functions for live Jira records and synthetic fixtures.
 
-The proposed shared resolver and payload contract is documented in [shared implementation contract](https://github.com/sharanyasharma8/atlassian-codegeist-2026/blob/work/account-1-architecture-contract/docs/IMPLEMENTATION_CONTRACT.md) on the architecture workstream.
+The shared resolver and payload contract is documented in [the implementation contract](https://github.com/sharanyasharma8/atlassian-codegeist-2026/blob/main/docs/IMPLEMENTATION_CONTRACT.md).
 
 See [Architecture](docs/ARCHITECTURE.md) for the product data flow and evidence rules.
 
@@ -100,4 +100,4 @@ See [Judge setup instructions](docs/JUDGE_SETUP.md). The document contains place
 
 ## Project status
 
-The fixtures and submission documentation are prepared on the Account 5 workstream branch. The shared resolver contract and request validators are available on the architecture workstream. The live Forge application, Jira adapter, frontend, resolver implementation, production installation link and end-to-end write test results are not yet confirmed.
+The fixtures and submission documentation have been integrated into the Account 1 engine integration branch. The shared resolver contract and request validators are available on main. The live Forge application, Jira adapter, frontend, resolver implementation, production installation link and end-to-end write test results are not yet available.
