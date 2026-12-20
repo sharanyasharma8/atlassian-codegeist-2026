@@ -62,7 +62,7 @@ For one newly created cluster with 25 customer issues, the maximum-link approval
 | Create customer links | Up to 25 | Sequential writes; bounded by `MAX_LINKED_CUSTOMER_ISSUES` |
 | **One-cluster total** | **Up to 30** | Excludes recovery lookup and retries |
 
-Adding the 3–4 metadata/user preflight calls gives **33–34 logical Jira calls** for one newly created maximum-link cluster. If the marker preflight reuses an existing issue, the create POST is skipped, reducing this scenario by one call. A later invocation that reconciles an uncertain create may add one read-only marker lookup; it must not issue another create merely because the marker is not found or the lookup is inconclusive.
+Adding the 3–4 metadata/user preflight calls gives **33–34 logical Jira calls** for one newly created maximum-link cluster. This logical count excludes additional physical attempts from the retry policy on eligible read-only requests; writes are not automatically retried. If the marker preflight reuses an existing issue, the create POST is skipped, reducing this scenario by one call. A later invocation that reconciles an uncertain create may add one read-only marker lookup; it must not issue another create merely because the marker is not found or the lookup is inconclusive.
 
 The link writes are sequential because `linkCustomerIssues` awaits each POST in its loop. They are the most clearly bounded serial write segment in a maximum-link approval: up to 25 customer-link requests, in addition to the marker, create, assignment, link-preflight, and link-type calls. Assignment is also a separate sequential step so the resolver can persist the created issue key first.
 
