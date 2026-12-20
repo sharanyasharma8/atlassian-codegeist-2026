@@ -2,7 +2,7 @@
 
 ## Status
 
-The shared contract, analysis engine, fixtures, Jira adapter, resolver handlers and manager-facing frontend are integrated into `main`. The Node 26 application workflow passed 60 tests with 60 passing and 0 failing, including adapter and resolver unit tests, and passed the frontend JSX build check.
+The shared contract, analysis engine, fixtures, Jira adapter, resolver handlers and manager-facing frontend are integrated into `main`. The latest Node 26 application workflow on `main` passed 73 tests with 73 passing and 0 failing, including adapter and resolver unit tests, and passed the frontend JSX build check.
 
 The cases below remain live Jira/Forge acceptance requirements. The repository still has no registered Forge app ID, manifest or package lock, so installation, Forge lint/deploy and live Jira writes have not been verified. Unit tests do not prove that the app has been installed on a Jira site or that the current user's Jira permissions permit the requested operations. Do not describe these acceptance cases as completed until they have been run on an installed test site.
 
