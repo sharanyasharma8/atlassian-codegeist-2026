@@ -17,7 +17,7 @@ The workflow is:
 9. Let the manager edit the owner.
 10. Create one engineering issue per approved cluster, assign it, link the supporting customer issues and add an execution pack.
 
-The shared implementation contract is documented in [docs/IMPLEMENTATION_CONTRACT.md](IMPLEMENTATION_CONTRACT.md) on the architecture workstream. It is the source of truth for resolver names, request shapes and normalized data. The architecture uses a Jira global page, UI Kit with native rendering and one Forge resolver module.
+The shared implementation contract is documented in [shared implementation contract](https://github.com/sharanyasharma8/atlassian-codegeist-2026/blob/work/account-1-architecture-contract/docs/IMPLEMENTATION_CONTRACT.md) on the architecture workstream. It is the source of truth for resolver names, request shapes and normalized data. The architecture uses a Jira global page, UI Kit with native rendering and one Forge resolver module.
 
 ## Evidence types
 
