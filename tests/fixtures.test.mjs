@@ -17,7 +17,7 @@ test("customer and engineering fixtures use unique issue keys", async () => {
   ];
 
   assert.equal(new Set(keys).size, keys.length);
-  assert.equal(customer.issues.length, 14);
+  assert.equal(customer.issues.length, 16);
   assert.equal(engineering.issues.length, 6);
 });
 
@@ -101,7 +101,7 @@ test("no-match labels are scoped to the current engineering candidate set", asyn
 
   assert.ok([...historicalKeys].length > 0);
   assert.ok([...historicalKeys].every((key) => !currentKeys.has(key)));
-  assert.match(groundTruth.candidateWindowNote, /outside the 90-day engineering match window/);
+  assert.match(groundTruth.candidateWindowNote, /outside the 90-day engineering match candidate set/);
 });
 
 test("every recurring cluster contains multiple known customer issues", async () => {
@@ -131,7 +131,7 @@ test("ambiguous and unrelated controls remain outside the labelled recurring clu
   for (const item of groundTruth.singletonAndAmbiguousIssues) {
     assert.equal(clustered.has(item.issueKey), false);
   }
-  assert.ok(groundTruth.ambiguousCases.length >= 2);
+  assert.ok(groundTruth.ambiguousCases.length >= 2);\n\n  assert.ok(groundTruth.unrelatedControls.length >= 2);\n  for (const item of groundTruth.unrelatedControls) {\n    assert.equal(clustered.has(item.issueKey), false);\n  }
 });
 
 test("historical assignment events reference known synthetic developers", async () => {
