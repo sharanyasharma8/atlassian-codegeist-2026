@@ -3,6 +3,7 @@ import ForgeReconciler, {
   Box,
   Button,
   Heading,
+  HelperMessage,
   Inline,
   Label,
   Link,
@@ -131,42 +132,48 @@ function failedLinkText(value) {
 }
 
 function issueSummaryFor(cluster) {
-  return cluster?.title ? cluster.title.trim() : "Investigate recurring customer problem";
+  return typeof cluster?.title === "string" ? cluster.title.trim() : "";
 }
 
-function buildExecutionPackPreview(cluster, owner, developerSummary, data) {
-  const historicalKeys = relatedIssueKeys(developerSummary, cluster.id);
+function buildExecutionPackPreview(cluster, owner, developerSummary, data, recommendation) {
+  const historicalKeys = toArray(recommendation?.relatedHistoricalIssueKeys);
   const scope = data?.scope ?? {};
 
   return [
-    { title: "Problem", value: cluster.title || "Customer problem" },
+    { title: "Recurring customer problem", value: cluster.title || "Unspecified problem cluster" },
     { title: "Customer issues", value: listText(cluster.customerIssueKeys) },
-    {
-      title: "Cluster evidence",
-      value: cluster.clusterExplanation || cluster.coverageExplanation || "No explanation supplied"
-    },
-    { title: "Shared terms", value: listText(cluster.sharedTerms) },
     {
       title: "Analysis scope",
       value: "Customer project: " + listText(scope.customerProjectKeys) +
-        ". Engineering project: " + listText(scope.engineeringProjectKeys) +
-        ". Lookback: " + (scope.lookbackDays ?? "Not available") +
-        " days. Analysed: " + formatDate(data?.generatedAt) + "."
+        " → " + listText(scope.engineeringProjectKeys) +
+        " over " + (scope.lookbackDays ?? "Not available") + " days."
     },
     {
-      title: "Relevant completed engineering work",
+      title: "Cluster evidence",
+      value: cluster.clusterExplanation ?? cluster.coverageExplanation ?? "No additional explanation was returned."
+    },
+    { title: "Shared terms", value: listText(cluster.sharedTerms) },
+    {
+      title: "Relevant completed engineering issues used as assignment evidence",
       value: listText(historicalKeys)
     },
     {
-      title: "Selected owner and assigned work",
-      value: (owner?.displayName ?? "No owner selected") +
-        ". Open assigned issues: " + (developerSummary?.openAssignedIssueCount ?? "Not available") +
-        ". Overdue assigned issues: " + (developerSummary?.overdueAssignedIssueCount ?? "Not available") +
-        ". As of: " + (developerSummary?.workloadAsOf ?? "Not available") + "."
+      title: "Selected owner",
+      value: owner?.displayName
+        ? owner.displayName + " (" + owner.accountId + ")"
+        : "No owner selected"
+    },
+    {
+      title: "Recorded unresolved assigned work at analysis time",
+      value: developerSummary?.openAssignedIssueCount ?? "Not available"
+    },
+    {
+      title: "Recorded overdue assigned work at analysis time",
+      value: developerSummary?.overdueAssignedIssueCount ?? "Not available"
     },
     {
       title: "Proposed next action",
-      value: "Investigate the recurring customer problem and record the findings in this engineering issue."
+      value: "Review the linked customer reports, confirm the failure mode and record the investigation outcome."
     }
   ];
 }
@@ -183,12 +190,12 @@ function Metric({ label, value, detail }) {
   );
 }
 
-function Field({ label, id, children, help }) {
+function LabeledField({ label, id, children, help }) {
   return (
     <Stack space="space.050">
       <Label labelFor={id}>{label}</Label>
       {children}
-      {help ? <Text color="color.text.subtle">{help}</Text> : null}
+      {help ? <HelperMessage>{help}</HelperMessage> : null}
     </Stack>
   );
 }
@@ -198,13 +205,13 @@ function CoverageLozenge({ status }) {
   return <Lozenge appearance={details.appearance}>{details.label}</Lozenge>;
 }
 
-function ClusterCard({ cluster, selected, onSelect }) {
+function ClusterCard({ cluster, coverageStatus, selected, onSelect }) {
   return (
     <Box xcss={selected ? cardStyles : subtleCardStyles}>
       <Stack space="space.100">
         <Inline alignBlock="center" spread="space-between" shouldWrap>
           <Heading size="small">{cluster.title || "Untitled problem cluster"}</Heading>
-          <CoverageLozenge status={cluster.coverageStatus} />
+          <CoverageLozenge status={coverageStatus} />
         </Inline>
         <Inline space="space.200" shouldWrap>
           <Text>{cluster.ticketCount ?? toArray(cluster.customerIssueKeys).length} customer tickets</Text>
@@ -231,6 +238,9 @@ function EvidenceRow({ developer, clusterId, scopeLabel }) {
           <Text>Open assigned: {developer.openAssignedIssueCount ?? 0}</Text>
           <Text>Overdue assigned: {developer.overdueAssignedIssueCount ?? 0}</Text>
         </Inline>
+        <Text color="color.text.subtle">
+          Assigned-work scope: {scopeLabel || "Not available"}. Counts as of {developer.workloadAsOf || "date not returned"}.
+        </Text>
       </Stack>
     </Box>
   );
@@ -262,7 +272,7 @@ function App() {
 
   const [issueTypeId, setIssueTypeId] = useState("");
   const [linkTypeName, setLinkTypeName] = useState("");
-  const [creationMetadata, setCreationMetadata] = useState({ issueTypes: [], linkTypes: [] });
+  const [creationMetadata, setCreationMetadata] = useState({ issueTypes: [], linkTypes: [], truncated: false, warnings: [] });
   const [creationMetadataLoading, setCreationMetadataLoading] = useState(false);
   const [creationMetadataError, setCreationMetadataError] = useState("");
   const [creationMetadataProjectKey, setCreationMetadataProjectKey] = useState("");
@@ -349,7 +359,7 @@ function App() {
     let active = true;
 
     setCreationMetadataProjectKey("");
-    setCreationMetadata({ issueTypes: [], linkTypes: [] });
+    setCreationMetadata({ issueTypes: [], linkTypes: [], truncated: false, warnings: [] });
     setIssueTypeId("");
     setLinkTypeName("");
     setCreationMetadataError("");
@@ -370,12 +380,17 @@ function App() {
         }
         const issueTypes = result.issueTypes.filter((item) => item && item.id != null && item.name);
         const linkTypes = result.linkTypes.filter((item) => item && item.name);
-        setCreationMetadata({ issueTypes, linkTypes });
+        setCreationMetadata({
+          issueTypes,
+          linkTypes,
+          truncated: result.truncated === true,
+          warnings: toArray(result.warnings)
+        });
         setCreationMetadataProjectKey(engineeringProjectKey);
       })
       .catch((error) => {
         if (!active) return;
-        setCreationMetadata({ issueTypes: [], linkTypes: [] });
+        setCreationMetadata({ issueTypes: [], linkTypes: [], truncated: false, warnings: [] });
         setCreationMetadataProjectKey("");
         setCreationMetadataError(error?.message || "Unable to load issue creation metadata for this project.");
       })
@@ -616,6 +631,7 @@ function App() {
       return "Wait for Jira issue and link types to load for the selected engineering project.";
     }
     if (creationMetadataError) return "Jira issue and link types could not be loaded. Resolve the error before approving changes.";
+    if (creationMetadata.truncated) return "Jira issue type options are incomplete. Refresh project metadata before approving changes.";
     if (!issueTypes.some((item) => String(item.id) === issueTypeId)) {
       return "Select an issue type returned by Jira for the selected project.";
     }
@@ -672,13 +688,29 @@ function App() {
   const customerProjectName = getProjectOption(projects, customerProjectKey)?.label ?? customerProjectKey;
   const engineeringProjectName = getProjectOption(projects, engineeringProjectKey)?.label ?? engineeringProjectKey;
   const coverage = analysis?.coverage ?? {};
-  const warnings = toArray(coverage.warnings);
+  const sourceCoverageWarnings = [
+    ...(coverage.customer?.truncated ? ["Customer issue retrieval was truncated."] : []),
+    ...(toArray(coverage.customer?.failedProjectKeys).length
+      ? ["Customer project data was unavailable for: " + coverage.customer.failedProjectKeys.join(", ") + "."]
+      : []),
+    ...(coverage.engineering?.truncated ? ["Engineering issue retrieval was truncated."] : []),
+    ...(toArray(coverage.engineering?.failedProjectKeys).length
+      ? ["Engineering project data was unavailable for: " + coverage.engineering.failedProjectKeys.join(", ") + "."]
+      : []),
+    ...(coverage.history?.truncated ? ["Historical assignment retrieval was truncated."] : []),
+    ...(coverage.activeWork?.truncated ? ["Active assigned-work retrieval was truncated."] : []),
+    ...toArray(coverage.history?.warnings),
+    ...toArray(coverage.activeWork?.warnings)
+  ];
+  const warnings = [...toArray(coverage.warnings), ...sourceCoverageWarnings];
   const createdEntries = toArray(approvalResult?.created);
   const createdResults = createdEntries.filter((item) => item && typeof item.issueKey === "string" && item.issueKey);
   const malformedCreatedResults = createdEntries.length - createdResults.length;
   const failedResults = toArray(approvalResult?.failures);
-  const hasRetryableFailures = failedResults.length > 0 ||
-    createdResults.some((item) => toArray(item.failedCustomerIssueLinks).length > 0);
+  const retryableFailureStages = new Set(["create", "assign", "link"]);
+  const hasRetryableFailures = failedResults.some((failure) =>
+    retryableFailureStages.has(failure.stage)
+  ) || createdResults.some((item) => toArray(item.failedCustomerIssueLinks).length > 0);
 
   function renderStepNavigation() {
     return (
@@ -687,7 +719,7 @@ function App() {
           <Button
             key={label}
             appearance={stage === index ? "primary" : "default"}
-            isDisabled={index > 0 && !analysis}
+            isDisabled={approvalLoading || (index > 0 && !analysis)}
             onClick={() => setStage(index)}
           >
             {index + 1}. {label}
@@ -721,7 +753,7 @@ function App() {
             ) : null}
             <Inline space="space.200" shouldWrap>
               <Box>
-                <Field label="Customer project" id="customer-project">
+                <LabeledField label="Customer project" id="customer-project">
                   <Select
                     options={projectOptions}
                     value={getProjectOption(projects, customerProjectKey)}
@@ -731,13 +763,13 @@ function App() {
                     }}
                     placeholder="Select customer project"
                     id="customer-project"
-                    isDisabled={projectsLoading}
+                    isDisabled={projectsLoading || approvalLoading}
                     isSearchable
                   />
-                </Field>
+                </LabeledField>
               </Box>
               <Box>
-                <Field label="Engineering project" id="engineering-project">
+                <LabeledField label="Engineering project" id="engineering-project">
                   <Select
                     options={projectOptions}
                     value={getProjectOption(projects, engineeringProjectKey)}
@@ -747,13 +779,13 @@ function App() {
                     }}
                     placeholder="Select engineering project"
                     id="engineering-project"
-                    isDisabled={projectsLoading}
+                    isDisabled={projectsLoading || approvalLoading}
                     isSearchable
                   />
-                </Field>
+                </LabeledField>
               </Box>
               <Box>
-                <Field label="Analysis time window" id="analysis-window">
+                <LabeledField label="Analysis time window" id="analysis-window">
                   <Select
                     options={LOOKBACK_OPTIONS}
                     value={LOOKBACK_OPTIONS.find((option) => option.value === String(lookbackDays))}
@@ -762,9 +794,10 @@ function App() {
                       resetAnalysis();
                     }}
                     isSearchable={false}
+                    isDisabled={approvalLoading}
                     id="analysis-window"
                   />
-                </Field>
+                </LabeledField>
               </Box>
             </Inline>
             {customerProjectKey && customerProjectKey === engineeringProjectKey ? (
@@ -776,7 +809,7 @@ function App() {
               <Button
                 appearance="primary"
                 onClick={runAnalysis}
-                isDisabled={projectsLoading || analysisLoading || !customerProjectKey || !engineeringProjectKey || customerProjectKey === engineeringProjectKey}
+                isDisabled={projectsLoading || analysisLoading || approvalLoading || !customerProjectKey || !engineeringProjectKey || customerProjectKey === engineeringProjectKey}
               >
                 Analyse
               </Button>
@@ -1040,7 +1073,7 @@ function App() {
               <SectionMessage appearance="information" title="Original recommendation">
                 <Text>{recommendation.explanation}</Text>
               </SectionMessage>
-              <Field label="Primary developer" id={"owner-" + cluster.id}>
+              <LabeledField label="Primary developer" id={"owner-" + cluster.id}>
                 <Select
                   options={assignableUserOptions}
                   value={currentOwner ? { label: currentOwner.displayName, value: currentOwner.accountId } : null}
@@ -1052,13 +1085,13 @@ function App() {
                   isDisabled={usersLoading || assignableUsers.length === 0}
                   isSearchable
                 />
-              </Field>
+              </LabeledField>
               {!currentOwner ? (
                 <SectionMessage appearance="warning" title="Recommended owner is not currently selectable">
                   <Text>Refresh project access or choose another assignable developer before approving this cluster.</Text>
                 </SectionMessage>
               ) : null}
-              <Field label="Engineering issue summary" id={"summary-" + cluster.id}>
+              <LabeledField label="Engineering issue summary" id={"summary-" + cluster.id}>
                 <Textfield
                   value={summaries[cluster.id] ?? issueSummaryFor(cluster)}
                   onChange={(event) => {
@@ -1067,7 +1100,7 @@ function App() {
                   maxLength={255}
                   id={"summary-" + cluster.id}
                 />
-              </Field>
+              </LabeledField>
               <Inline space="space.100" shouldWrap>
                 <Button
                   appearance="subtle"
@@ -1202,7 +1235,13 @@ function App() {
       recommendationsByCluster[cluster.id]?.chosenDeveloper ??
       null;
     const summary = developerSummary(accountId);
-    const items = buildExecutionPackPreview(cluster, owner, summary, analysis);
+    const items = buildExecutionPackPreview(
+      cluster,
+      owner,
+      summary,
+      analysis,
+      recommendationsByCluster[cluster.id]
+    );
 
     return (
       <Box xcss={subtleCardStyles}>
@@ -1245,7 +1284,11 @@ function App() {
                   <Text>The resolver returned the created issue but did not confirm its assignee.</Text>
                 </SectionMessage>
               )}
-              <Text>Customer issues linked: {listText(item.linkedCustomerIssueKeys)}</Text>
+              {toArray(item.linkedCustomerIssueKeys).length ? (
+                <Text>Customer issues linked: {listText(item.linkedCustomerIssueKeys)}</Text>
+              ) : (
+                <Text color="color.text.subtle">No successful customer issue links were returned.</Text>
+              )}
               {toArray(item.failedCustomerIssueLinks).length ? (
                 <SectionMessage appearance="warning" title="Some customer issue links failed">
                   <Text>{toArray(item.failedCustomerIssueLinks).map(failedLinkText).join("; ")}</Text>
@@ -1294,11 +1337,13 @@ function App() {
     return (
       <Stack space="space.200">
         <Heading size="medium">Confirm Jira changes</Heading>
-        <SectionMessage appearance="warning" title="No Jira changes have been made yet">
-          <Text>
-            Review the issue, assignee, linked customer tickets and execution pack. Jira writes happen only after you select Create and assign below.
-          </Text>
-        </SectionMessage>
+        {!approvalResult ? (
+          <SectionMessage appearance="warning" title="No Jira changes have been made yet">
+            <Text>
+              Review the issue, assignee, linked customer tickets and execution pack. Jira writes happen only after you select Create and assign below.
+            </Text>
+          </SectionMessage>
+        ) : null}
         {approvalError ? (
           <SectionMessage appearance="error" title="Approval could not be completed">
             <Text>{approvalError}</Text>
@@ -1330,6 +1375,21 @@ function App() {
                 <Text>Jira did not return a configured link type. Approval is disabled.</Text>
               </SectionMessage>
             ) : null}
+            {creationMetadata.truncated || creationMetadata.warnings.length ? (
+              <SectionMessage
+                appearance="warning"
+                title={creationMetadata.truncated ? "Jira issue type options are incomplete" : "Jira creation metadata warning"}
+              >
+                <Stack space="space.050">
+                  {creationMetadata.truncated ? (
+                    <Text>Jira limited the issue type results. Refresh project metadata before approving changes.</Text>
+                  ) : null}
+                  {creationMetadata.warnings.map((warning, index) => (
+                    <Text key={index}>{typeof warning === "string" ? warning : JSON.stringify(warning)}</Text>
+                  ))}
+                </Stack>
+              </SectionMessage>
+            ) : null}
             <Stack space="space.050">
               <Label labelFor="jira-issue-type">Jira issue type</Label>
               <Select
@@ -1338,7 +1398,7 @@ function App() {
                 value={issueTypeOptions.find((option) => option.value === issueTypeId) ?? null}
                 onChange={(option) => setIssueTypeId(option?.value ?? "")}
                 placeholder={creationMetadataLoading ? "Loading issue types" : "Select an issue type"}
-                isDisabled={!creationMetadataCurrent || !issueTypeOptions.length || approvalLoading}
+                isDisabled={!creationMetadataCurrent || !issueTypeOptions.length || creationMetadata.truncated || approvalLoading}
                 isSearchable
               />
               <Text color="color.text.subtle">Only issue types available for creation in the selected engineering project are shown.</Text>
@@ -1376,7 +1436,7 @@ function App() {
               return (
                 <Box xcss={cardStyles} key={cluster.id}>
                   <Stack space="space.150">
-                    <Heading size="small">{summaries[cluster.id] || cluster.title}</Heading>
+                    <Heading size="small">{(summaries[cluster.id] ?? issueSummaryFor(cluster)) || "No summary entered"}</Heading>
                     <Text>Project: {engineeringProjectName}</Text>
                     <Text>Assignee: {owner?.displayName || "No assignable user selected"}</Text>
                     <Text>Customer issues to link: {listText(cluster.customerIssueKeys)}</Text>
@@ -1400,7 +1460,7 @@ function App() {
           </SectionMessage>
         ) : null}
         <Inline spread="space-between">
-          <Button onClick={() => setStage(2)}>Back to allocations</Button>
+          <Button onClick={() => setStage(2)} isDisabled={approvalLoading}>Back to allocations</Button>
           <Button
             appearance="primary"
             onClick={confirmApproval}
