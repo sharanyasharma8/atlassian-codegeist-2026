@@ -277,6 +277,26 @@ test("createEngineeringIssue reuses an existing marker issue and does not create
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 0);
 });
 
+test("adapter exposes the resolver reconciliation method and read-only lookup alias", async () => {
+  const { adapter } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  assert.equal(typeof adapter.reconcileEngineeringIssue, "function");
+  assert.equal(typeof adapter.findEngineeringIssueByMarker, "function");
+  const viaResolverName = await adapter.reconcileEngineeringIssue({
+    projectKey: "ENG",
+    idempotencyMarker: "cluster-123"
+  });
+  const viaLookupName = await adapter.findEngineeringIssueByMarker({
+    projectKey: "ENG",
+    idempotencyMarker: "cluster-123"
+  });
+  assert.equal(viaResolverName.status, "inconclusive");
+  assert.deepEqual(viaResolverName, viaLookupName);
+});
+
 test("reconcileEngineeringIssue returns an inconclusive result for an empty marker search", async () => {
   const { adapter, calls } = makeClient((path) => {
     if (path.includes("/search/jql")) return response(200, { issues: [] });
