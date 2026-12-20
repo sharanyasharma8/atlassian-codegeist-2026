@@ -3,6 +3,7 @@ import ForgeReconciler, {
   Box,
   Button,
   Heading,
+  HelperMessage,
   Inline,
   Label,
   Link,
@@ -131,7 +132,7 @@ function failedLinkText(value) {
 }
 
 function issueSummaryFor(cluster) {
-  return cluster?.title ? cluster.title.trim() : "Investigate recurring customer problem";
+  return typeof cluster?.title === "string" ? cluster.title.trim() : "";
 }
 
 function buildExecutionPackPreview(cluster, owner, developerSummary, data) {
@@ -139,7 +140,7 @@ function buildExecutionPackPreview(cluster, owner, developerSummary, data) {
   const scope = data?.scope ?? {};
 
   return [
-    { title: "Problem", value: cluster.title || "Customer problem" },
+    { title: "Problem", value: cluster.title || "Title not returned" },
     { title: "Customer issues", value: listText(cluster.customerIssueKeys) },
     {
       title: "Cluster evidence",
@@ -183,12 +184,12 @@ function Metric({ label, value, detail }) {
   );
 }
 
-function Field({ label, id, children, help }) {
+function LabeledField({ label, id, children, help }) {
   return (
     <Stack space="space.050">
       <Label labelFor={id}>{label}</Label>
       {children}
-      {help ? <Text color="color.text.subtle">{help}</Text> : null}
+      {help ? <HelperMessage>{help}</HelperMessage> : null}
     </Stack>
   );
 }
@@ -231,6 +232,9 @@ function EvidenceRow({ developer, clusterId, scopeLabel }) {
           <Text>Open assigned: {developer.openAssignedIssueCount ?? 0}</Text>
           <Text>Overdue assigned: {developer.overdueAssignedIssueCount ?? 0}</Text>
         </Inline>
+        <Text color="color.text.subtle">
+          Assigned-work scope: {scopeLabel || "Not available"}. Counts as of {developer.workloadAsOf || "date not returned"}.
+        </Text>
       </Stack>
     </Box>
   );
@@ -687,7 +691,7 @@ function App() {
           <Button
             key={label}
             appearance={stage === index ? "primary" : "default"}
-            isDisabled={index > 0 && !analysis}
+            isDisabled={approvalLoading || (index > 0 && !analysis)}
             onClick={() => setStage(index)}
           >
             {index + 1}. {label}
@@ -721,7 +725,7 @@ function App() {
             ) : null}
             <Inline space="space.200" shouldWrap>
               <Box>
-                <Field label="Customer project" id="customer-project">
+                <LabeledField label="Customer project" id="customer-project">
                   <Select
                     options={projectOptions}
                     value={getProjectOption(projects, customerProjectKey)}
@@ -731,13 +735,13 @@ function App() {
                     }}
                     placeholder="Select customer project"
                     id="customer-project"
-                    isDisabled={projectsLoading}
+                    isDisabled={projectsLoading || approvalLoading}
                     isSearchable
                   />
-                </Field>
+                </LabeledField>
               </Box>
               <Box>
-                <Field label="Engineering project" id="engineering-project">
+                <LabeledField label="Engineering project" id="engineering-project">
                   <Select
                     options={projectOptions}
                     value={getProjectOption(projects, engineeringProjectKey)}
@@ -747,13 +751,13 @@ function App() {
                     }}
                     placeholder="Select engineering project"
                     id="engineering-project"
-                    isDisabled={projectsLoading}
+                    isDisabled={projectsLoading || approvalLoading}
                     isSearchable
                   />
-                </Field>
+                </LabeledField>
               </Box>
               <Box>
-                <Field label="Analysis time window" id="analysis-window">
+                <LabeledField label="Analysis time window" id="analysis-window">
                   <Select
                     options={LOOKBACK_OPTIONS}
                     value={LOOKBACK_OPTIONS.find((option) => option.value === String(lookbackDays))}
@@ -762,9 +766,10 @@ function App() {
                       resetAnalysis();
                     }}
                     isSearchable={false}
+                    isDisabled={approvalLoading}
                     id="analysis-window"
                   />
-                </Field>
+                </LabeledField>
               </Box>
             </Inline>
             {customerProjectKey && customerProjectKey === engineeringProjectKey ? (
@@ -776,7 +781,7 @@ function App() {
               <Button
                 appearance="primary"
                 onClick={runAnalysis}
-                isDisabled={projectsLoading || analysisLoading || !customerProjectKey || !engineeringProjectKey || customerProjectKey === engineeringProjectKey}
+                isDisabled={projectsLoading || analysisLoading || approvalLoading || !customerProjectKey || !engineeringProjectKey || customerProjectKey === engineeringProjectKey}
               >
                 Analyse
               </Button>
@@ -821,6 +826,8 @@ function App() {
               <Metric label="Confirmed links" value={coverageCounts.confirmed} />
               <Metric label="Possible matches" value={coverageCounts.possible} />
               <Metric label="No matching work found" value={coverageCounts.uncovered} />
+              <Metric label="Insufficient evidence" value={coverageCounts.insufficient} />
+              <Metric label="Incomplete clusters" value={coverageCounts.incomplete} />
               <Metric label="Insufficient evidence" value={coverageCounts.insufficient} />
               <Metric label="Incomplete clusters" value={coverageCounts.incomplete} />
             </Inline>
@@ -1040,7 +1047,7 @@ function App() {
               <SectionMessage appearance="information" title="Original recommendation">
                 <Text>{recommendation.explanation}</Text>
               </SectionMessage>
-              <Field label="Primary developer" id={"owner-" + cluster.id}>
+              <LabeledField label="Primary developer" id={"owner-" + cluster.id}>
                 <Select
                   options={assignableUserOptions}
                   value={currentOwner ? { label: currentOwner.displayName, value: currentOwner.accountId } : null}
@@ -1052,13 +1059,13 @@ function App() {
                   isDisabled={usersLoading || assignableUsers.length === 0}
                   isSearchable
                 />
-              </Field>
+              </LabeledField>
               {!currentOwner ? (
                 <SectionMessage appearance="warning" title="Recommended owner is not currently selectable">
                   <Text>Refresh project access or choose another assignable developer before approving this cluster.</Text>
                 </SectionMessage>
               ) : null}
-              <Field label="Engineering issue summary" id={"summary-" + cluster.id}>
+              <LabeledField label="Engineering issue summary" id={"summary-" + cluster.id}>
                 <Textfield
                   value={summaries[cluster.id] ?? issueSummaryFor(cluster)}
                   onChange={(event) => {
@@ -1067,7 +1074,7 @@ function App() {
                   maxLength={255}
                   id={"summary-" + cluster.id}
                 />
-              </Field>
+              </LabeledField>
               <Inline space="space.100" shouldWrap>
                 <Button
                   appearance="subtle"
@@ -1245,7 +1252,11 @@ function App() {
                   <Text>The resolver returned the created issue but did not confirm its assignee.</Text>
                 </SectionMessage>
               )}
-              <Text>Customer issues linked: {listText(item.linkedCustomerIssueKeys)}</Text>
+              {toArray(item.linkedCustomerIssueKeys).length ? (
+                <Text>Customer issues linked: {listText(item.linkedCustomerIssueKeys)}</Text>
+              ) : (
+                <Text color="color.text.subtle">No successful customer issue links were returned.</Text>
+              )}
               {toArray(item.failedCustomerIssueLinks).length ? (
                 <SectionMessage appearance="warning" title="Some customer issue links failed">
                   <Text>{toArray(item.failedCustomerIssueLinks).map(failedLinkText).join("; ")}</Text>
@@ -1294,11 +1305,13 @@ function App() {
     return (
       <Stack space="space.200">
         <Heading size="medium">Confirm Jira changes</Heading>
-        <SectionMessage appearance="warning" title="No Jira changes have been made yet">
-          <Text>
-            Review the issue, assignee, linked customer tickets and execution pack. Jira writes happen only after you select Create and assign below.
-          </Text>
-        </SectionMessage>
+        {!approvalResult ? (
+          <SectionMessage appearance="warning" title="No Jira changes have been made yet">
+            <Text>
+              Review the issue, assignee, linked customer tickets and execution pack. Jira writes happen only after you select Create and assign below.
+            </Text>
+          </SectionMessage>
+        ) : null}
         {approvalError ? (
           <SectionMessage appearance="error" title="Approval could not be completed">
             <Text>{approvalError}</Text>
@@ -1376,7 +1389,7 @@ function App() {
               return (
                 <Box xcss={cardStyles} key={cluster.id}>
                   <Stack space="space.150">
-                    <Heading size="small">{summaries[cluster.id] || cluster.title}</Heading>
+                    <Heading size="small">{(summaries[cluster.id] ?? issueSummaryFor(cluster)) || "No summary entered"}</Heading>
                     <Text>Project: {engineeringProjectName}</Text>
                     <Text>Assignee: {owner?.displayName || "No assignable user selected"}</Text>
                     <Text>Customer issues to link: {listText(cluster.customerIssueKeys)}</Text>
@@ -1400,7 +1413,7 @@ function App() {
           </SectionMessage>
         ) : null}
         <Inline spread="space-between">
-          <Button onClick={() => setStage(2)}>Back to allocations</Button>
+          <Button onClick={() => setStage(2)} isDisabled={approvalLoading}>Back to allocations</Button>
           <Button
             appearance="primary"
             onClick={confirmApproval}
