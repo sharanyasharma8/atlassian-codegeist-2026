@@ -148,8 +148,10 @@ test("historical assignment events reference known synthetic developers", async 
     assert.equal(history.issueKey, issueKey);
     for (const entry of history.values) {
       for (const item of entry.items) {
-        if (item.field !== "assignee" || !item.to) continue;
-        assert.ok(accountIds.has(item.to), `Unknown assignee ${item.to} in ${issueKey}`);
+        if (item.field !== "assignee") continue;
+        for (const accountId of [item.from, item.to].filter(Boolean)) {
+          assert.ok(accountIds.has(accountId), `Unknown assignee ${accountId} in ${issueKey}`);
+        }
       }
     }
   }
@@ -190,6 +192,30 @@ test("synthetic descriptions use Jira document format", async () => {
     assert.equal(description.version, 1);
     assert.ok(Array.isArray(description.content));
   }
+});
+
+
+test("assignment transitions preserve both previous and new assignees", async () => {
+  const histories = await load("engineering-changelogs.json");
+  const extractAssignedAccounts = (history) => {
+    const events = [];
+    for (const entry of history.values) {
+      for (const item of entry.items) {
+        if (item.field !== "assignee") continue;
+        for (const accountId of [item.from, item.to].filter(Boolean)) {
+          events.push({ accountId, assignedAt: entry.created });
+        }
+      }
+    }
+    return events;
+  };
+
+  const exportAssignments = extractAssignedAccounts(histories["ENG-201"]);
+  const accountIds = new Set(exportAssignments.map((event) => event.accountId));
+
+  assert.ok(accountIds.has("demo-account-asha"));
+  assert.ok(accountIds.has("demo-account-ravi"));
+  assert.ok(exportAssignments.every((event) => event.assignedAt));
 });
 
 test("ground-truth labels are separate from analysis input", async () => {
