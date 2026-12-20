@@ -69,7 +69,7 @@ The analysis-engine tests exercise clustering, match classification, historical 
 
 The engine's normalized input contract and decision rules are documented in [src/engine/README.md](src/engine/README.md). The Jira adapter must convert Jira REST records into that contract.
 
-The end-to-end application acceptance plan is in [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md). It includes approval gating, partial write failures and duplicate confirmation checks. These write-path checks remain manual acceptance requirements until the application write handlers and their shared contracts are available.
+The end-to-end application acceptance plan is in [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md). It includes approval gating, partial write failures and duplicate confirmation checks. These write-path checks remain manual acceptance requirements until the Jira adapter, resolver and approval handlers are implemented and can be exercised on an installed Jira site.
 
 Do not interpret fixture and engine unit tests as proof that the full Forge application has passed installation or live Jira testing.
 
@@ -100,4 +100,4 @@ See [Judge setup instructions](docs/JUDGE_SETUP.md). The document contains place
 
 ## Project status
 
-The fixtures and submission documentation have been integrated into the Account 1 engine integration branch. The shared resolver contract and request validators are available on main. The live Forge application, Jira adapter, frontend, resolver implementation, production installation link and end-to-end write test results are not yet available.
+The fixtures, tests and submission documentation are merged into main. The shared resolver contract, request validators and analysis engine are also available on main. The manager-facing frontend is under review in draft pull request #6 and is not yet integrated. The repository still has no Forge manifest, package configuration, Jira adapter or resolver implementation. Production installation and live Jira write tests remain blocked on those components.
