@@ -64,3 +64,5 @@ node --test src/jira/adapter-core.test.mjs
 ```
 
 The adapter entry point can be syntax-checked with the repository's ESM package configuration after Account 1 adds the Forge scaffold.
+
+Issue types are loaded from the selected project's create metadata. Link retries check existing engineering-issue links before posting a new relationship.
