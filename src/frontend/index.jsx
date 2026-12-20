@@ -1,0 +1,1195 @@
+import React, { useEffect, useMemo, useState } from "react";
+import ForgeReconciler, {
+  Box,
+  Button,
+  Heading,
+  Inline,
+  Label,
+  Lozenge,
+  SectionMessage,
+  Select,
+  Spinner,
+  Stack,
+  Text,
+  Textfield,
+  xcss
+} from "@forge/react";
+import { invoke } from "@forge/bridge";
+import { COVERAGE_STATUS, DEFAULT_LOOKBACK_DAYS } from "../shared/contracts.mjs";
+
+const cardStyles = xcss({
+  backgroundColor: "elevation.surface.raised",
+  borderColor: "color.border",
+  borderStyle: "solid",
+  borderWidth: "border.width",
+  borderRadius: "border.radius",
+  padding: "space.200"
+});
+
+const subtleCardStyles = xcss({
+  backgroundColor: "color.background.neutral.subtle",
+  borderRadius: "border.radius",
+  padding: "space.150"
+});
+
+const STEPS = [
+  "Overview",
+  "Problem clusters",
+  "Team and allocation",
+  "Confirm changes"
+];
+
+const LOOKBACK_OPTIONS = [30, 60, 90, 180, 365].map((days) => ({
+  label: days + " days",
+  value: String(days)
+}));
+
+function toArray(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+function getProjectOption(projects, key) {
+  const project = projects.find((item) => item.key === key);
+  return project
+    ? { label: project.name + " (" + project.key + ")", value: project.key }
+    : null;
+}
+
+function statusDetails(status) {
+  switch (status) {
+    case COVERAGE_STATUS.CONFIRMED:
+      return { label: "Confirmed link", appearance: "success" };
+    case COVERAGE_STATUS.POSSIBLE:
+      return { label: "Possible match", appearance: "warning" };
+    case COVERAGE_STATUS.UNCOVERED:
+      return { label: "No match found", appearance: "warning" };
+    case COVERAGE_STATUS.INCOMPLETE:
+      return { label: "Incomplete analysis", appearance: "warning" };
+    case COVERAGE_STATUS.INSUFFICIENT_EVIDENCE:
+      return { label: "Insufficient evidence", appearance: "neutral" };
+    default:
+      return { label: "Not classified", appearance: "neutral" };
+  }
+}
+
+function formatDate(value) {
+  if (!value) return "Not available";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString();
+}
+
+function listText(values) {
+  return toArray(values).length ? toArray(values).join(", ") : "None recorded";
+}
+
+function priorityMix(cluster) {
+  const counts = cluster?.priorityCounts;
+  if (!counts || typeof counts !== "object") {
+    return cluster?.highestPriority ?? "Not available";
+  }
+
+  const entries = Object.entries(counts).filter(([, count]) => Number(count) > 0);
+  return entries.length
+    ? entries.map(([priority, count]) => priority + ": " + count).join(", ")
+    : "Not available";
+}
+
+function recommendationFor(data, clusterId) {
+  return toArray(data?.recommendations).find((item) => item.clusterId === clusterId) ?? null;
+}
+
+function relatedEvidence(developer, clusterId) {
+  const evidence = developer?.historicalEvidenceByCluster?.[clusterId];
+  if (Array.isArray(evidence)) return evidence;
+
+  const keys = developer?.relatedResolvedIssueKeysByCluster?.[clusterId] ?? [];
+  return toArray(keys).map((issueKey) => ({ issueKey }));
+}
+
+function relatedIssueKeys(developer, clusterId) {
+  const evidenceKeys = relatedEvidence(developer, clusterId)
+    .map((item) => item.issueKey)
+    .filter(Boolean);
+  if (evidenceKeys.length) return [...new Set(evidenceKeys)].sort();
+
+  return toArray(developer?.relatedResolvedIssueKeysByCluster?.[clusterId]);
+}
+
+function developerName(users, accountId) {
+  return users.find((user) => user.accountId === accountId)?.displayName ?? "Unknown developer";
+}
+
+function issueSummaryFor(cluster) {
+  return cluster?.title ? cluster.title.trim() : "Investigate recurring customer problem";
+}
+
+function buildExecutionPackPreview(cluster, owner, developerSummary, data) {
+  const historicalKeys = relatedIssueKeys(developerSummary, cluster.id);
+  const scope = data?.scope ?? {};
+
+  return [
+    { title: "Problem", value: cluster.title || "Customer problem" },
+    { title: "Customer issues", value: listText(cluster.customerIssueKeys) },
+    {
+      title: "Cluster evidence",
+      value: cluster.clusterExplanation || cluster.coverageExplanation || "No explanation supplied"
+    },
+    { title: "Shared terms", value: listText(cluster.sharedTerms) },
+    {
+      title: "Analysis scope",
+      value: "Customer project: " + listText(scope.customerProjectKeys) +
+        ". Engineering project: " + listText(scope.engineeringProjectKeys) +
+        ". Lookback: " + (scope.lookbackDays ?? "Not available") +
+        " days. Analysed: " + formatDate(data?.generatedAt) + "."
+    },
+    {
+      title: "Relevant completed engineering work",
+      value: listText(historicalKeys)
+    },
+    {
+      title: "Selected owner and assigned work",
+      value: (owner?.displayName ?? "No owner selected") +
+        ". Open assigned issues: " + (developerSummary?.openAssignedIssueCount ?? "Not available") +
+        ". Overdue assigned issues: " + (developerSummary?.overdueAssignedIssueCount ?? "Not available") +
+        ". As of: " + (developerSummary?.workloadAsOf ?? "Not available") + "."
+    },
+    {
+      title: "Proposed next action",
+      value: "Investigate the recurring customer problem and record the findings in this engineering issue."
+    }
+  ];
+}
+
+function Metric({ label, value, detail }) {
+  return (
+    <Box xcss={cardStyles}>
+      <Stack space="space.050">
+        <Text color="color.text.subtle">{label}</Text>
+        <Heading size="xlarge">{String(value ?? 0)}</Heading>
+        {detail ? <Text color="color.text.subtle">{detail}</Text> : null}
+      </Stack>
+    </Box>
+  );
+}
+
+function Field({ label, children, help }) {
+  return (
+    <Stack space="space.050">
+      <Label>{label}</Label>
+      {children}
+      {help ? <Text color="color.text.subtle">{help}</Text> : null}
+    </Stack>
+  );
+}
+
+function CoverageLozenge({ status }) {
+  const details = statusDetails(status);
+  return <Lozenge appearance={details.appearance}>{details.label}</Lozenge>;
+}
+
+function ClusterCard({ cluster, selected, onSelect }) {
+  return (
+    <Box xcss={selected ? cardStyles : subtleCardStyles}>
+      <Stack space="space.100">
+        <Inline alignBlock="center" spread="space-between" shouldWrap>
+          <Heading size="small">{cluster.title || "Untitled problem cluster"}</Heading>
+          <CoverageLozenge status={cluster.coverageStatus} />
+        </Inline>
+        <Inline space="space.200" shouldWrap>
+          <Text>{cluster.ticketCount ?? toArray(cluster.customerIssueKeys).length} customer tickets</Text>
+          <Text color="color.text.subtle">Priority: {priorityMix(cluster)}</Text>
+        </Inline>
+        <Text color="color.text.subtle">Shared terms: {listText(cluster.sharedTerms)}</Text>
+        <Button appearance={selected ? "primary" : "default"} onClick={onSelect}>
+          {selected ? "Selected" : "Inspect cluster"}
+        </Button>
+      </Stack>
+    </Box>
+  );
+}
+
+function EvidenceRow({ developer, clusterId }) {
+  const keys = relatedIssueKeys(developer, clusterId);
+  return (
+    <Box xcss={subtleCardStyles}>
+      <Stack space="space.050">
+        <Heading size="small">{developer.displayName}</Heading>
+        <Text>Relevant completed issues: {keys.length}</Text>
+        <Text color="color.text.subtle">Previous work: {listText(keys)}</Text>
+        <Inline space="space.200" shouldWrap>
+          <Text>Open assigned: {developer.openAssignedIssueCount ?? 0}</Text>
+          <Text>Overdue assigned: {developer.overdueAssignedIssueCount ?? 0}</Text>
+        </Inline>
+      </Stack>
+    </Box>
+  );
+}
+
+function App() {
+  const [projects, setProjects] = useState([]);
+  const [projectsLoading, setProjectsLoading] = useState(true);
+  const [projectsError, setProjectsError] = useState("");
+  const [customerProjectKey, setCustomerProjectKey] = useState("");
+  const [engineeringProjectKey, setEngineeringProjectKey] = useState("");
+  const [lookbackDays, setLookbackDays] = useState(DEFAULT_LOOKBACK_DAYS);
+
+  const [assignableUsers, setAssignableUsers] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState("");
+
+  const [analysis, setAnalysis] = useState(null);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [analysisError, setAnalysisError] = useState("");
+  const [stage, setStage] = useState(0);
+  const [selectedClusterId, setSelectedClusterId] = useState("");
+
+  const [owners, setOwners] = useState({});
+  const [summaries, setSummaries] = useState({});
+  const [selectedForApproval, setSelectedForApproval] = useState([]);
+
+  const [issueTypeId, setIssueTypeId] = useState("");
+  const [linkTypeName, setLinkTypeName] = useState("");
+
+  const [approvalLoading, setApprovalLoading] = useState(false);
+  const [approvalError, setApprovalError] = useState("");
+  const [approvalResult, setApprovalResult] = useState(null);
+  const [lastApprovalPayload, setLastApprovalPayload] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    setProjectsLoading(true);
+    setProjectsError("");
+
+    invoke("getProjectOptions", { query: "" })
+      .then((result) => {
+        if (!active) return;
+        setProjects(toArray(result?.projects));
+      })
+      .catch((error) => {
+        if (!active) return;
+        setProjectsError(error?.message || "Unable to load Jira projects. Check your Jira access and try again.");
+      })
+      .finally(() => {
+        if (active) setProjectsLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!engineeringProjectKey) {
+      setAssignableUsers([]);
+      setUsersError("");
+      return () => {
+        active = false;
+      };
+    }
+
+    setUsersLoading(true);
+    setUsersError("");
+
+    invoke("getAssignableUsers", { projectKey: engineeringProjectKey, query: "" })
+      .then((result) => {
+        if (!active) return;
+        setAssignableUsers(toArray(result?.users).filter((user) => user.active !== false));
+      })
+      .catch((error) => {
+        if (!active) return;
+        setAssignableUsers([]);
+        setUsersError(error?.message || "Unable to load users assignable in the selected engineering project.");
+      })
+      .finally(() => {
+        if (active) setUsersLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [engineeringProjectKey]);
+
+  const clusters = useMemo(() => toArray(analysis?.clusters), [analysis]);
+  const developerSummaries = useMemo(
+    () => toArray(analysis?.developerSummaries),
+    [analysis]
+  );
+
+  const selectedCluster = clusters.find((cluster) => cluster.id === selectedClusterId) ?? null;
+
+  const coverageCounts = useMemo(() => {
+    const counts = {
+      confirmed: 0,
+      possible: 0,
+      uncovered: 0,
+      insufficient: 0,
+      incomplete: 0
+    };
+
+    for (const cluster of clusters) {
+      switch (cluster.coverageStatus) {
+        case COVERAGE_STATUS.CONFIRMED:
+          counts.confirmed += 1;
+          break;
+        case COVERAGE_STATUS.POSSIBLE:
+          counts.possible += 1;
+          break;
+        case COVERAGE_STATUS.UNCOVERED:
+          counts.uncovered += 1;
+          break;
+        case COVERAGE_STATUS.INSUFFICIENT_EVIDENCE:
+          counts.insufficient += 1;
+          break;
+        case COVERAGE_STATUS.INCOMPLETE:
+          counts.incomplete += 1;
+          break;
+        default:
+          break;
+      }
+    }
+
+    return counts;
+  }, [clusters]);
+
+  const recommendationsByCluster = useMemo(() => {
+    return Object.fromEntries(
+      toArray(analysis?.recommendations).map((item) => [item.clusterId, item])
+    );
+  }, [analysis]);
+
+  const eligibleClusters = useMemo(() => {
+    if (!analysis?.coverage?.analysisComplete) return [];
+
+    return clusters.filter((cluster) => {
+      const recommendation = recommendationsByCluster[cluster.id];
+      return (
+        cluster.coverageStatus === COVERAGE_STATUS.UNCOVERED &&
+        cluster.ticketCount >= 2 &&
+        recommendation?.evidenceStatus === "supported" &&
+        Boolean(recommendation?.chosenDeveloper?.accountId)
+      );
+    });
+  }, [analysis, clusters, recommendationsByCluster]);
+
+  const selectedApprovalClusters = eligibleClusters.filter((cluster) =>
+    selectedForApproval.includes(cluster.id)
+  );
+
+  const projectOptions = projects.map((project) => ({
+    label: project.name + " (" + project.key + ")",
+    value: project.key
+  }));
+  const assignableUserOptions = assignableUsers.map((user) => ({
+    label: user.displayName,
+    value: user.accountId
+  }));
+
+  function resetAnalysis() {
+    setAnalysis(null);
+    setAnalysisError("");
+    setSelectedClusterId("");
+    setOwners({});
+    setSummaries({});
+    setSelectedForApproval([]);
+    setApprovalResult(null);
+    setApprovalError("");
+    setLastApprovalPayload(null);
+    setStage(0);
+  }
+
+  async function runAnalysis() {
+    if (!customerProjectKey || !engineeringProjectKey) {
+      setAnalysisError("Select both a customer project and an engineering project before analysing.");
+      return;
+    }
+
+    setAnalysisLoading(true);
+    setAnalysisError("");
+    setApprovalResult(null);
+    setApprovalError("");
+
+    try {
+      const result = await invoke("getDashboardData", {
+        customerProjectKeys: [customerProjectKey],
+        engineeringProjectKeys: [engineeringProjectKey],
+        targetProjectKey: engineeringProjectKey,
+        lookbackDays
+      });
+
+      if (!result || !Array.isArray(result.clusters)) {
+        throw new Error("The analysis response did not contain a valid cluster list.");
+      }
+
+      setAnalysis(result);
+      setSelectedClusterId(result.clusters[0]?.id ?? "");
+      setOwners(
+        Object.fromEntries(
+          toArray(result.recommendations)
+            .filter((item) => item.chosenDeveloper?.accountId)
+            .map((item) => [item.clusterId, item.chosenDeveloper.accountId])
+        )
+      );
+      setSummaries(
+        Object.fromEntries(
+          result.clusters.map((cluster) => [cluster.id, issueSummaryFor(cluster)])
+        )
+      );
+      setSelectedForApproval([]);
+      setStage(1);
+    } catch (error) {
+      setAnalysisError(error?.message || "Analysis failed. Check project permissions and try again.");
+    } finally {
+      setAnalysisLoading(false);
+    }
+  }
+
+  function selectedOwner(cluster) {
+    const recommendation = recommendationsByCluster[cluster.id];
+    return owners[cluster.id] ?? recommendation?.chosenDeveloper?.accountId ?? "";
+  }
+
+  function developerSummary(accountId) {
+    return developerSummaries.find((item) => item.accountId === accountId) ?? null;
+  }
+
+  function toggleApprovalSelection(clusterId) {
+    setSelectedForApproval((current) => (
+      current.includes(clusterId)
+        ? current.filter((id) => id !== clusterId)
+        : [...current, clusterId]
+    ));
+  }
+
+  function makeApprovalPayload() {
+    return {
+      analysisId: analysis.analysisId,
+      targetProjectKey: analysis.scope.targetProjectKey,
+      issueTypeId: issueTypeId.trim(),
+      linkTypeName: linkTypeName.trim(),
+      approvedClusters: selectedApprovalClusters.map((cluster) => ({
+        clusterId: cluster.id,
+        assigneeAccountId: selectedOwner(cluster),
+        summary: (summaries[cluster.id] || "").trim()
+      }))
+    };
+  }
+
+  function validateReview() {
+    if (!analysis?.analysisId) return "The analysis snapshot is missing. Run the analysis again.";
+    if (!analysis?.coverage?.analysisComplete) return "The analysis is incomplete. New engineering issues cannot be approved from incomplete results.";
+    if (!selectedApprovalClusters.length) return "Select at least one uncovered cluster with a supported owner recommendation.";
+    if (!issueTypeId.trim()) return "Enter the Jira issue type ID configured for the target project.";
+    if (!linkTypeName.trim()) return "Enter the Jira issue link type configured for this site.";
+    for (const cluster of selectedApprovalClusters) {
+      if (!selectedOwner(cluster)) return "Select a developer for " + cluster.title + ".";
+      if (!(summaries[cluster.id] || "").trim()) return "Enter an issue summary for " + cluster.title + ".";
+    }
+    return "";
+  }
+
+  async function submitApproval(payload, isRetry = false) {
+    setApprovalLoading(true);
+    setApprovalError("");
+
+    try {
+      const result = await invoke("approveRecommendations", payload);
+      setApprovalResult(result ?? { created: [], failures: [] });
+      setLastApprovalPayload(payload);
+      if (!isRetry) setStage(3);
+    } catch (error) {
+      setApprovalError(error?.message || "The Jira operation failed. Review the error and try again.");
+    } finally {
+      setApprovalLoading(false);
+    }
+  }
+
+  async function confirmApproval() {
+    const validationError = validateReview();
+    if (validationError) {
+      setApprovalError(validationError);
+      return;
+    }
+
+    const payload = makeApprovalPayload();
+    setLastApprovalPayload(payload);
+    await submitApproval(payload, false);
+  }
+
+  async function retryIncompleteOperations() {
+    if (!lastApprovalPayload) return;
+    await submitApproval(lastApprovalPayload, true);
+  }
+
+  const customerProjectName = getProjectOption(projects, customerProjectKey)?.label ?? customerProjectKey;
+  const engineeringProjectName = getProjectOption(projects, engineeringProjectKey)?.label ?? engineeringProjectKey;
+  const coverage = analysis?.coverage ?? {};
+  const warnings = toArray(coverage.warnings);
+  const createdResults = toArray(approvalResult?.created);
+  const failedResults = toArray(approvalResult?.failures);
+  const hasRetryableFailures = failedResults.length > 0;
+
+  function renderStepNavigation() {
+    return (
+      <Inline space="space.100" shouldWrap>
+        {STEPS.map((label, index) => (
+          <Button
+            key={label}
+            appearance={stage === index ? "primary" : "default"}
+            isDisabled={index > 0 && !analysis}
+            onClick={() => setStage(index)}
+          >
+            {index + 1}. {label}
+          </Button>
+        ))}
+      </Inline>
+    );
+  }
+
+  function renderOverview() {
+    return (
+      <Stack space="space.300">
+        <Box xcss={cardStyles}>
+          <Stack space="space.200">
+            <Heading size="medium">Analysis scope</Heading>
+            {projectsError ? (
+              <SectionMessage appearance="error" title="Projects could not be loaded">
+                <Text>{projectsError}</Text>
+              </SectionMessage>
+            ) : null}
+            <Inline space="space.200" shouldWrap>
+              <Box>
+                <Field label="Customer project">
+                  <Select
+                    options={projectOptions}
+                    value={getProjectOption(projects, customerProjectKey)}
+                    onChange={(option) => {
+                      setCustomerProjectKey(option?.value ?? "");
+                      resetAnalysis();
+                    }}
+                    placeholder="Select customer project"
+                    isDisabled={projectsLoading}
+                    isSearchable
+                  />
+                </Field>
+              </Box>
+              <Box>
+                <Field label="Engineering project">
+                  <Select
+                    options={projectOptions}
+                    value={getProjectOption(projects, engineeringProjectKey)}
+                    onChange={(option) => {
+                      setEngineeringProjectKey(option?.value ?? "");
+                      resetAnalysis();
+                    }}
+                    placeholder="Select engineering project"
+                    isDisabled={projectsLoading}
+                    isSearchable
+                  />
+                </Field>
+              </Box>
+              <Box>
+                <Field label="Analysis time window">
+                  <Select
+                    options={LOOKBACK_OPTIONS}
+                    value={LOOKBACK_OPTIONS.find((option) => option.value === String(lookbackDays))}
+                    onChange={(option) => {
+                      setLookbackDays(Number(option?.value ?? DEFAULT_LOOKBACK_DAYS));
+                      resetAnalysis();
+                    }}
+                    isSearchable={false}
+                  />
+                </Field>
+              </Box>
+            </Inline>
+            <Inline alignBlock="center" space="space.150">
+              <Button
+                appearance="primary"
+                onClick={runAnalysis}
+                isDisabled={projectsLoading || analysisLoading || !customerProjectKey || !engineeringProjectKey}
+              >
+                Analyse
+              </Button>
+              {analysisLoading ? (
+                <Inline alignBlock="center" space="space.100">
+                  <Spinner />
+                  <Text>Analysing Jira issues and assignment history.</Text>
+                </Inline>
+              ) : null}
+            </Inline>
+            {analysisError ? (
+              <SectionMessage appearance="error" title="Analysis could not be completed">
+                <Text>{analysisError}</Text>
+              </SectionMessage>
+            ) : null}
+          </Stack>
+        </Box>
+
+        {analysis ? (
+          <Stack space="space.200">
+            <Heading size="medium">Analysis overview</Heading>
+            {!coverage.analysisComplete ? (
+              <SectionMessage appearance="warning" title="Analysis coverage is incomplete">
+                <Text>
+                  Some selected Jira data could not be fully analysed. No-match findings and owner recommendations must not be treated as exhaustive.
+                </Text>
+              </SectionMessage>
+            ) : (
+              <SectionMessage appearance="success" title="Analysis completed">
+                <Text>
+                  Results cover the selected projects and the {analysis.scope?.lookbackDays ?? lookbackDays}-day analysis window, subject to the coverage details below.
+                </Text>
+              </SectionMessage>
+            )}
+            <Inline space="space.150" shouldWrap>
+              <Metric
+                label="Issues analysed"
+                value={(coverage.customer?.fetchedCount ?? 0) + (coverage.engineering?.fetchedCount ?? 0)}
+                detail={"Customer: " + (coverage.customer?.fetchedCount ?? 0) + ". Engineering: " + (coverage.engineering?.fetchedCount ?? 0) + "."}
+              />
+              <Metric label="Problem clusters" value={clusters.length} />
+              <Metric label="Confirmed links" value={coverageCounts.confirmed} />
+              <Metric label="Possible matches" value={coverageCounts.possible} />
+              <Metric label="No matching work found" value={coverageCounts.uncovered} />
+            </Inline>
+            <Box xcss={cardStyles}>
+              <Stack space="space.100">
+                <Heading size="small">Analysis details</Heading>
+                <Text>Customer project: {customerProjectName}</Text>
+                <Text>Engineering project: {engineeringProjectName}</Text>
+                <Text>Time window: {analysis.scope?.lookbackDays ?? lookbackDays} days</Text>
+                <Text>Generated: {formatDate(analysis.generatedAt)}</Text>
+                <Text>Historical issues checked: {coverage.history?.issueCount ?? 0}</Text>
+                <Text>Active assigned-work issues checked: {coverage.activeWork?.issueCount ?? 0}</Text>
+              </Stack>
+            </Box>
+            {warnings.length ? (
+              <SectionMessage appearance="warning" title="Coverage warnings">
+                <Stack space="space.050">
+                  {warnings.map((warning, index) => (
+                    <Text key={index}>{typeof warning === "string" ? warning : JSON.stringify(warning)}</Text>
+                  ))}
+                </Stack>
+              </SectionMessage>
+            ) : null}
+            <Inline>
+              <Button appearance="primary" onClick={() => setStage(1)} isDisabled={!analysis}>
+                Review problem clusters
+              </Button>
+            </Inline>
+          </Stack>
+        ) : (
+          <Box xcss={subtleCardStyles}>
+            <Stack space="space.100">
+              <Heading size="medium">Start with the Jira projects</Heading>
+              <Text>
+                Choose one customer project, one engineering project and a time window. The analysis will group recurring customer reports and show the engineering evidence found in that scope.
+              </Text>
+            </Stack>
+          </Box>
+        )}
+      </Stack>
+    );
+  }
+
+  function renderClusterDetails(cluster) {
+    if (!cluster) {
+      return (
+        <Box xcss={subtleCardStyles}>
+          <Text>Select a cluster to inspect its customer and engineering evidence.</Text>
+        </Box>
+      );
+    }
+
+    const confirmed = toArray(cluster.confirmedEngineeringLinks);
+    const possible = toArray(cluster.possibleEngineeringMatches);
+
+    return (
+      <Box xcss={cardStyles}>
+        <Stack space="space.200">
+          <Inline alignBlock="center" spread="space-between" shouldWrap>
+            <Heading size="medium">{cluster.title || "Untitled problem cluster"}</Heading>
+            <CoverageLozenge status={cluster.coverageStatus} />
+          </Inline>
+          <Text>{cluster.clusterExplanation || "No cluster explanation was supplied."}</Text>
+          <Inline space="space.200" shouldWrap>
+            <Text>Customer tickets: {cluster.ticketCount ?? toArray(cluster.customerIssueKeys).length}</Text>
+            <Text>Priority mix: {priorityMix(cluster)}</Text>
+          </Inline>
+          <Stack space="space.050">
+            <Heading size="small">Customer issues</Heading>
+            <Text>{listText(cluster.customerIssueKeys)}</Text>
+          </Stack>
+          <Stack space="space.050">
+            <Heading size="small">Shared terms</Heading>
+            <Text>{listText(cluster.sharedTerms)}</Text>
+          </Stack>
+
+          {confirmed.length ? (
+            <Stack space="space.100">
+              <Heading size="small">Confirmed Jira relationships</Heading>
+              {confirmed.map((item) => (
+                <Box xcss={subtleCardStyles} key={item.issueKey}>
+                  <Stack space="space.050">
+                    <Inline alignBlock="center" space="space.100">
+                      <Lozenge appearance="success">Recorded link</Lozenge>
+                      <Text>{item.issueKey}</Text>
+                    </Inline>
+                    <Text>{item.summary || "No engineering issue summary returned."}</Text>
+                    <Text color="color.text.subtle">Link type: {listText(item.linkTypes)}</Text>
+                    <Text color="color.text.subtle">
+                      Present in analysed engineering issues: {item.inAnalysedEngineeringIssues ? "Yes" : "No"}
+                    </Text>
+                  </Stack>
+                </Box>
+              ))}
+              <Text color="color.text.subtle">
+                A Jira link confirms a recorded relationship. It does not prove that the customer problem has been resolved.
+              </Text>
+            </Stack>
+          ) : null}
+
+          {possible.length ? (
+            <Stack space="space.100">
+              <Heading size="small">Possible engineering matches</Heading>
+              {possible.map((item) => (
+                <Box xcss={subtleCardStyles} key={item.issueKey}>
+                  <Stack space="space.050">
+                    <Inline alignBlock="center" space="space.100">
+                      <Lozenge appearance="warning">Possible match</Lozenge>
+                      <Text>{item.issueKey}</Text>
+                    </Inline>
+                    <Text>{item.summary || "No engineering issue summary returned."}</Text>
+                    <Text color="color.text.subtle">Shared terms: {listText(item.sharedTerms)}</Text>
+                    {item.similarity !== undefined ? (
+                      <Text color="color.text.subtle">Text similarity: {Number(item.similarity).toFixed(3)}</Text>
+                    ) : null}
+                  </Stack>
+                </Box>
+              ))}
+              <Text color="color.text.subtle">
+                These are text-based suggestions, not confirmed Jira relationships.
+              </Text>
+            </Stack>
+          ) : null}
+
+          {!confirmed.length && !possible.length ? (
+            <SectionMessage
+              appearance={cluster.coverageStatus === COVERAGE_STATUS.UNCOVERED ? "warning" : "information"}
+              title={
+                cluster.coverageStatus === COVERAGE_STATUS.UNCOVERED
+                  ? "No matching engineering work found in the analysed data"
+                  : "No confirmed or possible engineering issue is available"
+              }
+            >
+              <Text>
+                {cluster.coverageExplanation || "The result is limited to the selected engineering project and analysis period."}
+              </Text>
+            </SectionMessage>
+          ) : null}
+        </Stack>
+      </Box>
+    );
+  }
+
+  function renderClusters() {
+    return (
+      <Stack space="space.200">
+        <Inline alignBlock="center" spread="space-between">
+          <Heading size="medium">Problem clusters</Heading>
+          <Text color="color.text.subtle">{clusters.length} clusters</Text>
+        </Inline>
+        {!clusters.length ? (
+          <Box xcss={subtleCardStyles}>
+            <Stack space="space.100">
+              <Heading size="small">No problem clusters found</Heading>
+              <Text>No customer issues in the selected scope formed a recurring cluster.</Text>
+            </Stack>
+          </Box>
+        ) : (
+          <Stack space="space.150">
+            {clusters.map((cluster) => (
+              <ClusterCard
+                key={cluster.id}
+                cluster={cluster}
+                selected={cluster.id === selectedClusterId}
+                onSelect={() => setSelectedClusterId(cluster.id)}
+              />
+            ))}
+          </Stack>
+        )}
+        {renderClusterDetails(selectedCluster)}
+        <Inline spread="space-between">
+          <Button onClick={() => setStage(0)}>Back to overview</Button>
+          <Button appearance="primary" onClick={() => setStage(2)} isDisabled={!analysis}>
+            Review team evidence and allocations
+          </Button>
+        </Inline>
+      </Stack>
+    );
+  }
+
+  function renderAllocationCard(cluster) {
+    const recommendation = recommendationsByCluster[cluster.id];
+    const hasSupportedOwner =
+      recommendation?.evidenceStatus === "supported" &&
+      Boolean(recommendation?.chosenDeveloper?.accountId) &&
+      analysis?.coverage?.analysisComplete;
+    const ownerId = selectedOwner(cluster);
+    const currentOwner = assignableUsers.find((user) => user.accountId === ownerId);
+    const selected = selectedForApproval.includes(cluster.id);
+
+    return (
+      <Box xcss={cardStyles} key={cluster.id}>
+        <Stack space="space.150">
+          <Inline alignBlock="center" spread="space-between" shouldWrap>
+            <Heading size="small">{cluster.title}</Heading>
+            {selected ? <Lozenge appearance="success">Selected for approval</Lozenge> : <Lozenge appearance="neutral">Not selected</Lozenge>}
+          </Inline>
+          <Text color="color.text.subtle">{cluster.ticketCount} customer tickets. {listText(cluster.customerIssueKeys)}</Text>
+          {hasSupportedOwner ? (
+            <>
+              <SectionMessage appearance="information" title="Original recommendation">
+                <Text>{recommendation.explanation}</Text>
+              </SectionMessage>
+              <Field label="Primary developer">
+                <Select
+                  options={assignableUserOptions}
+                  value={currentOwner ? { label: currentOwner.displayName, value: currentOwner.accountId } : null}
+                  onChange={(option) => {
+                    setOwners((current) => ({ ...current, [cluster.id]: option?.value ?? "" }));
+                  }}
+                  placeholder={usersLoading ? "Loading assignable users" : "Select a developer"}
+                  isDisabled={usersLoading || assignableUsers.length === 0}
+                  isSearchable
+                />
+              </Field>
+              {!currentOwner ? (
+                <SectionMessage appearance="warning" title="Recommended owner is not currently selectable">
+                  <Text>Refresh project access or choose another assignable developer before approving this cluster.</Text>
+                </SectionMessage>
+              ) : null}
+              <Field label="Engineering issue summary">
+                <Textfield
+                  value={summaries[cluster.id] ?? issueSummaryFor(cluster)}
+                  onChange={(event) => {
+                    setSummaries((current) => ({ ...current, [cluster.id]: event.target.value }));
+                  }}
+                  maxLength={255}
+                />
+              </Field>
+              <Button
+                appearance={selected ? "default" : "primary"}
+                isDisabled={!currentOwner}
+                onClick={() => toggleApprovalSelection(cluster.id)}
+              >
+                {selected ? "Remove from approval" : "Select for approval"}
+              </Button>
+            </>
+          ) : (
+            <SectionMessage appearance="warning" title="No supported owner recommendation">
+              <Text>
+                {recommendation?.explanation || "No recommendation was returned for this cluster. The cluster cannot be approved until relevant assignment evidence is available."}
+              </Text>
+            </SectionMessage>
+          )}
+        </Stack>
+      </Box>
+    );
+  }
+
+  function renderTeamEvidence(cluster) {
+    if (!cluster) return null;
+
+    const developers = [...developerSummaries].sort((a, b) => {
+      const countA = relatedIssueKeys(a, cluster.id).length;
+      const countB = relatedIssueKeys(b, cluster.id).length;
+      return countB - countA || (a.openAssignedIssueCount ?? 0) - (b.openAssignedIssueCount ?? 0);
+    });
+
+    return (
+      <Box xcss={cardStyles}>
+        <Stack space="space.150">
+          <Heading size="medium">Team evidence for {cluster.title}</Heading>
+          <Text color="color.text.subtle">
+            Previous assignment history is evidence of involvement, not proof of expertise. Assigned-work counts are not availability or capacity.
+          </Text>
+          {developers.length ? (
+            developers.map((developer) => (
+              <EvidenceRow key={developer.accountId} developer={developer} clusterId={cluster.id} />
+            ))
+          ) : (
+            <Text>No developer history was returned for this analysis.</Text>
+          )}
+        </Stack>
+      </Box>
+    );
+  }
+
+  function renderAllocations() {
+    const uncoveredClusters = clusters.filter(
+      (cluster) => cluster.coverageStatus === COVERAGE_STATUS.UNCOVERED
+    );
+
+    return (
+      <Stack space="space.200">
+        <Heading size="medium">Review allocations</Heading>
+        {!analysis?.coverage?.analysisComplete ? (
+          <SectionMessage appearance="warning" title="Allocation is disabled">
+            <Text>Complete analysis coverage is required before uncovered clusters can receive owner recommendations.</Text>
+          </SectionMessage>
+        ) : null}
+        {usersError ? (
+          <SectionMessage appearance="error" title="Assignable users could not be loaded">
+            <Text>{usersError}</Text>
+          </SectionMessage>
+        ) : null}
+        {usersLoading ? (
+          <Inline alignBlock="center" space="space.100">
+            <Spinner />
+            <Text>Loading users assignable in {engineeringProjectKey}.</Text>
+          </Inline>
+        ) : null}
+        {!uncoveredClusters.length ? (
+          <Box xcss={subtleCardStyles}>
+            <Text>No uncovered recurring clusters are available for allocation.</Text>
+          </Box>
+        ) : (
+          <Stack space="space.150">
+            {uncoveredClusters.map(renderAllocationCard)}
+          </Stack>
+        )}
+        {selectedCluster && selectedCluster.coverageStatus === COVERAGE_STATUS.UNCOVERED
+          ? renderTeamEvidence(selectedCluster)
+          : null}
+        <Inline spread="space-between">
+          <Button onClick={() => setStage(1)}>Back to clusters</Button>
+          <Button
+            appearance="primary"
+            onClick={() => setStage(3)}
+            isDisabled={!selectedApprovalClusters.length || !analysis?.coverage?.analysisComplete}
+          >
+            Review selected changes ({selectedApprovalClusters.length})
+          </Button>
+        </Inline>
+      </Stack>
+    );
+  }
+
+  function renderExecutionPack(cluster) {
+    const accountId = selectedOwner(cluster);
+    const owner = assignableUsers.find((user) => user.accountId === accountId) ??
+      recommendationsByCluster[cluster.id]?.chosenDeveloper ??
+      null;
+    const summary = developerSummary(accountId);
+    const items = buildExecutionPackPreview(cluster, owner, summary, analysis);
+
+    return (
+      <Box xcss={subtleCardStyles}>
+        <Stack space="space.100">
+          <Heading size="small">Execution pack preview</Heading>
+          {items.map((item) => (
+            <Stack space="space.025" key={item.title}>
+              <Text weight="semibold">{item.title}</Text>
+              <Text>{item.value}</Text>
+            </Stack>
+          ))}
+        </Stack>
+      </Box>
+    );
+  }
+
+  function renderApprovalResults() {
+    if (!approvalResult) return null;
+
+    return (
+      <Stack space="space.150">
+        <Heading size="medium">Jira operation results</Heading>
+        {createdResults.map((item) => (
+          <Box xcss={cardStyles} key={item.clusterId}>
+            <Stack space="space.100">
+              <Inline alignBlock="center" space="space.100">
+                <Lozenge appearance="success">Issue created</Lozenge>
+                <Heading size="small">{item.issueKey}</Heading>
+              </Inline>
+              {item.issueUrl ? <Text>{item.issueUrl}</Text> : null}
+              <Text>Assigned to: {developerName(assignableUsers, item.assigneeAccountId)}</Text>
+              <Text>Customer issues linked: {listText(item.linkedCustomerIssueKeys)}</Text>
+              {toArray(item.failedCustomerIssueLinks).length ? (
+                <SectionMessage appearance="warning" title="Some customer issue links failed">
+                  <Text>{listText(item.failedCustomerIssueLinks)}</Text>
+                </SectionMessage>
+              ) : null}
+            </Stack>
+          </Box>
+        ))}
+        {failedResults.map((failure, index) => (
+          <SectionMessage
+            appearance="error"
+            title={"Operation failed: " + (failure.stage || "unknown stage")}
+            key={(failure.clusterId || "unknown") + "-" + (failure.stage || "unknown") + "-" + index}
+          >
+            <Text>Cluster: {failure.clusterId}</Text>
+            <Text>{failure.message || failure.code || "The operation failed without additional details."}</Text>
+          </SectionMessage>
+        ))}
+        {!createdResults.length && !failedResults.length ? (
+          <SectionMessage appearance="warning" title="No operation result was returned">
+            <Text>The resolver completed without returning created issues or failures. Check the Jira project before retrying.</Text>
+          </SectionMessage>
+        ) : null}
+        {hasRetryableFailures && lastApprovalPayload ? (
+          <Button appearance="primary" onClick={retryIncompleteOperations} isDisabled={approvalLoading}>
+            Retry unfinished operations
+          </Button>
+        ) : null}
+      </Stack>
+    );
+  }
+
+  function renderConfirmation() {
+    const validationError = validateReview();
+    const selectedTicketCount = selectedApprovalClusters.reduce(
+      (count, cluster) => count + toArray(cluster.customerIssueKeys).length,
+      0
+    );
+
+    return (
+      <Stack space="space.200">
+        <Heading size="medium">Confirm Jira changes</Heading>
+        <SectionMessage appearance="warning" title="No Jira changes have been made yet">
+          <Text>
+            Review the issue, assignee, linked customer tickets and execution pack. Jira writes happen only after you select Create and assign below.
+          </Text>
+        </SectionMessage>
+        {approvalError ? (
+          <SectionMessage appearance="error" title="Approval could not be completed">
+            <Text>{approvalError}</Text>
+          </SectionMessage>
+        ) : null}
+
+        <Box xcss={cardStyles}>
+          <Stack space="space.150">
+            <Heading size="small">Write configuration</Heading>
+            <Text>Target project: {engineeringProjectName}</Text>
+            <Field
+              label="Jira issue type ID"
+              help="Enter the issue type ID configured for this project. The current shared resolver contract does not expose an issue-type options lookup, so this value is not guessed."
+            >
+              <Textfield
+                value={issueTypeId}
+                onChange={(event) => setIssueTypeId(event.target.value)}
+                placeholder="Enter issue type ID"
+              />
+            </Field>
+            <Field
+              label="Jira issue link type"
+              help="Enter the link type name configured on this Jira site. The value is not guessed."
+            >
+              <Textfield
+                value={linkTypeName}
+                onChange={(event) => setLinkTypeName(event.target.value)}
+                placeholder="Enter issue link type name"
+              />
+            </Field>
+          </Stack>
+        </Box>
+
+        {!selectedApprovalClusters.length ? (
+          <Box xcss={subtleCardStyles}>
+            <Text>No clusters are selected for approval. Return to allocations and select at least one supported recommendation.</Text>
+          </Box>
+        ) : (
+          <Stack space="space.200">
+            <Heading size="small">
+              Create {selectedApprovalClusters.length} engineering issue{selectedApprovalClusters.length === 1 ? "" : "s"} and link {selectedTicketCount} customer ticket{selectedTicketCount === 1 ? "" : "s"}
+            </Heading>
+            {selectedApprovalClusters.map((cluster) => {
+              const accountId = selectedOwner(cluster);
+              const owner = assignableUsers.find((user) => user.accountId === accountId);
+              const recommendation = recommendationsByCluster[cluster.id];
+
+              return (
+                <Box xcss={cardStyles} key={cluster.id}>
+                  <Stack space="space.150">
+                    <Heading size="small">{summaries[cluster.id] || cluster.title}</Heading>
+                    <Text>Project: {engineeringProjectName}</Text>
+                    <Text>Assignee: {owner?.displayName || "No assignable user selected"}</Text>
+                    <Text>Customer issues to link: {listText(cluster.customerIssueKeys)}</Text>
+                    <Text color="color.text.subtle">Original recommendation: {recommendation?.explanation || "No explanation returned."}</Text>
+                    {renderExecutionPack(cluster)}
+                  </Stack>
+                </Box>
+              );
+            })}
+          </Stack>
+        )}
+
+        {validationError ? (
+          <SectionMessage appearance="information" title="Complete the review to continue">
+            <Text>{validationError}</Text>
+          </SectionMessage>
+        ) : null}
+        <Inline spread="space-between">
+          <Button onClick={() => setStage(2)}>Back to allocations</Button>
+          <Button
+            appearance="primary"
+            onClick={confirmApproval}
+            isDisabled={approvalLoading || Boolean(validationError)}
+          >
+            {approvalLoading ? "Creating Jira issues" : "Create and assign"}
+          </Button>
+        </Inline>
+        {approvalLoading ? (
+          <Inline alignBlock="center" space="space.100">
+            <Spinner />
+            <Text>Creating issues, assigning owners and linking customer tickets.</Text>
+          </Inline>
+        ) : null}
+        {renderApprovalResults()}
+      </Stack>
+    );
+  }
+
+  function renderCurrentStage() {
+    switch (stage) {
+      case 1:
+        return renderClusters();
+      case 2:
+        return renderAllocations();
+      case 3:
+        return renderConfirmation();
+      default:
+        return renderOverview();
+    }
+  }
+
+  return (
+    <Box padding="space.300">
+      <Stack space="space.300">
+        <Stack space="space.050">
+          <Heading size="xlarge">Engineering Flow Orchestrator</Heading>
+          <Text color="color.text.subtle">
+            Review recurring customer problems, inspect engineering evidence and approve work for uncovered clusters.
+          </Text>
+        </Stack>
+        {renderStepNavigation()}
+        {analysis && stage > 0 ? (
+          <Inline space="space.150" shouldWrap>
+            <Text color="color.text.subtle">Customer project: {customerProjectName}</Text>
+            <Text color="color.text.subtle">Engineering project: {engineeringProjectName}</Text>
+            <Text color="color.text.subtle">Lookback: {analysis.scope?.lookbackDays ?? lookbackDays} days</Text>
+          </Inline>
+        ) : null}
+        {renderCurrentStage()}
+      </Stack>
+    </Box>
+  );
+}
+
+ForgeReconciler.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>
+);
