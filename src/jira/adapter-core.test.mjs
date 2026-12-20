@@ -192,6 +192,15 @@ test("listProjects and assignable-user lookup use current-user search resources"
       { accountId: "dev-1", displayName: "Developer One", active: true },
       { accountId: "dev-2", displayName: "Inactive", active: false }
     ]);
+    if (path.includes("/createmeta/ENG/issuetypes")) return response(200, {
+      values: [
+        { id: "10020", name: "Bug", description: "A defect", subtask: false },
+        { id: "10021", name: "Sub-task", subtask: true }
+      ],
+      startAt: 0,
+      maxResults: 50,
+      total: 2
+    });
     throw new Error(`Unexpected path ${path}`);
   });
 
@@ -199,7 +208,14 @@ test("listProjects and assignable-user lookup use current-user search resources"
     projects: [{ id: "100", key: "ENG", name: "Engineering", projectTypeKey: "software" }]
   });
   assert.deepEqual(await adapter.listAssignableUsers({ projectKey: "ENG" }), {
-    users: [{ accountId: "dev-1", displayName: "Developer One", active: true }]
+    users: [{ accountId: "dev-1", displayName: "Developer One", active: true }],
+    truncated: false,
+    warnings: []
+  });
+  assert.deepEqual(await adapter.listIssueTypes({ projectKey: "ENG" }), {
+    issueTypes: [{ id: "10020", name: "Bug", description: "A defect" }],
+    truncated: false,
+    warnings: []
   });
   assert.ok(calls[0].path.includes("query=Eng"));
   assert.ok(calls[1].path.includes("projectKeys=ENG"));
@@ -261,6 +277,9 @@ test("createEngineeringIssue reuses an existing marker issue and does not create
 
 test("linkCustomerIssues resolves relationship labels and preserves per-issue failures", async () => {
   const { adapter, calls } = makeClient((path, options) => {
+    if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) return response(200, {
+      fields: { issuelinks: [] }
+    });
     if (path === "/rest/api/3/issueLinkType") return response(200, {
       issueLinkTypes: [{ id: "1", name: "Relates", inward: "relates to", outward: "relates to" }]
     });
@@ -285,8 +304,44 @@ test("linkCustomerIssues resolves relationship labels and preserves per-issue fa
   assert.equal(payload.outwardIssue.key, "ENG-5");
 });
 
+test("linkCustomerIssues skips relationships that already exist on retry", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) {
+      return response(200, {
+        fields: {
+          issuelinks: [{
+            type: { id: "1", name: "Relates" },
+            outwardIssue: { key: "SUP-1" },
+            inwardIssue: { key: "ENG-5" }
+          }]
+        }
+      });
+    }
+    if (path === "/rest/api/3/issueLinkType") return response(200, {
+      issueLinkTypes: [{ id: "1", name: "Relates", inward: "relates to", outward: "relates to" }]
+    });
+    throw new Error(`Unexpected write for existing link: ${path}`);
+  });
+
+  const result = await adapter.linkCustomerIssues({
+    engineeringIssueKey: "ENG-5",
+    customerIssueKeys: ["SUP-1"],
+    linkTypeName: "relates to"
+  });
+
+  assert.deepEqual(result, [{
+    customerIssueKey: "SUP-1",
+    success: true,
+    alreadyLinked: true
+  }]);
+  assert.equal(calls.filter((call) => call.path === "/rest/api/3/issueLink").length, 0);
+});
+
 test("429 failures expose retry-after and are not retried for writes", async () => {
   const { adapter, calls } = makeClient((path) => {
+    if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) return response(200, {
+      fields: { issuelinks: [] }
+    });
     if (path === "/rest/api/3/issueLinkType") return response(429, { errorMessages: ["Slow down"] }, { "Retry-After": "5" });
     throw new Error(`Unexpected path ${path}`);
   });
