@@ -220,6 +220,43 @@ test("developers without relevant resolved history have no evidence", () => {
   assert.equal(recommendations[0].chosenDeveloper, null);
 });
 
+test("assignment history credits previous owners, not only the current assignee", () => {
+  const customer = [
+    makeIssue("CUST-1", "Payment retry creates duplicate authorization", "Duplicate payment authorization after checkout retry."),
+    makeIssue("CUST-2", "Duplicate card authorization after retry", "Payment provider records two authorization attempts.")
+  ];
+  const clusters = matchEngineeringCoverage(
+    clusterCustomerIssues(customer),
+    customer,
+    []
+  );
+  const historical = [
+    makeIssue("ENG-OLD", "Payment retry idempotency", "Prevent duplicate payment authorization after checkout retry.", {
+      statusCategoryKey: "done",
+      resolution: "Done",
+      assignmentHistory: [
+        { accountId: "dev-former", assignedAt: "2026-09-01T10:00:00Z" },
+        { accountId: "dev-current", assignedAt: "2026-10-01T10:00:00Z" }
+      ]
+    })
+  ];
+  const summaries = buildDeveloperSummaries({
+    developers: [
+      { accountId: "dev-former", displayName: "Former owner" },
+      { accountId: "dev-current", displayName: "Current owner" }
+    ],
+    activeWorkIssues: [],
+    historicalIssues: historical,
+    customerIssues: customer,
+    clusters,
+    asOf: "2026-12-20"
+  });
+  assert.deepEqual(summaries.map((item) => item.relatedResolvedIssueKeys), [
+    ["ENG-OLD"],
+    ["ENG-OLD"]
+  ]);
+});
+
 test("equal historical evidence uses assigned workload as a tie-breaker", () => {
   const customer = [
     makeIssue("CUST-1", "Inventory sync leaves warehouse stock stale", "Warehouse quantities stay stale after the inventory connector completes."),
@@ -327,6 +364,15 @@ test("assigned workload counts only unresolved assigned work and uses an explici
     clusters: [],
     asOf: null
   }), TypeError);
+  assert.throws(() => buildDeveloperSummaries({
+    developers,
+    activeWorkIssues,
+    historicalIssues: [],
+    customerIssues: [],
+    clusters: [],
+    asOf: "2026-02-31"
+  }), TypeError);
+  assert.throws(() => clusterCustomerIssues([], { clusterSimilarityThreshold: 2 }), RangeError);
 });
 
 test("separate uncovered clusters are distributed across equally supported developers", () => {
