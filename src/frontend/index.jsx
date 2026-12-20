@@ -848,8 +848,6 @@ function App() {
               <Metric label="No matching work found" value={coverageCounts.uncovered} />
               <Metric label="Insufficient evidence" value={coverageCounts.insufficient} />
               <Metric label="Incomplete clusters" value={coverageCounts.incomplete} />
-              <Metric label="Insufficient evidence" value={coverageCounts.insufficient} />
-              <Metric label="Incomplete clusters" value={coverageCounts.incomplete} />
             </Inline>
             <Box xcss={cardStyles}>
               <Stack space="space.100">
