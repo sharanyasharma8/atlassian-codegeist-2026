@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import {
   validateApprovalRequest,
@@ -29,13 +29,13 @@ function scopedKey(kind, context, id) {
 }
 
 function approvalKey(cloudId, targetProjectKey, clusterId) {
-  return [
-    "efo",
-    "approval",
-    encodeURIComponent(cloudId),
-    encodeURIComponent(targetProjectKey),
-    encodeURIComponent(clusterId)
-  ].join(":");
+  const reservationScope = JSON.stringify([
+    String(cloudId),
+    String(targetProjectKey),
+    String(clusterId)
+  ]);
+  const digest = createHash("sha256").update(reservationScope).digest("hex");
+  return "efo:approval:" + digest;
 }
 
 function adfDocument(paragraphs) {
