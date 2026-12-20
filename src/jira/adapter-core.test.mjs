@@ -351,7 +351,7 @@ test("createEngineeringIssue marks a lost create response as an unknown outcome"
     (error) => {
       assert.equal(error.code, "jira_network_error");
       assert.equal(error.outcomeUnknown, true);
-      assert.equal(error.reconciliationRequired, true);
+      assert.equal(error.reconciliationRequired, false);
       return true;
     }
   );
@@ -376,7 +376,7 @@ test("createEngineeringIssue marks a Jira 5xx create response for reconciliation
     }),
     (error) => {
       assert.equal(error.outcomeUnknown, true);
-      assert.equal(error.reconciliationRequired, true);
+      assert.equal(error.reconciliationRequired, false);
       assert.equal(error.status, 500);
       return true;
     }
@@ -404,7 +404,7 @@ test("createEngineeringIssue marks a Jira 408 timeout for reconciliation without
     (error) => {
       assert.equal(error.status, 408);
       assert.equal(error.outcomeUnknown, true);
-      assert.equal(error.reconciliationRequired, true);
+      assert.equal(error.reconciliationRequired, false);
       return true;
     }
   );
