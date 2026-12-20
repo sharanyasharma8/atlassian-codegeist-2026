@@ -25,6 +25,7 @@ They do not contain customer data or real employee information. All issue keys, 
 - Duplicate billing webhook complaints have no matching engineering issue in the current candidate set.
 - Invoice PDF access and bulk import progress are singleton controls. They should not be merged into the recurring export cluster.
 - The bulk import progress wording is intentionally close to export and upload terminology. It is a false-positive control.
+- Profile avatar and notification preference reports are unrelated controls.
 - ENG-310 and ENG-311 are older assignment context. They are outside the current engineering match window.
 
 ## Important separation
