@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import {
+  MAX_APPROVED_CLUSTERS_PER_INVOCATION,
   validateApprovalRequest,
   validateDashboardRequest
 } from "../shared/contracts.mjs";
@@ -126,20 +127,42 @@ function intentConflict(saved, submitted, response) {
     return;
   }
   const existingIntent = {
-    summary: saved.intent?.summary,
-    assigneeAccountId: saved.intent?.assigneeAccountId
+    projectKey: saved.intent?.projectKey ?? null,
+    issueTypeId: saved.intent?.issueTypeId ?? null,
+    summary: saved.intent?.summary ?? null,
+    assigneeAccountId: saved.intent?.assigneeAccountId ?? null,
+    linkTypeName: saved.intent?.linkTypeName ?? null,
+    customerIssueKeys: [...(saved.intent?.customerIssueKeys ?? [])]
   };
   const submittedIntent = {
-    summary: submitted.summary,
-    assigneeAccountId: submitted.assigneeAccountId
+    projectKey: submitted.projectKey ?? null,
+    issueTypeId: submitted.issueTypeId ?? null,
+    summary: submitted.summary ?? null,
+    assigneeAccountId: submitted.assigneeAccountId ?? null,
+    linkTypeName: submitted.linkTypeName ?? null,
+    customerIssueKeys: [...(submitted.customerIssueKeys ?? [])]
   };
-  const message = "This cluster already has an approval operation with a different owner or summary. The existing approval intent remains authoritative; the newly submitted selection was not applied.";
+  const normalizeIntentField = (field, value) => {
+    if (field === "linkTypeName") return String(value ?? "").trim().toLowerCase();
+    if (field === "customerIssueKeys") return [...(value ?? [])].sort();
+    return value;
+  };
+  const changedFields = Object.keys(existingIntent)
+    .filter((field) => JSON.stringify(normalizeIntentField(field, existingIntent[field])) !==
+      JSON.stringify(normalizeIntentField(field, submittedIntent[field])))
+    .map((field) => ({
+      field,
+      savedValue: existingIntent[field],
+      submittedValue: submittedIntent[field]
+    }));
+  const message = "This cluster already has an approval operation with a different saved intent. The existing approval intent remains authoritative; the newly submitted selection was not applied.";
   const conflict = {
     clusterId: saved.clusterId,
     code: "approval_intent_conflict",
     message,
     existingIntent,
     submittedIntent,
+    changedFields,
     existingIssueKey: saved.issueKey ?? null,
     existingStatus: saved.status
   };
@@ -150,7 +173,8 @@ function intentConflict(saved, submitted, response) {
     code: "approval_intent_conflict",
     message,
     existingIntent,
-    submittedIntent
+    submittedIntent,
+    changedFields
   });
   addOperationToResponse(saved, response, saved.status === "completed");
 }
@@ -438,13 +462,15 @@ export function createResolverHandlers({
           }
         } catch (error) {
           const outcomeUnknown = error?.outcomeUnknown === true;
+          const reconciliationRequired = outcomeUnknown || error?.reconciliationRequired === true;
           const message = error.message || "Jira issue creation did not complete.";
           await persist({
-            status: outcomeUnknown ? "needs_reconciliation" : "partial",
+            status: reconciliationRequired ? "needs_reconciliation" : "partial",
             creation: {
-              status: outcomeUnknown ? "needs_reconciliation" : "failed",
+              status: reconciliationRequired ? "needs_reconciliation" : "failed",
               outcomeUnknown,
-              code: error.code ?? (outcomeUnknown ? "jira_create_outcome_unknown" : "jira_create_failed"),
+              reconciliationRequired,
+              code: error.code ?? (reconciliationRequired ? "jira_create_reconciliation_required" : "jira_create_failed"),
               message
             },
             lastError: message
@@ -549,6 +575,18 @@ export function createResolverHandlers({
     const request = validateApprovalRequest(payload);
     const identity = requireContext(invocationContext);
     const response = { created: [], failures: [], pending: [], conflicts: [] };
+    if (request.approvedClusters.length > MAX_APPROVED_CLUSTERS_PER_INVOCATION) {
+      response.failures.push({
+        stage: "validation",
+        code: "approval_cluster_limit_exceeded",
+        message: "Approve no more than " + MAX_APPROVED_CLUSTERS_PER_INVOCATION +
+          " cluster per invocation. Submit additional clusters in separate approval requests.",
+        maxApprovedClusters: MAX_APPROVED_CLUSTERS_PER_INVOCATION,
+        submittedClusterCount: request.approvedClusters.length,
+        clusterIds: request.approvedClusters.map((item) => item.clusterId)
+      });
+      return response;
+    }
     let snapshot;
     let metadataAndUsers;
 
