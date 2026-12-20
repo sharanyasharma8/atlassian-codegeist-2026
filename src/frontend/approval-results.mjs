@@ -71,12 +71,13 @@ function deriveReconciliationRequired(createdResults, pending, failures) {
 
   for (const failure of failures) {
     if (failure?.stage === "reconcile") {
+      // The pending creation record is authoritative. The reconcile stage
+      // alone cannot distinguish an unknown outcome from a duplicate marker.
       add({
         clusterId: failure.clusterId,
         stage: failure.stage,
         code: failure.code,
-        message: failure.message,
-        outcomeUnknown: true
+        message: failure.message
       });
     }
   }
