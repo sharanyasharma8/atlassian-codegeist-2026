@@ -769,13 +769,11 @@ export function createJiraAdapter(requestJira, options = {}) {
     issueTypeId,
     summary,
     description,
-    assigneeAccountId,
     idempotencyMarker
   } = {}) {
     const key = requireProjectKey(projectKey);
     const typeId = requireString(issueTypeId, "issueTypeId");
     const issueSummary = requireString(summary, "summary");
-    const accountId = requireString(assigneeAccountId, "assigneeAccountId");
     requireObject(description, "description");
     if (description.type !== "doc" || description.version !== 1 || !Array.isArray(description.content)) {
       throw new TypeError("description must be an Atlassian Document Format document.");
@@ -786,13 +784,13 @@ export function createJiraAdapter(requestJira, options = {}) {
     try {
       existing = await findIssueByMarker(key, markerLabel);
     } catch (error) {
-      throw new Error(`Could not check the issue idempotency marker before creation: ${error.message}`);
+      throw new Error("Could not check the issue idempotency marker before creation: " + error.message);
     }
 
     let issue;
     let reused = false;
     if (existing.length > 1) {
-      throw new Error(`More than one Jira issue carries the idempotency marker ${markerLabel}. Resolve the duplicate before retrying.`);
+      throw new Error("More than one Jira issue carries the idempotency marker " + markerLabel + ". Resolve the duplicate before retrying.");
     }
     if (existing.length === 1) {
       issue = existing[0];
@@ -820,28 +818,13 @@ export function createJiraAdapter(requestJira, options = {}) {
       throw new Error("Jira did not return an issue key after issue creation or marker lookup.");
     }
 
-    let assignment;
-    try {
-      assignment = await assignIssue({ issueKey: issue.key, assigneeAccountId: accountId });
-    } catch (error) {
-      assignment = {
-        issueKey: issue.key,
-        assigneeAccountId: accountId,
-        success: false,
-        code: error.code ?? "jira_assignment_failed",
-        message: error.message
-      };
-    }
-
     return {
       id: issue.id == null ? null : String(issue.id),
       key: issue.key,
       self: issue.self ?? null,
       issueUrl: formatBrowseUrl(issue.self, issue.key),
-      assigneeAccountId: accountId,
       idempotencyMarker: markerLabel,
-      reused,
-      assignment
+      reused
     };
   }
 
