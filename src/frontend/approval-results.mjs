@@ -176,6 +176,10 @@ const INTENT_FIELD_LABELS = Object.freeze({
   customerIssueKeys: "Customer issues"
 });
 
+/**
+ * Preserve Account 1's structured changedFields records so the UI renders the
+ * server-supplied saved/submitted values instead of reconstructing them.
+ */
 export function getIntentConflictFields(conflict) {
   const changedFields = Array.isArray(conflict?.changedFields)
     ? conflict.changedFields
