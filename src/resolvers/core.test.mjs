@@ -394,6 +394,67 @@ test("assignment failure recovery retries assignment without recreating the issu
   assert.equal(recovered.created[0].status, "completed");
 });
 
+test("definitive create failure exposes known pending state and can be safely retried", async () => {
+  let createCalls = 0;
+  let reconcileCalls = 0;
+  const { handlers, approvals } = makeHarness({
+    async createEngineeringIssue() {
+      createCalls += 1;
+      if (createCalls === 1) {
+        const error = new Error("Jira definitively rejected the request because a required field was unavailable.");
+        error.code = "jira_required_field_missing";
+        throw error;
+      }
+      return {
+        key: "ENG-99",
+        issueUrl: "https://example.atlassian.net/browse/ENG-99",
+        idempotencyMarker: cluster.id,
+        reused: false
+      };
+    },
+    async reconcileEngineeringIssue() {
+      reconcileCalls += 1;
+      return {
+        status: "inconclusive",
+        code: "unexpected_reconciliation",
+        message: "A known create failure must not enter reconciliation."
+      };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues(input) {
+      return input.customerIssueKeys.map((customerIssueKey) => ({ customerIssueKey, success: true }));
+    }
+  });
+  const analysis = await handlers.getDashboardData(scope, context);
+  const payload = approvalPayload(analysis.analysisId);
+
+  const first = await handlers.approveRecommendations(payload, context);
+  assert.equal(createCalls, 1);
+  assert.equal(reconcileCalls, 0);
+  assert.equal(first.created.length, 0);
+  assert.equal(first.failures[0].stage, "create");
+  assert.equal(first.failures[0].code, "jira_required_field_missing");
+  assert.deepEqual(first.pending[0].creation, {
+    status: "failed",
+    outcomeUnknown: false,
+    reconciliationRequired: false,
+    code: "jira_required_field_missing",
+    message: "Jira definitively rejected the request because a required field was unavailable."
+  });
+  assert.equal([...approvals.values()][0].creation.status, "failed");
+
+  // The underlying known rejection is corrected; the next invocation may
+  // safely attempt create again without marker reconciliation.
+  const second = await handlers.approveRecommendations(payload, context);
+  assert.equal(createCalls, 2);
+  assert.equal(reconcileCalls, 0);
+  assert.equal(second.created[0].issueKey, "ENG-99");
+  assert.equal(second.created[0].status, "completed");
+  assert.equal(second.pending.length, 0);
+});
+
 test("colon-form Jira account IDs produce valid Forge snapshot keys and can approve", async () => {
   const colonContext = { accountId: "557058:9f8c2d4a:service-user", cloudId: "site-1" };
   const { handlers, records } = makeHarness({
