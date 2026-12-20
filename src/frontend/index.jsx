@@ -167,7 +167,7 @@ function buildExecutionPackPreview(cluster, owner, developerSummary, data) {
     },
     {
       title: "Proposed next action",
-      value: "Investigate the recurring customer problem and record the findings in this engineering issue."
+      value: "Review the linked customer reports, confirm the failure mode and record the investigation outcome."
     }
   ];
 }
@@ -199,13 +199,13 @@ function CoverageLozenge({ status }) {
   return <Lozenge appearance={details.appearance}>{details.label}</Lozenge>;
 }
 
-function ClusterCard({ cluster, selected, onSelect }) {
+function ClusterCard({ cluster, coverageStatus, selected, onSelect }) {
   return (
     <Box xcss={selected ? cardStyles : subtleCardStyles}>
       <Stack space="space.100">
         <Inline alignBlock="center" spread="space-between" shouldWrap>
           <Heading size="small">{cluster.title || "Untitled problem cluster"}</Heading>
-          <CoverageLozenge status={cluster.coverageStatus} />
+          <CoverageLozenge status={coverageStatus} />
         </Inline>
         <Inline space="space.200" shouldWrap>
           <Text>{cluster.ticketCount ?? toArray(cluster.customerIssueKeys).length} customer tickets</Text>
@@ -266,7 +266,7 @@ function App() {
 
   const [issueTypeId, setIssueTypeId] = useState("");
   const [linkTypeName, setLinkTypeName] = useState("");
-  const [creationMetadata, setCreationMetadata] = useState({ issueTypes: [], linkTypes: [] });
+  const [creationMetadata, setCreationMetadata] = useState({ issueTypes: [], linkTypes: [], truncated: false, warnings: [] });
   const [creationMetadataLoading, setCreationMetadataLoading] = useState(false);
   const [creationMetadataError, setCreationMetadataError] = useState("");
   const [creationMetadataProjectKey, setCreationMetadataProjectKey] = useState("");
@@ -353,7 +353,7 @@ function App() {
     let active = true;
 
     setCreationMetadataProjectKey("");
-    setCreationMetadata({ issueTypes: [], linkTypes: [] });
+    setCreationMetadata({ issueTypes: [], linkTypes: [], truncated: false, warnings: [] });
     setIssueTypeId("");
     setLinkTypeName("");
     setCreationMetadataError("");
@@ -374,12 +374,17 @@ function App() {
         }
         const issueTypes = result.issueTypes.filter((item) => item && item.id != null && item.name);
         const linkTypes = result.linkTypes.filter((item) => item && item.name);
-        setCreationMetadata({ issueTypes, linkTypes });
+        setCreationMetadata({
+          issueTypes,
+          linkTypes,
+          truncated: result.truncated === true,
+          warnings: toArray(result.warnings)
+        });
         setCreationMetadataProjectKey(engineeringProjectKey);
       })
       .catch((error) => {
         if (!active) return;
-        setCreationMetadata({ issueTypes: [], linkTypes: [] });
+        setCreationMetadata({ issueTypes: [], linkTypes: [], truncated: false, warnings: [] });
         setCreationMetadataProjectKey("");
         setCreationMetadataError(error?.message || "Unable to load issue creation metadata for this project.");
       })
@@ -620,6 +625,7 @@ function App() {
       return "Wait for Jira issue and link types to load for the selected engineering project.";
     }
     if (creationMetadataError) return "Jira issue and link types could not be loaded. Resolve the error before approving changes.";
+    if (creationMetadata.truncated) return "Jira issue type options are incomplete. Refresh project metadata before approving changes.";
     if (!issueTypes.some((item) => String(item.id) === issueTypeId)) {
       return "Select an issue type returned by Jira for the selected project.";
     }
@@ -676,7 +682,21 @@ function App() {
   const customerProjectName = getProjectOption(projects, customerProjectKey)?.label ?? customerProjectKey;
   const engineeringProjectName = getProjectOption(projects, engineeringProjectKey)?.label ?? engineeringProjectKey;
   const coverage = analysis?.coverage ?? {};
-  const warnings = toArray(coverage.warnings);
+  const sourceCoverageWarnings = [
+    ...(coverage.customer?.truncated ? ["Customer issue retrieval was truncated."] : []),
+    ...(toArray(coverage.customer?.failedProjectKeys).length
+      ? ["Customer project data was unavailable for: " + coverage.customer.failedProjectKeys.join(", ") + "."]
+      : []),
+    ...(coverage.engineering?.truncated ? ["Engineering issue retrieval was truncated."] : []),
+    ...(toArray(coverage.engineering?.failedProjectKeys).length
+      ? ["Engineering project data was unavailable for: " + coverage.engineering.failedProjectKeys.join(", ") + "."]
+      : []),
+    ...(coverage.history?.truncated ? ["Historical assignment retrieval was truncated."] : []),
+    ...(coverage.activeWork?.truncated ? ["Active assigned-work retrieval was truncated."] : []),
+    ...toArray(coverage.history?.warnings),
+    ...toArray(coverage.activeWork?.warnings)
+  ];
+  const warnings = [...toArray(coverage.warnings), ...sourceCoverageWarnings];
   const createdEntries = toArray(approvalResult?.created);
   const createdResults = createdEntries.filter((item) => item && typeof item.issueKey === "string" && item.issueKey);
   const malformedCreatedResults = createdEntries.length - createdResults.length;
@@ -1343,6 +1363,16 @@ function App() {
                 <Text>Jira did not return a configured link type. Approval is disabled.</Text>
               </SectionMessage>
             ) : null}
+            {creationMetadata.truncated ? (
+              <SectionMessage appearance="warning" title="Jira issue type options are incomplete">
+                <Stack space="space.050">
+                  <Text>Jira limited the issue type results. Refresh project metadata before approving changes.</Text>
+                  {creationMetadata.warnings.map((warning, index) => (
+                    <Text key={index}>{typeof warning === "string" ? warning : JSON.stringify(warning)}</Text>
+                  ))}
+                </Stack>
+              </SectionMessage>
+            ) : null}
             <Stack space="space.050">
               <Label labelFor="jira-issue-type">Jira issue type</Label>
               <Select
@@ -1351,7 +1381,7 @@ function App() {
                 value={issueTypeOptions.find((option) => option.value === issueTypeId) ?? null}
                 onChange={(option) => setIssueTypeId(option?.value ?? "")}
                 placeholder={creationMetadataLoading ? "Loading issue types" : "Select an issue type"}
-                isDisabled={!creationMetadataCurrent || !issueTypeOptions.length || approvalLoading}
+                isDisabled={!creationMetadataCurrent || !issueTypeOptions.length || creationMetadata.truncated || approvalLoading}
                 isSearchable
               />
               <Text color="color.text.subtle">Only issue types available for creation in the selected engineering project are shown.</Text>
