@@ -14,11 +14,13 @@ Issue records use the following fields:
 
 | Field | Type | Meaning |
 |---|---|---|
+| id | string | Jira issue ID. Accepted but not used in analysis. |
 | key | string | Jira issue key |
+| projectKey | string | Jira project key. Project selection is handled by the adapter. |
 | summary | string | Issue summary |
 | description | string | Plain text description, not ADF |
 | priority | string or null | Jira priority name |
-| labels | string array | Jira labels, when available |
+| labels | optional string array | Jira labels, used as an additional guard when supplied. The analysis works without labels. |
 | statusCategoryKey | string or null | Jira status category key |
 | resolution | string or null | Resolution name when resolved |
 | issueLinks | array | Recorded links as \`{ issueKey, linkType }\` |
@@ -63,4 +65,4 @@ The default thresholds are conservative starting values. Thresholds and explanat
 
 TF-IDF is lexical. It can miss semantically similar issues that use different terminology and can find textually similar issues that describe different causes. Labels provide an additional guardrail when present, but labels may be inconsistent or missing.
 
-The integration owner must align the normalized field names and exported functions with the final shared application contract before wiring the engine into resolvers.
+The engine follows the proposed shared interface in `work/account-1-architecture-contract`. It remains on its own workstream branch until the architecture and integration owner accepts the contract and coordinates branch integration.
