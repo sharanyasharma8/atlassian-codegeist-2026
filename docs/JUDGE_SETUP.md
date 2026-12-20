@@ -16,7 +16,7 @@ The final manifest must include:
 - The Forge Node.js runtime set to nodejs26.x.
 - Jira scopes required by the code: read:jira-work, write:jira-work and read:jira-user.
 - The storage:app scope required by @forge/kvs.
-- A Custom Entity Store definition named efoApproval, including the attributes and leaseExpiresAt index in [Approval reservation storage](APPROVAL_STORAGE.md).
+- A Custom Entity Store definition named `efo-approval`, including the attributes and `leaseExpiresAt` index in [Approval reservation storage](APPROVAL_STORAGE.md). The identifier must match the resolver constant exactly.
 
 Use the dependencies and versions established by the generated scaffold and source imports. Do not invent an app ID or replace an existing scaffold to apply the storage configuration.
 
