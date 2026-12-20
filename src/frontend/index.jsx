@@ -714,14 +714,12 @@ function App() {
     ...toArray(coverage.activeWork?.warnings)
   ];
   const warnings = [...toArray(coverage.warnings), ...sourceCoverageWarnings];
-  const createdEntries = toArray(approvalResult?.created);
-  const createdResults = createdEntries.filter((item) => item && typeof item.issueKey === "string" && item.issueKey);
-  const malformedCreatedResults = createdEntries.length - createdResults.length;
-  const failedResults = toArray(approvalResult?.failures);
-  const retryableFailureStages = new Set(["create", "assign", "link"]);
-  const hasRetryableFailures = failedResults.some((failure) =>
-    retryableFailureStages.has(failure.stage)
-  ) || createdResults.some((item) => toArray(item.failedCustomerIssueLinks).length > 0);
+  const approvalView = deriveApprovalResultView(
+    approvalResult ?? { created: [], failures: [], pending: [] }
+  );
+  const createdResults = approvalView.operations;
+  const failedResults = approvalView.failures;
+  const hasRetryableFailures = approvalView.canRetry;
 
   function renderStepNavigation() {
     return (
@@ -1272,65 +1270,168 @@ function App() {
   function renderApprovalResults() {
     if (!approvalResult) return null;
 
+    const assignmentFailures = failedResults.filter((failure) => failure.stage === "assign");
+    const linkFailures = failedResults.filter((failure) => failure.stage === "link");
+    const otherFailures = failedResults.filter((failure) =>
+      failure.stage !== "assign" && failure.stage !== "link"
+    );
+
     return (
       <Stack space="space.150">
         <Heading size="medium">Jira operation results</Heading>
-        {createdResults.map((item) => {
-          const itemFailures = failedResults.filter((failure) => failure.clusterId === item.clusterId);
-          const assignmentFailed = itemFailures.some((failure) => failure.stage === "assign");
+        {approvalView.activePending.length ? (
+          <SectionMessage appearance="warning" title="Another approval is already processing">
+            <Stack space="space.050">
+              {approvalView.activePending.map((pending) => (
+                <Text key={pending.clusterId}>
+                  {pending.clusterId}: the approval is reserved or in progress. This request did not start a second Jira write.
+                </Text>
+              ))}
+              <Text>Wait for the active operation to finish before trying again. Its saved approval details remain in effect.</Text>
+            </Stack>
+          </SectionMessage>
+        ) : null}
+        {createdResults.map((operation) => {
+          const item = operation.item;
+          const assignmentFailure = operation.failures.find((failure) => failure.stage === "assign");
+          const assignment = item.assignment?.result ?? item.assignment;
+          const assignmentFailed = Boolean(assignmentFailure) || assignment?.success === false;
+          const assignmentPending = !assignmentFailed && assignment?.success !== true;
+          const issueCreationLabel = operation.creation === "created"
+            ? "New issue created"
+            : operation.creation === "reused"
+              ? "Existing issue reused"
+              : "Issue key returned";
+          const operationStateLabel = operation.state === "already_processed"
+            ? "Already processed"
+            : operation.state === "completed"
+              ? "Completed"
+              : operation.state === "processing"
+                ? "Processing"
+                : "Needs recovery";
+
           return (
-          <Box xcss={cardStyles} key={item.clusterId}>
-            <Stack space="space.100">
+            <Box xcss={cardStyles} key={item.clusterId}>
+              <Stack space="space.100">
+                <Inline alignBlock="center" space="space.100" shouldWrap>
+                  <Lozenge appearance={operation.creation === "unknown" ? "neutral" : "success"}>
+                    {issueCreationLabel}
+                  </Lozenge>
+                  <Lozenge appearance={operation.state === "completed" || operation.state === "already_processed" ? "success" : "warning"}>
+                    {operationStateLabel}
+                  </Lozenge>
+                  <Heading size="small">{item.issueKey}</Heading>
+                </Inline>
+                {item.issueUrl ? <Link href={item.issueUrl} openNewTab>Open {item.issueKey}</Link> : null}
+                {operation.alreadyProcessed ? (
+                  <Text>This cluster's approval had already completed. The resolver returned the saved result without starting new Jira writes.</Text>
+                ) : null}
+                {operation.active ? (
+                  <SectionMessage appearance="warning" title="Approval still processing">
+                    <Text>{operation.pending?.note || "An approval for this cluster is already in progress."}</Text>
+                  </SectionMessage>
+                ) : null}
+                {assignmentFailed ? (
+                  <SectionMessage appearance="error" title="Assignment failed">
+                    <Text>{assignmentFailure?.message || assignment?.message || assignmentFailure?.code || assignment?.code || "Jira did not confirm the selected owner."}</Text>
+                  </SectionMessage>
+                ) : assignment?.success === true ? (
+                  <Text>Assigned to: {developerName(assignableUsers, item.assigneeAccountId || assignment.assigneeAccountId)}</Text>
+                ) : (
+                  <SectionMessage appearance="warning" title="Assignment not confirmed">
+                    <Text>{assignmentPending ? "The assignment stage is still pending or has not returned a result." : "The resolver did not confirm an assignee."}</Text>
+                  </SectionMessage>
+                )}
+                {toArray(item.linkedCustomerIssueKeys).length ? (
+                  <Text>Customer issues linked: {listText(item.linkedCustomerIssueKeys)}</Text>
+                ) : (
+                  <Text color="color.text.subtle">No successful customer issue links were returned.</Text>
+                )}
+                {operation.linkFailures.length ? (
+                  <SectionMessage appearance="warning" title="Some customer issue links failed">
+                    <Text>{operation.linkFailures.map(failedLinkText).join("; ")}</Text>
+                  </SectionMessage>
+                ) : item.links?.status === "in_progress" || item.links?.status === "pending" ? (
+                  <Text color="color.text.subtle">Customer issue linking is still pending.</Text>
+                ) : null}
+              </Stack>
+            </Box>
+          );
+        })}
+        {approvalView.pendingWithoutIssue.map((pending) => (
+          <Box xcss={cardStyles} key={pending.clusterId}>
+            <Stack space="space.050">
               <Inline alignBlock="center" space="space.100">
-                <Lozenge appearance="success">Issue created</Lozenge>
-                <Heading size="small">{item.issueKey}</Heading>
+                <Lozenge appearance="warning">
+                  {approvalView.activePending.includes(pending) ? "Processing" : "Pending recovery"}
+                </Lozenge>
+                <Heading size="small">{pending.clusterId}</Heading>
               </Inline>
-              {item.issueUrl ? <Link href={item.issueUrl} openNewTab>Open {item.issueKey}</Link> : null}
-              {assignmentFailed ? (
-                <Lozenge appearance="removed">Assignment failed</Lozenge>
-              ) : item.assigneeAccountId ? (
-                <Text>Assigned to: {developerName(assignableUsers, item.assigneeAccountId)}</Text>
-              ) : (
-                <SectionMessage appearance="warning" title="Assignment not confirmed">
-                  <Text>The resolver returned the created issue but did not confirm its assignee.</Text>
-                </SectionMessage>
-              )}
-              {toArray(item.linkedCustomerIssueKeys).length ? (
-                <Text>Customer issues linked: {listText(item.linkedCustomerIssueKeys)}</Text>
-              ) : (
-                <Text color="color.text.subtle">No successful customer issue links were returned.</Text>
-              )}
-              {toArray(item.failedCustomerIssueLinks).length ? (
-                <SectionMessage appearance="warning" title="Some customer issue links failed">
-                  <Text>{toArray(item.failedCustomerIssueLinks).map(failedLinkText).join("; ")}</Text>
-                </SectionMessage>
+              <Text>Status: {pending.status || "not reported"}</Text>
+              {pending.note ? <Text>{pending.note}</Text> : null}
+              {pending.leaseExpiresAt ? <Text color="color.text.subtle">Reservation expiry: {formatDate(pending.leaseExpiresAt)}</Text> : null}
+              {!approvalView.activePending.includes(pending) ? (
+                <Text>There is no confirmed Jira issue key for this operation. Check Jira before submitting another approval.</Text>
               ) : null}
             </Stack>
           </Box>
-          );
-        })}
-        {malformedCreatedResults ? (
-          <SectionMessage appearance="error" title="Incomplete issue creation result">
-            <Text>{malformedCreatedResults} created-result entr{malformedCreatedResults === 1 ? "y is" : "ies are"} missing a Jira issue key and cannot be shown as successful.</Text>
+        ))}
+        {approvalView.malformedCreatedResults ? (
+          <SectionMessage appearance="error" title="Incomplete issue result">
+            <Text>{approvalView.malformedCreatedResults} created-result entr{approvalView.malformedCreatedResults === 1 ? "y is" : "ies are"} missing a Jira issue key and cannot be shown as a completed issue.</Text>
           </SectionMessage>
         ) : null}
-        {failedResults.map((failure, index) => (
+        {assignmentFailures.length ? (
+          <SectionMessage appearance="error" title="Assignment failures">
+            <Stack space="space.050">
+              {assignmentFailures.map((failure, index) => (
+                <Text key={(failure.clusterId || "unknown") + "-assign-" + index}>
+                  {failure.clusterId}: {failure.message || failure.code || "Assignment did not complete."}
+                </Text>
+              ))}
+            </Stack>
+          </SectionMessage>
+        ) : null}
+        {linkFailures.length ? (
+          <SectionMessage appearance="warning" title="Customer issue link failures">
+            <Stack space="space.050">
+              {linkFailures.map((failure, index) => (
+                <Text key={(failure.clusterId || "unknown") + "-link-" + index}>
+                  {failure.clusterId}{failure.customerIssueKey ? " / " + failure.customerIssueKey : ""}: {failure.message || failure.code || "Customer issue link did not complete."}
+                </Text>
+              ))}
+            </Stack>
+          </SectionMessage>
+        ) : null}
+        {otherFailures.map((failure, index) => (
           <SectionMessage
             appearance="error"
-            title={"Operation failed: " + (failure.stage || "unknown stage")}
+            title={
+              failure.stage === "create"
+                ? "Issue creation was not confirmed"
+                : failure.stage === "recovery"
+                  ? "Approval recovery needs review"
+                  : "Operation failed: " + (failure.stage || "unknown stage")
+            }
             key={(failure.clusterId || "unknown") + "-" + (failure.stage || "unknown") + "-" + index}
           >
             <Text>Cluster: {failure.clusterId}</Text>
             <Text>{failure.message || failure.code || "The operation failed without additional details."}</Text>
+            {failure.stage === "create" ? (
+              <Text>Verify Jira for the idempotency marker before submitting another approval. An automatic create retry is not offered.</Text>
+            ) : null}
+            {failure.stage === "recovery" ? (
+              <Text>Review the saved operation and Jira state before retrying. An ordinary automatic retry is not offered for a recovery failure.</Text>
+            ) : null}
           </SectionMessage>
         ))}
-        {!createdResults.length && !failedResults.length ? (
+        {!createdResults.length && !failedResults.length && !approvalView.pending.length ? (
           <SectionMessage appearance="warning" title="No operation result was returned">
-            <Text>The resolver completed without returning created issues or failures. Check the Jira project before retrying.</Text>
+            <Text>The resolver returned no created issue, pending operation or failure. Check the Jira project before submitting another approval.</Text>
           </SectionMessage>
         ) : null}
         {hasRetryableFailures && lastApprovalPayload ? (
-          <Button appearance="primary" onClick={retryIncompleteOperations} isDisabled={approvalLoading}>
+          <Button appearance="primary" onClick={retryIncompleteOperations} isDisabled={approvalLoading || approvalView.activePending.length > 0}>
             Retry unfinished operations
           </Button>
         ) : null}
