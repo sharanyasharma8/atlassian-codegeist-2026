@@ -17,7 +17,7 @@ The workflow is:
 9. Let the manager edit the owner.
 10. Create one engineering issue per approved cluster, assign it, link the supporting customer issues and add an execution pack.
 
-This document describes the product-level data flow. Resolver names, shared data structures and exact module configuration must follow the approved integration specification.
+The shared implementation contract is documented in [docs/IMPLEMENTATION_CONTRACT.md](IMPLEMENTATION_CONTRACT.md) on the architecture workstream. It is the source of truth for resolver names, request shapes and normalized data. The architecture uses a Jira global page, UI Kit with native rendering and one Forge resolver module.
 
 ## Evidence types
 
@@ -108,10 +108,11 @@ Do not label these values as capacity, availability or remaining bandwidth.
 
 For every uncovered problem cluster, recommend one primary developer.
 
+The current analysis engine ranks candidates using the available historical evidence and similarity, then uses raw assigned-work indicators as tie-breakers. The adapter must provide the assignment history defined by the shared contract. Do not add a recency score unless it is implemented and tested in the engine.
+
 The recommendation should consider:
 
-- Relevant historical assignments.
-- Recency of those assignments.
+- Relevant historical assignments and similarity to the cluster.
 - Current unresolved assigned-work count.
 - Current overdue assigned-work count.
 - Other cluster recommendations already made in the same allocation run.
@@ -125,19 +126,19 @@ Do not create separate investigation, review or testing tasks automatically. One
 
 No Jira write should occur during analysis or recommendation.
 
-After explicit manager confirmation, the application may:
+The frontend must call the `approveRecommendations` resolver only after explicit manager confirmation. The resolver must validate the stored analysis snapshot, current account and site, selected target project, cluster eligibility, issue type, link type and assignable owner before any Jira write.
 
-1. Validate the target project and issue type.
-2. Validate required fields and the selected assignee.
-3. Create one engineering issue.
-4. Assign the selected developer.
-5. Add the structured execution pack.
-6. Link the relevant customer issues.
-7. Report the result of each operation.
+For each approved cluster, the application must:
+
+1. Create exactly one engineering issue.
+2. Assign the selected developer.
+3. Add the structured execution pack as Atlassian Document Format.
+4. Link the relevant customer issues.
+5. Report create, assignment and per-issue link results separately.
 
 Issue creation, assignment and linking are separate operations. The UI must report partial success accurately and must not create another issue when the manager retries a failed link operation.
 
-The integration owner must define the stable cluster identity and duplicate-prevention mechanism before the write workflow is considered complete.
+Use the stable cluster ID as part of the idempotency marker and retain a short-lived approval record in Forge KVS. Before retrying an uncertain create, look up the marker and reuse the created issue. A retry must not create a second issue for the same approved cluster.
 
 ## Test data path
 
@@ -147,15 +148,17 @@ The fixture loader should feed the same normalization, clustering, matching and 
 
 The fixture ground truth must remain outside the analysis input.
 
-The current repository does not yet define the resolver or analysis exports. Executable tests against those functions must be added after the shared implementation contract is committed.
+The analysis engine is tested in `src/engine/analysis.test.mjs`. Account 1 has published the proposed resolver contract and shared request validation on its architecture branch. Resolver, Jira adapter, frontend and write-path tests remain dependent on their implementation branches.
 
 ## Platform considerations
 
-Use Forge and Jira REST APIs in the current user's permission context.
+Use the `jira:globalPage` Forge module with UI Kit native rendering and one resolver module. The frontend must call the resolver through `invoke`, not call Jira REST directly.
 
-The current Jira enhanced search resource is `/rest/api/3/search/jql` and uses `nextPageToken`. The older `/rest/api/3/search` resources are marked as being removed.
+Use Jira REST APIs in the current user's permission context through `api.asUser().requestJira()`. The adapter should use `POST /rest/api/3/search/jql` with `nextPageToken` and `POST /rest/api/3/changelog/bulkfetch` filtered to assignee changes. Do not use the older `/rest/api/3/search` endpoint.
 
-User-initiated Forge invocations have a 25-second runtime limit. Keep searches bounded, request only required fields and limit changelog retrieval to relevant engineering candidates.
+The shared contract specifies `nodejs26.x`, classic scopes `read:jira-work`, `write:jira-work` and `read:jira-user`, plus `storage:app` when Forge KVS is used. Confirm the final manifest against the actual API calls. Use KVS only for minimal analysis snapshots, expiry and idempotency records. Do not persist full issue descriptions.
+
+User-initiated Forge invocations have a 25-second runtime limit. Keep searches bounded, request only required fields, use bulk changelog retrieval and return explicit truncation or permission warnings. Never present incomplete retrieval as a complete no-match result.
 
 Issue creation and linking require appropriate project permissions. Issue linking must be enabled on the Jira site.
 
