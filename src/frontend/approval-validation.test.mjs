@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { MAX_APPROVED_CLUSTERS_PER_INVOCATION } from "../shared/contracts.mjs";
 
 import {
   invokeApprovalOnce,
@@ -52,6 +53,7 @@ test("valid analysis, selected cluster and project metadata pass confirmation va
 });
 
 test("approval review rejects more than one cluster per invocation", () => {
+  assert.equal(MAX_APPROVED_CLUSTERS_PER_INVOCATION, 1);
   const review = validReview({
     selectedApprovalClusters: [
       {
