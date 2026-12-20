@@ -127,14 +127,23 @@ export function deriveApprovalResultView(response, nowMs = Date.now()) {
     !createdResults.some((item) => item.clusterId === entry?.clusterId)
   );
   const activePending = pending.filter((entry) => hasActiveLease(entry, nowMs));
-  const hasUnconfirmedCreateFailure = failures.some((failure) =>
-    failure?.stage === "create" &&
-    !createdResults.some((item) => item.clusterId === failure.clusterId)
+  const createFailures = failures.filter((failure) => failure?.stage === "create");
+  const retryableCreatePending = pending.filter((entry) => {
+    const hasCreateFailure = createFailures.some((failure) => failure.clusterId === entry?.clusterId);
+    const creation = entry?.creation;
+    const knownFailure = creation?.status === "failed" && creation.outcomeUnknown === false &&
+      creation.reconciliationRequired !== true;
+    return hasCreateFailure && knownFailure && entry.status !== "needs_reconciliation";
+  });
+  const retryableCreateClusterIds = new Set(retryableCreatePending.map((entry) => entry.clusterId));
+  const hasUnconfirmedCreateFailure = createFailures.some((failure) =>
+    !retryableCreateClusterIds.has(failure.clusterId)
   );
   const hasRecoveryFailure = failures.some((failure) => failure?.stage === "recovery");
-  const hasRetryableOperation = operations.some((operation) =>
+  const hasRetryableExistingIssue = operations.some((operation) =>
     operation.state === "incomplete" && !operation.active
   );
+  const hasRetryableOperation = hasRetryableExistingIssue || retryableCreatePending.length > 0;
 
   return {
     operations,
@@ -144,6 +153,7 @@ export function deriveApprovalResultView(response, nowMs = Date.now()) {
     reconciliationRequired,
     pendingWithoutIssue,
     activePending,
+    retryableCreatePending,
     malformedCreatedResults: createdEntries.length - createdResults.length,
     hasRetryableOperation,
     canRetry: hasRetryableOperation &&
@@ -153,6 +163,35 @@ export function deriveApprovalResultView(response, nowMs = Date.now()) {
       !hasUnconfirmedCreateFailure &&
       !hasRecoveryFailure
   };
+}
+
+
+const INTENT_FIELD_LABELS = Object.freeze({
+  assigneeAccountId: "Owner",
+  summary: "Summary",
+  issueTypeId: "Issue type ID",
+  linkTypeName: "Link type",
+  projectKey: "Engineering project",
+  targetProjectKey: "Engineering project",
+  customerIssueKeys: "Customer issues"
+});
+
+export function getIntentConflictFields(conflict) {
+  const changedFields = Array.isArray(conflict?.changedFields)
+    ? conflict.changedFields
+    : ["assigneeAccountId", "summary"];
+  const seen = new Set();
+  return changedFields
+    .filter((field) => Object.prototype.hasOwnProperty.call(INTENT_FIELD_LABELS, field) && !seen.has(field))
+    .map((field) => {
+      seen.add(field);
+      return {
+        key: field,
+        label: INTENT_FIELD_LABELS[field],
+        existingValue: conflict?.existingIntent?.[field] ?? null,
+        submittedValue: conflict?.submittedIntent?.[field] ?? null
+      };
+    });
 }
 
 export function creationBadgeAppearance(creation) {
