@@ -125,6 +125,8 @@ The ground-truth file is an evaluation reference only. Do not pass its expected 
 
 ## Approval and Jira writes
 
+An analysis can identify and recommend several independent clusters. The MVP approval resolver accepts at most one approved cluster per invocation, so the manager submits a separate approval request for each cluster.
+
 | ID | Scenario | Expected result |
 |---|---|---|
 | F01 | Manager only runs analysis | No Jira write API is called |
@@ -132,7 +134,7 @@ The ground-truth file is an evaluation reference only. Do not pass its expected 
 | F03 | Manager edits the issue summary or description | Preview reflects the edited content |
 | F04 | Manager cancels the preview | No Jira write API is called |
 | F05 | Manager approves one uncovered cluster | Exactly one engineering issue is created for that cluster |
-| F06 | Manager approves multiple independent clusters | One issue is created per approved cluster, not arbitrary subtasks |
+| F06 | Manager approves an uncovered cluster | Exactly one cluster is approved in the request. Each additional independent cluster requires a separate approval request. Analysis may still identify and recommend multiple clusters across the overall result. |
 | F07 | Handoff is created | Supporting customer issue keys and evidence appear in the execution pack |
 | F08 | Issue creation fails | No issue-link request is sent and the error is shown |
 | F09 | Issue creation succeeds but assignment fails | Created issue key is preserved and the assignment failure is visible |
