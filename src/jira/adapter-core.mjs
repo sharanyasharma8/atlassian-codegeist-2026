@@ -144,7 +144,7 @@ function linkedProjectKey(linkedIssue) {
   return key.slice(0, key.lastIndexOf("-"));
 }
 
-function normalizeIssue(issue, allowedLinkedProjectKeys) {
+export function normalizeIssue(issue, allowedLinkedProjectKeys) {
   const fields = issue?.fields ?? {};
   const projectKey = fields.project?.key ?? issue?.key?.split("-")[0] ?? "";
   const issueLinks = [];
@@ -294,7 +294,7 @@ export function createJiraAdapter(requestJira, options = {}) {
       const fallback = response.statusText || rawText.slice(0, 300) || "Jira request failed.";
       const error = createJiraError(status, readErrorMessage(payload, fallback), retryAfterSeconds);
       error.outcomeUnknown = requestOptions.method === "POST" &&
-        path === "/rest/api/3/issue" && status >= 500;
+        path === "/rest/api/3/issue" && (status === 408 || status >= 500);
       error.reconciliationRequired = error.outcomeUnknown;
       throw error;
     }
