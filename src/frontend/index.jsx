@@ -438,7 +438,7 @@ function App() {
         )
       );
       setSelectedForApproval([]);
-      setStage(1);
+      setStage(0);
     } catch (error) {
       setAnalysisError(error?.message || "Analysis failed. Check project permissions and try again.");
     } finally {
@@ -561,6 +561,17 @@ function App() {
                 <Text>{projectsError}</Text>
               </SectionMessage>
             ) : null}
+            {projectsLoading ? (
+              <Inline alignBlock="center" space="space.100">
+                <Spinner label="Loading Jira projects" />
+                <Text>Loading Jira projects visible to your account.</Text>
+              </Inline>
+            ) : null}
+            {!projectsLoading && !projectsError && !projects.length ? (
+              <SectionMessage appearance="warning" title="No Jira projects are available">
+                <Text>Your account did not return any projects that can be selected for analysis.</Text>
+              </SectionMessage>
+            ) : null}
             <Inline space="space.200" shouldWrap>
               <Box>
                 <Field label="Customer project" id="customer-project">
@@ -619,7 +630,7 @@ function App() {
               </Button>
               {analysisLoading ? (
                 <Inline alignBlock="center" space="space.100">
-                  <Spinner />
+                  <Spinner label="Analysing Jira issues" />
                   <Text>Analysing Jira issues and assignment history.</Text>
                 </Inline>
               ) : null}
@@ -955,9 +966,14 @@ function App() {
         ) : null}
         {usersLoading ? (
           <Inline alignBlock="center" space="space.100">
-            <Spinner />
+            <Spinner label="Loading assignable developers" />
             <Text>Loading users assignable in {engineeringProjectKey}.</Text>
           </Inline>
+        ) : null}
+        {!usersLoading && !usersError && engineeringProjectKey && !assignableUsers.length ? (
+          <SectionMessage appearance="warning" title="No assignable developers found">
+            <Text>No active users were returned as assignable in the selected engineering project.</Text>
+          </SectionMessage>
         ) : null}
         {!uncoveredClusters.length ? (
           <Box xcss={subtleCardStyles}>
@@ -1146,9 +1162,14 @@ function App() {
           </Stack>
         )}
 
-        {validationError ? (
+        {validationError && !approvalResult ? (
           <SectionMessage appearance="information" title="Complete the review to continue">
             <Text>{validationError}</Text>
+          </SectionMessage>
+        ) : null}
+        {approvalResult ? (
+          <SectionMessage appearance="information" title="Approval has been submitted">
+            <Text>Review the operation results below. Use the retry action only for operations reported as incomplete.</Text>
           </SectionMessage>
         ) : null}
         <Inline spread="space-between">
@@ -1163,7 +1184,7 @@ function App() {
         </Inline>
         {approvalLoading ? (
           <Inline alignBlock="center" space="space.100">
-            <Spinner />
+            <Spinner label="Submitting Jira changes" />
             <Text>Creating issues, assigning owners and linking customer tickets.</Text>
           </Inline>
         ) : null}
