@@ -672,8 +672,8 @@ function App() {
       if (outcome.status === "error") throw outcome.error;
 
       const result = outcome.result;
-      if (!result || !Array.isArray(result.created) || !Array.isArray(result.failures) || !Array.isArray(result.pending)) {
-        throw new Error("The approval response did not contain the required created, failures and pending results.");
+      if (!result || !Array.isArray(result.created) || !Array.isArray(result.failures) || !Array.isArray(result.pending) || !Array.isArray(result.conflicts)) {
+        throw new Error("The approval response did not contain the required created, failures, pending and conflicts results.");
       }
       setApprovalResult(result);
       setLastApprovalPayload(payload);
@@ -1274,8 +1274,12 @@ function App() {
     const assignmentFailures = failedResults.filter((failure) => failure.stage === "assign");
     const linkFailures = failedResults.filter((failure) => failure.stage === "link");
     const otherFailures = failedResults.filter((failure) =>
-      failure.stage !== "assign" && failure.stage !== "link"
+      failure.stage !== "assign" &&
+      failure.stage !== "link" &&
+      failure.stage !== "intent" &&
+      failure.stage !== "reconcile"
     );
+    const reconciliationFailures = failedResults.filter((failure) => failure.stage === "reconcile");
 
     return (
       <Stack space="space.150">
@@ -1292,6 +1296,36 @@ function App() {
             </Stack>
           </SectionMessage>
         ) : null}
+        {approvalView.conflicts.map((conflict) => (
+          <SectionMessage appearance="warning" title="Approval intent conflict" key={conflict.clusterId}>
+            <Stack space="space.050">
+              <Text>{conflict.message || "An earlier approval for this cluster has a different saved owner or summary."}</Text>
+              <Text>The existing approval remains authoritative. The newly submitted values were not applied.</Text>
+              <Text>
+                Saved owner: {conflict.existingIntent?.assigneeAccountId
+                  ? developerName(assignableUsers, conflict.existingIntent.assigneeAccountId) + " (" + conflict.existingIntent.assigneeAccountId + ")"
+                  : "Not available"}
+              </Text>
+              <Text>Submitted owner: {conflict.submittedIntent?.assigneeAccountId
+                ? developerName(assignableUsers, conflict.submittedIntent.assigneeAccountId) + " (" + conflict.submittedIntent.assigneeAccountId + ")"
+                : "Not available"}
+              </Text>
+              <Text>Saved summary: {conflict.existingIntent?.summary || "Not available"}</Text>
+              <Text>Submitted summary: {conflict.submittedIntent?.summary || "Not available"}</Text>
+              {conflict.existingIssueKey ? <Text>Existing Jira issue: {conflict.existingIssueKey}</Text> : null}
+              <Text>Review the saved owner and summary before continuing. This response does not apply the newly submitted selection.</Text>
+            </Stack>
+          </SectionMessage>
+        ))}
+        {approvalView.reconciliationRequired.map((operation) => (
+          <SectionMessage appearance="error" title="Manual reconciliation required" key={operation.clusterId}>
+            <Stack space="space.050">
+              <Text>{operation.message || "The original Jira create outcome is uncertain and the idempotency marker has not been confirmed."}</Text>
+              <Text>Do not submit another issue-creation attempt. The marker result is inconclusive, so the existing Jira state must be checked before proceeding.</Text>
+              {operation.code ? <Text>Reference: {operation.code}</Text> : null}
+            </Stack>
+          </SectionMessage>
+        ))}
         {createdResults.map((operation) => {
           const item = operation.item;
           const assignmentFailure = operation.failures.find((failure) => failure.stage === "assign");
@@ -1302,14 +1336,18 @@ function App() {
             ? "New issue created"
             : operation.creation === "reused"
               ? "Existing issue reused"
-              : "Issue key returned";
+              : operation.creation === "reconciliation_required"
+                ? "Creation outcome uncertain"
+                : "Issue key returned";
           const operationStateLabel = operation.state === "already_processed"
             ? "Already processed"
             : operation.state === "completed"
               ? "Completed"
               : operation.state === "processing"
                 ? "Processing"
-                : "Needs recovery";
+                : operation.state === "reconciliation_required"
+                  ? "Reconciliation required"
+                  : "Needs recovery";
 
           return (
             <Box xcss={cardStyles} key={item.clusterId}>
@@ -1359,24 +1397,28 @@ function App() {
             </Box>
           );
         })}
-        {approvalView.pendingWithoutIssue.map((pending) => (
-          <Box xcss={cardStyles} key={pending.clusterId}>
-            <Stack space="space.050">
-              <Inline alignBlock="center" space="space.100">
-                <Lozenge appearance="warning">
-                  {approvalView.activePending.includes(pending) ? "Processing" : "Pending recovery"}
-                </Lozenge>
-                <Heading size="small">{pending.clusterId}</Heading>
-              </Inline>
-              <Text>Status: {pending.status || "not reported"}</Text>
-              {pending.note ? <Text>{pending.note}</Text> : null}
-              {pending.leaseExpiresAt ? <Text color="color.text.subtle">Reservation expiry: {formatDate(pending.leaseExpiresAt)}</Text> : null}
-              {!approvalView.activePending.includes(pending) ? (
-                <Text>There is no confirmed Jira issue key for this operation. Check Jira before submitting another approval.</Text>
-              ) : null}
-            </Stack>
-          </Box>
-        ))}
+        {approvalView.pendingWithoutIssue.map((pending) => {
+          const isReconciling = approvalView.reconciliationRequired.some((item) => item.clusterId === pending.clusterId);
+          if (isReconciling) return null;
+          return (
+            <Box xcss={cardStyles} key={pending.clusterId}>
+              <Stack space="space.050">
+                <Inline alignBlock="center" space="space.100">
+                  <Lozenge appearance="warning">
+                    {approvalView.activePending.includes(pending) ? "Processing" : "Pending recovery"}
+                  </Lozenge>
+                  <Heading size="small">{pending.clusterId}</Heading>
+                </Inline>
+                <Text>Status: {pending.status || "not reported"}</Text>
+                {pending.note ? <Text>{pending.note}</Text> : null}
+                {pending.leaseExpiresAt ? <Text color="color.text.subtle">Reservation expiry: {formatDate(pending.leaseExpiresAt)}</Text> : null}
+                {!approvalView.activePending.includes(pending) ? (
+                  <Text>There is no confirmed Jira issue key for this operation. Check Jira before submitting another approval.</Text>
+                ) : null}
+              </Stack>
+            </Box>
+          );
+        })}
         {approvalView.malformedCreatedResults ? (
           <SectionMessage appearance="error" title="Incomplete issue result">
             <Text>{approvalView.malformedCreatedResults} created-result entr{approvalView.malformedCreatedResults === 1 ? "y is" : "ies are"} missing a Jira issue key and cannot be shown as a completed issue.</Text>
@@ -1426,13 +1468,13 @@ function App() {
             ) : null}
           </SectionMessage>
         ))}
-        {!createdResults.length && !failedResults.length && !approvalView.pending.length ? (
+        {!createdResults.length && !failedResults.length && !approvalView.pending.length && !approvalView.conflicts.length ? (
           <SectionMessage appearance="warning" title="No operation result was returned">
             <Text>The resolver returned no created issue, pending operation or failure. Check the Jira project before submitting another approval.</Text>
           </SectionMessage>
         ) : null}
         {hasRetryableFailures && lastApprovalPayload ? (
-          <Button appearance="primary" onClick={retryIncompleteOperations} isDisabled={approvalLoading || approvalView.activePending.length > 0}>
+          <Button appearance="primary" onClick={retryIncompleteOperations} isDisabled={approvalLoading || approvalView.activePending.length > 0 || approvalView.reconciliationRequired.length > 0 || approvalView.conflicts.length > 0}>
             Retry unfinished operations
           </Button>
         ) : null}
