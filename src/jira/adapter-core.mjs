@@ -1,0 +1,868 @@
+const PAGE_SIZE = 50;
+const MAX_PAGES_PER_SEARCH = 2;
+const MAX_ISSUES_PER_PROJECT = PAGE_SIZE * MAX_PAGES_PER_SEARCH;
+const MAX_HISTORY_PAGES = 3;
+const HISTORY_PAGE_SIZE = 1000;
+const HISTORICAL_WINDOW_DAYS = 365;
+const MAX_PROJECTS_PER_RUN = 4;
+const MAX_LINKED_CUSTOMER_ISSUES = 25;
+const ISSUE_FIELDS = [
+  "project",
+  "summary",
+  "description",
+  "status",
+  "priority",
+  "assignee",
+  "labels",
+  "components",
+  "issuelinks",
+  "resolution",
+  "duedate",
+  "created",
+  "updated"
+];
+const PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9_]{0,19}$/u;
+const ISSUE_KEY_PATTERN = /^[A-Z][A-Z0-9_]{0,19}-\d+$/u;
+
+function requireObject(value, name) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError(`${name} must be an object.`);
+  }
+}
+
+function requireString(value, name) {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new TypeError(`${name} must be a non-empty string.`);
+  }
+  return value.trim();
+}
+
+function requireProjectKey(value, name = "projectKey") {
+  const key = requireString(value, name);
+  if (!PROJECT_KEY_PATTERN.test(key)) {
+    throw new TypeError(`${name} is not a valid Jira project key.`);
+  }
+  return key;
+}
+
+function requireIssueKey(value, name = "issueKey") {
+  const key = requireString(value, name);
+  if (!ISSUE_KEY_PATTERN.test(key)) {
+    throw new TypeError(`${name} is not a valid Jira issue key.`);
+  }
+  return key;
+}
+
+function parseRetryAfter(headers) {
+  const value = headers?.get?.("Retry-After");
+  if (!value) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds);
+  const date = Date.parse(value);
+  if (Number.isNaN(date)) return null;
+  return Math.max(0, (date - Date.now()) / 1000);
+}
+
+function errorCodeForStatus(status) {
+  if (status === 400) return "jira_invalid_request";
+  if (status === 401) return "jira_authentication_required";
+  if (status === 403) return "jira_permission_denied";
+  if (status === 404) return "jira_resource_not_found";
+  if (status === 429) return "jira_rate_limited";
+  if (status >= 500) return "jira_service_error";
+  return "jira_request_failed";
+}
+
+function readErrorMessage(payload, fallback) {
+  const messages = [];
+  if (Array.isArray(payload?.errorMessages)) messages.push(...payload.errorMessages);
+  if (payload?.message) messages.push(payload.message);
+  if (payload?.errors && typeof payload.errors === "object") {
+    messages.push(...Object.values(payload.errors).filter((value) => typeof value === "string"));
+  }
+  return messages.length ? messages.join(" ") : fallback;
+}
+
+function createJiraError(status, message, retryAfterSeconds = null) {
+  const error = new Error(message);
+  error.name = "JiraAdapterError";
+  error.status = status;
+  error.code = errorCodeForStatus(status);
+  error.retryAfterSeconds = retryAfterSeconds;
+  return error;
+}
+
+function wait(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function flattenAdf(value) {
+  if (typeof value === "string") return value.trim();
+  if (!value || typeof value !== "object") return "";
+
+  const parts = [];
+  const blockTypes = new Set([
+    "paragraph",
+    "heading",
+    "blockquote",
+    "codeBlock",
+    "listItem",
+    "tableRow",
+    "tableCell",
+    "tableHeader"
+  ]);
+
+  function visit(node) {
+    if (!node || typeof node !== "object") return;
+    if (node.type === "text" && typeof node.text === "string") {
+      parts.push(node.text);
+      return;
+    }
+    if (node.type === "hardBreak") {
+      parts.push("\n");
+      return;
+    }
+    if (Array.isArray(node.content)) {
+      for (const child of node.content) visit(child);
+    }
+    if (blockTypes.has(node.type)) parts.push("\n");
+  }
+
+  visit(value);
+  return parts.join("")
+    .replace(/[\t ]+\n/gu, "\n")
+    .replace(/\n{3,}/gu, "\n\n")
+    .trim();
+}
+
+function linkedProjectKey(linkedIssue) {
+  const explicitKey = linkedIssue?.fields?.project?.key;
+  if (typeof explicitKey === "string" && explicitKey) return explicitKey;
+  const key = linkedIssue?.key;
+  if (typeof key !== "string") return null;
+  return key.slice(0, key.lastIndexOf("-"));
+}
+
+function normalizeIssue(issue, allowedLinkedProjectKeys) {
+  const fields = issue?.fields ?? {};
+  const projectKey = fields.project?.key ?? issue?.key?.split("-")[0] ?? "";
+  const issueLinks = [];
+
+  for (const link of Array.isArray(fields.issuelinks) ? fields.issuelinks : []) {
+    const linkedIssue = link.inwardIssue ?? link.outwardIssue;
+    const linkedKey = linkedIssue?.key;
+    const linkedProject = linkedProjectKey(linkedIssue);
+    if (!linkedKey || !allowedLinkedProjectKeys.has(linkedProject)) continue;
+
+    issueLinks.push({
+      issueKey: linkedKey,
+      linkType: link.type?.name ?? link.type?.outward ?? link.type?.inward ?? null
+    });
+  }
+
+  return {
+    id: issue?.id == null ? "" : String(issue.id),
+    key: typeof issue?.key === "string" ? issue.key : "",
+    projectKey,
+    summary: typeof fields.summary === "string" ? fields.summary : "",
+    description: flattenAdf(fields.description),
+    priority: fields.priority?.name ?? null,
+    labels: Array.isArray(fields.labels) ? fields.labels.filter((item) => typeof item === "string") : [],
+    components: Array.isArray(fields.components)
+      ? fields.components.map((component) => ({
+          id: component?.id == null ? null : String(component.id),
+          name: typeof component?.name === "string" ? component.name : ""
+        }))
+      : [],
+    issueLinks,
+    statusCategoryKey: fields.status?.statusCategory?.key ?? "indeterminate",
+    resolution: fields.resolution?.name ?? null,
+    assigneeAccountId: fields.assignee?.accountId ?? null,
+    dueDate: fields.duedate ?? null,
+    assignedAccountIds: [],
+    assignmentHistory: []
+  };
+}
+
+function addUniqueWarning(warnings, message) {
+  if (message && !warnings.includes(message)) warnings.push(message);
+}
+
+function makeMarkerLabel(marker) {
+  const raw = requireString(marker, "idempotencyMarker");
+  const safe = raw.toLowerCase().replace(/[^a-z0-9-]+/gu, "-").replace(/^-+|-+$/gu, "");
+  const label = `efo-${safe}`.slice(0, 240);
+  if (label === "efo-") throw new TypeError("idempotencyMarker must contain letters or numbers.");
+  return label;
+}
+
+function formatBrowseUrl(self, key) {
+  if (typeof self !== "string" || !self) return null;
+  try {
+    const url = new URL(self);
+    url.pathname = `/browse/${encodeURIComponent(key)}`;
+    url.search = "";
+    url.hash = "";
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function normalizeUser(user) {
+  if (!user || typeof user.accountId !== "string" || !user.accountId || typeof user.displayName !== "string") {
+    return null;
+  }
+  return {
+    accountId: user.accountId,
+    displayName: user.displayName,
+    active: user.active === true
+  };
+}
+
+export function createJiraAdapter(requestJira, options = {}) {
+  if (typeof requestJira !== "function") {
+    throw new TypeError("requestJira must be a function.");
+  }
+
+  const retryDelayMs = Number.isInteger(options.retryDelayMs) ? options.retryDelayMs : 250;
+
+  async function requestJson(path, requestOptions = {}, settings = {}) {
+    const retryable = settings.retryable === true;
+    let attempt = 0;
+
+    while (true) {
+      let response;
+      try {
+        response = await requestJira(path, requestOptions);
+      } catch (cause) {
+        if (retryable && attempt === 0) {
+          attempt += 1;
+          await wait(retryDelayMs);
+          continue;
+        }
+        const error = new Error(`Jira request failed before a response was received: ${cause?.message ?? String(cause)}`);
+        error.name = "JiraAdapterNetworkError";
+        error.code = "jira_network_error";
+        throw error;
+      }
+
+      if (response.status === 204) return null;
+      if (response.ok) {
+        let bodyText = "";
+        try {
+          bodyText = await response.text();
+        } catch {
+          throw createJiraError(response.status, "Jira response body could not be read.");
+        }
+        if (!bodyText.trim()) return null;
+        try {
+          return JSON.parse(bodyText);
+        } catch {
+          throw createJiraError(response.status, "Jira returned an invalid JSON response.");
+        }
+      }
+
+      let payload = null;
+      let rawText = "";
+      try {
+        rawText = await response.text();
+        payload = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        payload = null;
+      }
+      const retryAfterSeconds = parseRetryAfter(response.headers);
+      const status = response.status;
+      const shouldRetryRateLimit = retryable && status === 429 && attempt === 0 &&
+        retryAfterSeconds !== null && retryAfterSeconds <= 1;
+      const shouldRetryServer = retryable && status >= 500 && attempt === 0;
+      if (shouldRetryRateLimit || shouldRetryServer) {
+        attempt += 1;
+        await wait(shouldRetryRateLimit ? Math.ceil(retryAfterSeconds * 1000) : retryDelayMs);
+        continue;
+      }
+
+      const fallback = response.statusText || rawText.slice(0, 300) || "Jira request failed.";
+      throw createJiraError(status, readErrorMessage(payload, fallback), retryAfterSeconds);
+    }
+  }
+
+  async function searchIssues(jql, settings = {}) {
+    const issues = [];
+    const seenTokens = new Set();
+    let nextPageToken = null;
+    let truncated = false;
+    let pagesFetched = 0;
+
+    do {
+      const body = {
+        jql,
+        maxResults: PAGE_SIZE,
+        fields: ISSUE_FIELDS
+      };
+      if (nextPageToken) body.nextPageToken = nextPageToken;
+
+      const result = await requestJson("/rest/api/3/search/jql", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(body)
+      }, { retryable: true });
+
+      if (!result || !Array.isArray(result.issues)) {
+        throw createJiraError(502, "Jira search returned an invalid response.");
+      }
+      const pageIssues = result.issues;
+      issues.push(...pageIssues);
+      pagesFetched += 1;
+
+      const returnedToken = typeof result?.nextPageToken === "string" && result.nextPageToken
+        ? result.nextPageToken
+        : null;
+      if (!returnedToken) {
+        nextPageToken = null;
+        break;
+      }
+      if (seenTokens.has(returnedToken)) {
+        truncated = true;
+        addUniqueWarning(settings.warnings, `Jira repeated a search pagination token for ${settings.projectKey ?? "the selected project"}.`);
+        nextPageToken = null;
+        break;
+      }
+      seenTokens.add(returnedToken);
+      if (pagesFetched >= MAX_PAGES_PER_SEARCH || issues.length >= MAX_ISSUES_PER_PROJECT) {
+        truncated = true;
+        nextPageToken = null;
+        break;
+      }
+      nextPageToken = returnedToken;
+    } while (nextPageToken);
+
+    return { issues, truncated, pagesFetched };
+  }
+
+  async function searchProjects(projectKeys, makeJql, allowedLinkedProjectKeys, warnings) {
+    const issues = [];
+    const failedProjectKeys = [];
+    let truncated = false;
+
+    for (const projectKey of projectKeys) {
+      try {
+        const result = await searchIssues(makeJql(projectKey), { projectKey, warnings });
+        issues.push(...result.issues.map((issue) => normalizeIssue(issue, allowedLinkedProjectKeys)));
+        if (result.truncated) {
+          truncated = true;
+          addUniqueWarning(warnings, `${projectKey} reached the ${MAX_ISSUES_PER_PROJECT}-issue retrieval limit for one data source.`);
+        }
+      } catch (error) {
+        if ([403, 404, 429].includes(error.status) || error.status >= 500) {
+          failedProjectKeys.push(projectKey);
+          addUniqueWarning(warnings, `${projectKey}: ${error.message}`);
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    return { issues, failedProjectKeys, truncated };
+  }
+
+  async function listProjects({ query } = {}) {
+    const params = new URLSearchParams({ startAt: "0", maxResults: "50", orderBy: "key" });
+    if (typeof query === "string" && query.trim()) params.set("query", query.trim());
+    const result = await requestJson(`/rest/api/3/project/search?${params.toString()}`, {
+      headers: { Accept: "application/json" }
+    }, { retryable: true });
+    if (!result || !Array.isArray(result.values)) {
+      throw createJiraError(502, "Jira project search returned an invalid response.");
+    }
+    const projects = result.values;
+    return {
+      projects: projects.map((project) => ({
+        id: String(project.id),
+        key: project.key,
+        name: project.name,
+        projectTypeKey: project.projectTypeKey ?? null
+      })).filter((project) => project.id && project.key && project.name)
+    };
+  }
+
+  async function listAssignableUsers({ projectKey, query } = {}) {
+    const key = requireProjectKey(projectKey);
+    const params = new URLSearchParams({
+      projectKeys: key,
+      startAt: "0",
+      maxResults: "100"
+    });
+    if (typeof query === "string" && query.trim()) params.set("query", query.trim());
+
+    const result = await requestJson(`/rest/api/3/user/assignable/multiProjectSearch?${params.toString()}`, {
+      headers: { Accept: "application/json" }
+    }, { retryable: true });
+    if (!Array.isArray(result)) {
+      throw createJiraError(502, "Jira assignable-user search returned an invalid response.");
+    }
+    const users = result;
+    return {
+      users: users.map(normalizeUser).filter((user) => user && user.active)
+    };
+  }
+
+  async function listIssueLinkTypes() {
+    const result = await requestJson("/rest/api/3/issueLinkType", {
+      headers: { Accept: "application/json" }
+    }, { retryable: true });
+    const linkTypes = Array.isArray(result?.issueLinkTypes)
+      ? result.issueLinkTypes
+      : Array.isArray(result) ? result : null;
+    if (!linkTypes) {
+      throw createJiraError(502, "Jira issue-link-type search returned an invalid response.");
+    }
+    return {
+      linkTypes: linkTypes.map((type) => ({
+        id: type.id == null ? null : String(type.id),
+        name: type.name ?? "",
+        inward: type.inward ?? "",
+        outward: type.outward ?? ""
+      })).filter((type) => type.name)
+    };
+  }
+
+  async function fetchAssignmentHistory(historicalIssues, warnings) {
+    const issuesById = new Map(historicalIssues.map((issue) => [issue.id, issue]));
+    let truncated = false;
+
+    if (historicalIssues.length === 0) {
+      return { issueCount: 0, truncated: false };
+    }
+
+    const issueIds = historicalIssues.map((issue) => issue.id).filter(Boolean);
+    if (issueIds.length === 0) {
+      addUniqueWarning(warnings, "No Jira issue IDs were available for assignment-history retrieval.");
+      return { issueCount: 0, truncated: true };
+    }
+
+    for (let offset = 0; offset < issueIds.length; offset += 1000) {
+      const batch = issueIds.slice(offset, offset + 1000);
+      let nextPageToken = null;
+      const seenTokens = new Set();
+      let pageCount = 0;
+
+      do {
+        const body = {
+          issueIdsOrKeys: batch,
+          fieldIds: ["assignee"],
+          maxResults: HISTORY_PAGE_SIZE
+        };
+        if (nextPageToken) body.nextPageToken = nextPageToken;
+
+        try {
+          const result = await requestJson("/rest/api/3/changelog/bulkfetch", {
+            method: "POST",
+            headers: {
+              Accept: "application/json",
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify(body)
+          }, { retryable: true });
+
+          if (!Array.isArray(result?.issueChangeLogs)) {
+            throw createJiraError(502, "Jira changelog search returned an invalid response.");
+          }
+          const issueChangeLogs = result.issueChangeLogs;
+          for (const issueLog of issueChangeLogs) {
+            const issue = issuesById.get(String(issueLog.issueId));
+            if (!issue) continue;
+            const histories = Array.isArray(issueLog.changeHistories)
+              ? issueLog.changeHistories
+              : Array.isArray(issueLog.values) ? issueLog.values : [];
+
+            for (const history of histories) {
+              const created = history.created ? new Date(history.created).toISOString() : null;
+              for (const item of Array.isArray(history.items) ? history.items : []) {
+                if (item.field !== "assignee") continue;
+                const accountIds = new Set([item.from, item.to].filter((value) => typeof value === "string" && value));
+                for (const accountId of accountIds) {
+                  if (!created) continue;
+                  issue.assignmentHistory.push({ accountId, assignedAt: created });
+                }
+              }
+            }
+          }
+
+          pageCount += 1;
+          const returnedToken = typeof result?.nextPageToken === "string" && result.nextPageToken
+            ? result.nextPageToken
+            : null;
+          if (!returnedToken) {
+            nextPageToken = null;
+            break;
+          }
+          if (seenTokens.has(returnedToken)) {
+            truncated = true;
+            addUniqueWarning(warnings, "Jira repeated a changelog pagination token. Assignment history is incomplete.");
+            nextPageToken = null;
+            break;
+          }
+          seenTokens.add(returnedToken);
+          if (pageCount >= MAX_HISTORY_PAGES) {
+            truncated = true;
+            addUniqueWarning(warnings, `Assignment history reached the ${MAX_HISTORY_PAGES}-page limit.`);
+            nextPageToken = null;
+            break;
+          }
+          nextPageToken = returnedToken;
+        } catch (error) {
+          truncated = true;
+          addUniqueWarning(warnings, `Assignment history could not be retrieved: ${error.message}`);
+          nextPageToken = null;
+          break;
+        }
+      } while (nextPageToken);
+    }
+
+    for (const issue of historicalIssues) {
+      const unique = new Map();
+      for (const item of issue.assignmentHistory) {
+        unique.set(`${item.accountId}|${item.assignedAt}`, item);
+      }
+      issue.assignmentHistory = [...unique.values()].sort((a, b) => a.assignedAt.localeCompare(b.assignedAt));
+      issue.assignedAccountIds = [...new Set(issue.assignmentHistory.map((item) => item.accountId))];
+    }
+
+    return { issueCount: historicalIssues.length, truncated };
+  }
+
+  async function fetchDashboardIssues(scope) {
+    requireObject(scope, "dashboard scope");
+    const customerProjectKeys = Array.isArray(scope.customerProjectKeys)
+      ? scope.customerProjectKeys.map((key, index) => requireProjectKey(key, `customerProjectKeys[${index}]`))
+      : [];
+    const engineeringProjectKeys = Array.isArray(scope.engineeringProjectKeys)
+      ? scope.engineeringProjectKeys.map((key, index) => requireProjectKey(key, `engineeringProjectKeys[${index}]`))
+      : [];
+    if (!customerProjectKeys.length || !engineeringProjectKeys.length) {
+      throw new TypeError("customerProjectKeys and engineeringProjectKeys must both contain at least one project.");
+    }
+    if (new Set(customerProjectKeys).size !== customerProjectKeys.length ||
+        new Set(engineeringProjectKeys).size !== engineeringProjectKeys.length) {
+      throw new TypeError("Project key selections must not contain duplicates.");
+    }
+    if (customerProjectKeys.some((key) => engineeringProjectKeys.includes(key))) {
+      throw new TypeError("Customer and engineering project selections must not overlap.");
+    }
+    const targetProjectKey = requireProjectKey(scope.targetProjectKey, "targetProjectKey");
+    if (!engineeringProjectKeys.includes(targetProjectKey)) {
+      throw new TypeError("targetProjectKey must be one of engineeringProjectKeys.");
+    }
+    const lookbackDays = scope.lookbackDays;
+    if (!Number.isInteger(lookbackDays) || lookbackDays < 1 || lookbackDays > 365) {
+      throw new TypeError("lookbackDays must be an integer between 1 and 365.");
+    }
+    if (customerProjectKeys.length + engineeringProjectKeys.length > MAX_PROJECTS_PER_RUN) {
+      throw new RangeError(`Select no more than ${MAX_PROJECTS_PER_RUN} projects in one analysis to stay within the Forge request budget.`);
+    }
+
+    const warnings = ["Results include only Jira issues and users visible to the current user. Issue-level security may hide additional records."];
+    const customerScope = new Set(customerProjectKeys);
+    const engineeringScope = new Set(engineeringProjectKeys);
+
+    const customer = await searchProjects(
+      customerProjectKeys,
+      (key) => `project = ${key} AND created >= -${lookbackDays}d ORDER BY created DESC`,
+      engineeringScope,
+      warnings
+    );
+    const engineering = await searchProjects(
+      engineeringProjectKeys,
+      (key) => `project = ${key} AND created >= -${lookbackDays}d ORDER BY updated DESC`,
+      customerScope,
+      warnings
+    );
+    const historical = await searchProjects(
+      engineeringProjectKeys,
+      (key) => `project = ${key} AND resolution IS NOT EMPTY AND resolved >= -${HISTORICAL_WINDOW_DAYS}d ORDER BY resolved DESC`,
+      customerScope,
+      warnings
+    );
+    const activeWork = await searchProjects(
+      engineeringProjectKeys,
+      (key) => `project = ${key} AND resolution IS EMPTY AND statusCategory != Done AND assignee IS NOT EMPTY ORDER BY updated DESC`,
+      customerScope,
+      warnings
+    );
+
+    const historyResult = await fetchAssignmentHistory(historical.issues, warnings);
+    let developers = [];
+    try {
+      const params = new URLSearchParams({
+        projectKeys: targetProjectKey,
+        startAt: "0",
+        maxResults: "1000"
+      });
+      const assignableResult = await requestJson(`/rest/api/3/user/assignable/multiProjectSearch?${params.toString()}`, {
+        headers: { Accept: "application/json" }
+      }, { retryable: true });
+      const historyAccountIds = new Set(
+        historical.issues.flatMap((issue) => issue.assignmentHistory.map((item) => item.accountId))
+      );
+      developers = (Array.isArray(assignableResult) ? assignableResult : [])
+        .map(normalizeUser)
+        .filter((user) => user && user.active && historyAccountIds.has(user.accountId))
+        .map(({ accountId, displayName }) => ({ accountId, displayName }));
+      if (Array.isArray(assignableResult) && assignableResult.length >= 1000) {
+        addUniqueWarning(warnings, "Assignable-user lookup reached Jira's 1,000-user limit. Some eligible developers may be omitted.");
+        historyResult.truncated = true;
+      }
+    } catch (error) {
+      addUniqueWarning(warnings, `Assignable developers could not be verified in ${targetProjectKey}: ${error.message}`);
+      historyResult.truncated = true;
+    }
+
+    const customerFailed = customer.failedProjectKeys.length > 0;
+    const engineeringFailed = engineering.failedProjectKeys.length > 0;
+    const historyFailed = historical.failedProjectKeys.length > 0;
+    const activeWorkFailed = activeWork.failedProjectKeys.length > 0;
+    const customerTruncated = customer.truncated;
+    const engineeringTruncated = engineering.truncated;
+    const historyTruncated = historical.truncated || historyResult.truncated;
+    const activeWorkTruncated = activeWork.truncated;
+    const analysisComplete = !customerFailed && !engineeringFailed && !historyFailed && !activeWorkFailed &&
+      !customerTruncated && !engineeringTruncated && !historyTruncated && !activeWorkTruncated;
+
+    const allWarnings = [...warnings];
+    return {
+      customerIssues: customer.issues,
+      engineeringIssues: engineering.issues,
+      historicalIssues: historical.issues,
+      activeWorkIssues: activeWork.issues,
+      developers,
+      coverage: {
+        analysisComplete,
+        customer: {
+          fetchedCount: customer.issues.length,
+          truncated: customerTruncated,
+          failedProjectKeys: customer.failedProjectKeys
+        },
+        engineering: {
+          fetchedCount: engineering.issues.length,
+          truncated: engineeringTruncated,
+          failedProjectKeys: engineering.failedProjectKeys
+        },
+        history: {
+          issueCount: historyResult.issueCount,
+          truncated: historyTruncated,
+          warnings: warnings.filter((warning) => /history|assignable|changelog/iu.test(warning))
+        },
+        activeWork: {
+          issueCount: activeWork.issues.length,
+          truncated: activeWorkTruncated,
+          warnings: warnings.filter((warning) => /active|work|retrieval limit/iu.test(warning))
+        },
+        warnings: allWarnings
+      }
+    };
+  }
+
+  async function findIssueByMarker(projectKey, markerLabel) {
+    const safeLabel = markerLabel.replace(/\\/gu, "\\\\").replace(/"/gu, "\\\"");
+    const jql = `project = ${projectKey} AND labels = "${safeLabel}" ORDER BY created DESC`;
+    const result = await requestJson("/rest/api/3/search/jql", {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        jql,
+        maxResults: 2,
+        fields: ["summary", "project", "assignee", "created"]
+      })
+    }, { retryable: true });
+    if (!Array.isArray(result?.issues)) {
+      throw createJiraError(502, "Jira idempotency-marker search returned an invalid response.");
+    }
+    return result.issues;
+  }
+
+  async function assignIssue({ issueKey, assigneeAccountId } = {}) {
+    const key = requireIssueKey(issueKey);
+    const accountId = requireString(assigneeAccountId, "assigneeAccountId");
+    await requestJson(`/rest/api/3/issue/${encodeURIComponent(key)}/assignee`, {
+      method: "PUT",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ accountId })
+    }, { retryable: false });
+    return { issueKey: key, assigneeAccountId: accountId, success: true };
+  }
+
+  async function createEngineeringIssue({
+    projectKey,
+    issueTypeId,
+    summary,
+    description,
+    assigneeAccountId,
+    idempotencyMarker
+  } = {}) {
+    const key = requireProjectKey(projectKey);
+    const typeId = requireString(issueTypeId, "issueTypeId");
+    const issueSummary = requireString(summary, "summary");
+    const accountId = requireString(assigneeAccountId, "assigneeAccountId");
+    requireObject(description, "description");
+    if (description.type !== "doc" || description.version !== 1 || !Array.isArray(description.content)) {
+      throw new TypeError("description must be an Atlassian Document Format document.");
+    }
+    const markerLabel = makeMarkerLabel(idempotencyMarker);
+
+    let existing = [];
+    try {
+      existing = await findIssueByMarker(key, markerLabel);
+    } catch (error) {
+      throw new Error(`Could not check the issue idempotency marker before creation: ${error.message}`);
+    }
+
+    let issue;
+    let reused = false;
+    if (existing.length > 1) {
+      throw new Error(`More than one Jira issue carries the idempotency marker ${markerLabel}. Resolve the duplicate before retrying.`);
+    }
+    if (existing.length === 1) {
+      issue = existing[0];
+      reused = true;
+    } else {
+      issue = await requestJson("/rest/api/3/issue", {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          fields: {
+            project: { key },
+            issuetype: { id: typeId },
+            summary: issueSummary,
+            description,
+            labels: [markerLabel]
+          }
+        })
+      }, { retryable: false });
+    }
+
+    if (!issue?.key) {
+      throw new Error("Jira did not return an issue key after issue creation or marker lookup.");
+    }
+
+    let assignment;
+    try {
+      assignment = await assignIssue({ issueKey: issue.key, assigneeAccountId: accountId });
+    } catch (error) {
+      assignment = {
+        issueKey: issue.key,
+        assigneeAccountId: accountId,
+        success: false,
+        code: error.code ?? "jira_assignment_failed",
+        message: error.message
+      };
+    }
+
+    return {
+      id: issue.id == null ? null : String(issue.id),
+      key: issue.key,
+      self: issue.self ?? null,
+      issueUrl: formatBrowseUrl(issue.self, issue.key),
+      assigneeAccountId: accountId,
+      idempotencyMarker: markerLabel,
+      reused,
+      assignment
+    };
+  }
+
+  async function linkCustomerIssues({ engineeringIssueKey, customerIssueKeys, linkTypeName } = {}) {
+    const engineeringKey = requireIssueKey(engineeringIssueKey, "engineeringIssueKey");
+    if (!Array.isArray(customerIssueKeys) || customerIssueKeys.length === 0) {
+      throw new TypeError("customerIssueKeys must contain at least one issue key.");
+    }
+    const customerKeys = [...new Set(customerIssueKeys.map((key, index) =>
+      requireIssueKey(key, `customerIssueKeys[${index}]`)
+    ))];
+    const requestedLinkType = requireString(linkTypeName, "linkTypeName");
+    const results = [];
+
+    let selectedType;
+    try {
+      const { linkTypes } = await listIssueLinkTypes();
+      selectedType = linkTypes.find((type) =>
+        [type.name, type.inward, type.outward].some((value) =>
+          typeof value === "string" && value.toLowerCase() === requestedLinkType.toLowerCase()
+        )
+      );
+    } catch (error) {
+      return customerKeys.map((customerIssueKey) => ({
+        customerIssueKey,
+        success: false,
+        code: error.code ?? "jira_link_type_lookup_failed",
+        message: error.message
+      }));
+    }
+
+    if (!selectedType) {
+      return customerKeys.map((customerIssueKey) => ({
+        customerIssueKey,
+        success: false,
+        code: "jira_link_type_not_found",
+        message: `The Jira site does not expose a link type matching "${requestedLinkType}".`
+      }));
+    }
+
+    for (const customerIssueKey of customerKeys) {
+      if (results.length >= MAX_LINKED_CUSTOMER_ISSUES) {
+        results.push({
+          customerIssueKey,
+          success: false,
+          code: "jira_link_limit_exceeded",
+          message: `Only ${MAX_LINKED_CUSTOMER_ISSUES} customer issue links are processed in one request.`
+        });
+        continue;
+      }
+      try {
+        await requestJson("/rest/api/3/issueLink", {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            type: { name: selectedType.name },
+            outwardIssue: { key: engineeringKey },
+            inwardIssue: { key: customerIssueKey }
+          })
+        }, { retryable: false });
+        results.push({ customerIssueKey, success: true });
+      } catch (error) {
+        results.push({
+          customerIssueKey,
+          success: false,
+          code: error.code ?? "jira_link_failed",
+          message: error.message
+        });
+      }
+    }
+
+    return results;
+  }
+
+  return {
+    listProjects,
+    listAssignableUsers,
+    listIssueLinkTypes,
+    fetchDashboardIssues,
+    createEngineeringIssue,
+    assignIssue,
+    linkCustomerIssues
+  };
+}
