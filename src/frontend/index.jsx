@@ -135,35 +135,41 @@ function issueSummaryFor(cluster) {
   return typeof cluster?.title === "string" ? cluster.title.trim() : "";
 }
 
-function buildExecutionPackPreview(cluster, owner, developerSummary, data) {
-  const historicalKeys = relatedIssueKeys(developerSummary, cluster.id);
+function buildExecutionPackPreview(cluster, owner, developerSummary, data, recommendation) {
+  const historicalKeys = toArray(recommendation?.relatedHistoricalIssueKeys);
   const scope = data?.scope ?? {};
 
   return [
-    { title: "Problem", value: cluster.title || "Title not returned" },
+    { title: "Recurring customer problem", value: cluster.title || "Unspecified problem cluster" },
     { title: "Customer issues", value: listText(cluster.customerIssueKeys) },
-    {
-      title: "Cluster evidence",
-      value: cluster.clusterExplanation || cluster.coverageExplanation || "No explanation supplied"
-    },
-    { title: "Shared terms", value: listText(cluster.sharedTerms) },
     {
       title: "Analysis scope",
       value: "Customer project: " + listText(scope.customerProjectKeys) +
-        ". Engineering project: " + listText(scope.engineeringProjectKeys) +
-        ". Lookback: " + (scope.lookbackDays ?? "Not available") +
-        " days. Analysed: " + formatDate(data?.generatedAt) + "."
+        " → " + listText(scope.engineeringProjectKeys) +
+        " over " + (scope.lookbackDays ?? "Not available") + " days."
     },
     {
-      title: "Relevant completed engineering work",
+      title: "Cluster evidence",
+      value: cluster.clusterExplanation ?? cluster.coverageExplanation ?? "No additional explanation was returned."
+    },
+    { title: "Shared terms", value: listText(cluster.sharedTerms) },
+    {
+      title: "Relevant completed engineering issues used as assignment evidence",
       value: listText(historicalKeys)
     },
     {
-      title: "Selected owner and assigned work",
-      value: (owner?.displayName ?? "No owner selected") +
-        ". Open assigned issues: " + (developerSummary?.openAssignedIssueCount ?? "Not available") +
-        ". Overdue assigned issues: " + (developerSummary?.overdueAssignedIssueCount ?? "Not available") +
-        ". As of: " + (developerSummary?.workloadAsOf ?? "Not available") + "."
+      title: "Selected owner",
+      value: owner?.displayName
+        ? owner.displayName + " (" + owner.accountId + ")"
+        : "No owner selected"
+    },
+    {
+      title: "Recorded unresolved assigned work at analysis time",
+      value: developerSummary?.openAssignedIssueCount ?? "Not available"
+    },
+    {
+      title: "Recorded overdue assigned work at analysis time",
+      value: developerSummary?.overdueAssignedIssueCount ?? "Not available"
     },
     {
       title: "Proposed next action",
@@ -701,8 +707,10 @@ function App() {
   const createdResults = createdEntries.filter((item) => item && typeof item.issueKey === "string" && item.issueKey);
   const malformedCreatedResults = createdEntries.length - createdResults.length;
   const failedResults = toArray(approvalResult?.failures);
-  const hasRetryableFailures = failedResults.length > 0 ||
-    createdResults.some((item) => toArray(item.failedCustomerIssueLinks).length > 0);
+  const retryableFailureStages = new Set(["create", "assign", "link"]);
+  const hasRetryableFailures = failedResults.some((failure) =>
+    retryableFailureStages.has(failure.stage)
+  ) || createdResults.some((item) => toArray(item.failedCustomerIssueLinks).length > 0);
 
   function renderStepNavigation() {
     return (
@@ -1227,7 +1235,13 @@ function App() {
       recommendationsByCluster[cluster.id]?.chosenDeveloper ??
       null;
     const summary = developerSummary(accountId);
-    const items = buildExecutionPackPreview(cluster, owner, summary, analysis);
+    const items = buildExecutionPackPreview(
+      cluster,
+      owner,
+      summary,
+      analysis,
+      recommendationsByCluster[cluster.id]
+    );
 
     return (
       <Box xcss={subtleCardStyles}>
@@ -1361,10 +1375,15 @@ function App() {
                 <Text>Jira did not return a configured link type. Approval is disabled.</Text>
               </SectionMessage>
             ) : null}
-            {creationMetadata.truncated ? (
-              <SectionMessage appearance="warning" title="Jira issue type options are incomplete">
+            {creationMetadata.truncated || creationMetadata.warnings.length ? (
+              <SectionMessage
+                appearance="warning"
+                title={creationMetadata.truncated ? "Jira issue type options are incomplete" : "Jira creation metadata warning"}
+              >
                 <Stack space="space.050">
-                  <Text>Jira limited the issue type results. Refresh project metadata before approving changes.</Text>
+                  {creationMetadata.truncated ? (
+                    <Text>Jira limited the issue type results. Refresh project metadata before approving changes.</Text>
+                  ) : null}
                   {creationMetadata.warnings.map((warning, index) => (
                     <Text key={index}>{typeof warning === "string" ? warning : JSON.stringify(warning)}</Text>
                   ))}
