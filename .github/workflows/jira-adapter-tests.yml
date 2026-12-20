@@ -1,0 +1,29 @@
+name: Jira adapter core tests
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/jira-adapter-tests.yml
+      - src/jira/**
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/jira-adapter-tests.yml
+      - src/jira/**
+
+permissions:
+  contents: read
+
+jobs:
+  adapter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Run Jira adapter core tests
+        run: node --test src/jira/adapter-core.test.mjs
