@@ -5,7 +5,7 @@ import * as jiraAdapter from "../jira/adapter.js";
 import { analyzeEngineeringFlow } from "../engine/index.mjs";
 import { createResolverHandlers } from "./core.mjs";
 
-const APPROVAL_ENTITY = "efoApproval";
+const APPROVAL_ENTITY = "efo-approval";
 
 // Approval records use a Custom Entity Store row so an abandoned reservation
 // can be reclaimed with a conditional transaction. KVS TTL deletion is lazy,
