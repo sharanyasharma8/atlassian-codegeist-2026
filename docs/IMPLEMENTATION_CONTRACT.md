@@ -271,9 +271,12 @@ Required exports:
 |---|---|---|
 | `listProjects` | `{ query? }` | `{ projects }` |
 | `listAssignableUsers` | `{ projectKey, query? }` | `{ users }` |
+| `listIssueTypes` | `{ projectKey }` | `{ issueTypes }` |
 | `listIssueLinkTypes` | `{}` | `{ linkTypes }` |
 | `fetchDashboardIssues` | Dashboard scope | Normalized source records plus coverage |
-| `createEngineeringIssue` | Project, issue type, summary, ADF description, assignee and idempotency marker | Created issue |
+| `findEngineeringIssueByMarker` | `{ projectKey, idempotencyMarker }` | Existing issue or `null` |
+| `createEngineeringIssue` | Project, issue type, summary, ADF description and idempotency marker | Created issue |
+| `assignEngineeringIssue` | `{ issueKey, assigneeAccountId }` | Assignment result |
 | `linkCustomerIssues` | Engineering issue key, customer issue keys and link type | Per-customer-issue success/failure |
 
 `fetchDashboardIssues` returns:
@@ -397,9 +400,16 @@ It must not include unsupported skill ratings, availability claims, similarity d
 
 Use KVS for a minimal analysis snapshot and per-cluster approval record. Store the initiating account/site, scope, cluster IDs, customer issue keys, evidence keys, recommended owner, generated time and expiry time. Do not store full Jira descriptions when keys and generated evidence are sufficient.
 
-Use an idempotency marker derived from the stable cluster ID on the created issue, in addition to the KVS approval record. Before retrying a create with an uncertain outcome, look up the marker in the target project. If the issue already exists, reuse it and retry only incomplete assignment/link operations. A repeated completed approval returns the existing result.
+Derive a stable marker label from the engine's stable cluster ID, for example `efo-cluster-abc12345`. Include that label when creating the engineering issue. Before creating an issue, call `findEngineeringIssueByMarker` in the target project. If a previous create timed out or the KVS write failed after Jira accepted the create, the marker lookup finds and reuses that issue. The adapter must search only the selected target project and must return at most one issue for a marker. If more than one exists, return a duplicate-marker error for manager review rather than selecting one arbitrarily.
 
-The write path must separately report create, assignment and link results. A created issue must never be lost from the result because a later link operation failed. Do not retry a create after a timeout until the marker lookup has been performed.
+Keep a per-cluster KVS approval record with the created issue key, marker, selected assignee, assignment status, successful customer links and failed customer links. Write the issue key to KVS immediately after a successful create. If that KVS write fails, the Jira label remains the recovery mechanism. A repeated completed approval returns the existing result.
+
+Create, assignment and linking are three separate Jira operations:
+1. Find or create the engineering issue with the marker label.
+2. Call `assignEngineeringIssue` using Jira's assign-issue endpoint.
+3. Call `linkCustomerIssues` for the cluster's customer issues.
+
+The create request must not rely on the assignee field being accepted as part of issue creation. Separating assignment allows the resolver to preserve a created issue when assignment fails. The write path must report create, assignment and link results independently. A created issue must never be lost from the result because a later operation failed. On retry, reuse the existing issue, retry assignment only when the selected owner differs from the recorded assignee, and retry only failed customer links.
 
 ## Integration and tests
 
@@ -425,15 +435,29 @@ Minimum contract tests:
 - One approved cluster creates at most one engineering issue.
 - Partial link failures preserve the created issue and retry only missing links.
 
-## Known project blockers
+## Current project status and remaining blockers
 
-As of the contract audit:
-- The repository has a main branch containing only a one-line README. There is no generated Forge scaffold, `manifest.yml`, `package.json`, lockfile or registered Forge app ID in the repository.
-- The Account 3 analysis engine exists on `work/account-3-analysis-engine` and exports `analyzeEngineeringFlow`, but its branch is not integrated.
-- Account 5 fixtures and submission docs are on draft PR #1 and are not integrated.
-- No Jira adapter or frontend branch is present in the repository.
-- The Forge app must be registered before a valid app ID can be added to `manifest.yml`. Account 1 must create the manifest and package files after the registration/scaffold details are available. Do not commit a fake app ID or a manifest that cannot deploy.
-- The final app cannot be installed or tested end-to-end until the scaffold, adapter, frontend and resolver are integrated and a Jira test site is available.
+The following has been integrated into `main`:
+- The shared resolver, Jira adapter, analysis engine and frontend contract.
+- Shared dashboard and approval request validators.
+- The deterministic analysis engine, synthetic Jira fixtures and ground-truth separation.
+- Fixture integrity, engine and contract tests.
+- Judge setup, acceptance, demo storyboard and submission documentation.
+
+Validation completed on December 20, 2026:
+- The Node 26 engine and fixture workflow passed 34 tests with 34 passing and 0 failing.
+- The Node 26 shared-contract workflow passed all 8 request-contract tests.
+
+The remaining application blockers are:
+- There is still no registered Forge application ID, `manifest.yml`, `package.json` or lockfile on `main`.
+- The Account 2 branch exists, but it does not yet contain `src/jira/adapter.js` or an implementation of the adapter exports in this contract.
+- The Account 4 branch exists, but it does not yet contain `src/frontend/index.jsx` or the manager-facing frontend.
+- The Account 1 resolver entry point and final integration wiring are not yet present.
+- The current environment has no Forge CLI installation or Atlassian CLI login, so Account 1 cannot run `forge register` or deploy from this environment.
+
+A developer with access to the Atlassian Developer account must install the current Forge CLI, authenticate with `forge login`, and register this existing app once using `forge register engineering-flow-orchestrator`. The CLI registration assigns the app ID and writes it to the manifest. Do not run `forge register` a second time for an already registered app, because registering again changes the app ID and disconnects its environments and stored app data. After the app ID is registered, Account 1 can finish the deployable manifest and package configuration without inventing an ID.
+
+The application cannot be described as deployable until the manifest has a real registered app ID, the adapter, resolver and frontend are integrated, and Forge lint/deploy plus a live Jira-site acceptance run have passed.
 
 ## Official references
 
