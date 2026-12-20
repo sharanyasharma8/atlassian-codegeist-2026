@@ -6,7 +6,7 @@ const HISTORY_PAGE_SIZE = 1000;
 const HISTORICAL_WINDOW_DAYS = 365;
 const MAX_PROJECTS_PER_RUN = 4;
 const MAX_LINKED_CUSTOMER_ISSUES = 25;
-const MAX_ASSIGNABLE_USERS = 100;
+const MAX_ASSIGNABLE_USERS = 1000;
 const ISSUE_FIELDS = [
   "project",
   "summary",
@@ -406,12 +406,18 @@ export function createJiraAdapter(requestJira, options = {}) {
       throw createJiraError(502, "Jira assignable-user search returned an invalid response.");
     }
     const truncated = result.length >= MAX_ASSIGNABLE_USERS;
+    const warnings = [
+      `Jira's assignable-user search examines only the first ${MAX_ASSIGNABLE_USERS} directory users and does not return a total. A response below this limit does not establish that every assignable user was returned. Use query to narrow the search when looking for a specific developer.`
+    ];
+    if (truncated) {
+      warnings.push(
+        `Assignable-user lookup returned ${MAX_ASSIGNABLE_USERS} users. Additional matching users may be omitted.`
+      );
+    }
     return {
       users: result.map(normalizeUser).filter((user) => user && user.active),
       truncated,
-      warnings: truncated
-        ? [`Assignable-user lookup reached the ${MAX_ASSIGNABLE_USERS}-user limit. Refine the search to see additional users.`]
-        : []
+      warnings
     };
   }
 
@@ -627,7 +633,7 @@ export function createJiraAdapter(requestJira, options = {}) {
     );
     const engineering = await searchProjects(
       engineeringProjectKeys,
-      (key) => `project = ${key} AND created >= -${lookbackDays}d ORDER BY updated DESC`,
+      (key) => `project = ${key} AND (resolution IS EMPTY OR resolved >= -${lookbackDays}d) ORDER BY updated DESC`,
       customerScope,
       warnings
     );
@@ -650,7 +656,7 @@ export function createJiraAdapter(requestJira, options = {}) {
       const params = new URLSearchParams({
         projectKeys: targetProjectKey,
         startAt: "0",
-        maxResults: "1000"
+        maxResults: String(MAX_ASSIGNABLE_USERS)
       });
       const assignableResult = await requestJson(`/rest/api/3/user/assignable/multiProjectSearch?${params.toString()}`, {
         headers: { Accept: "application/json" }
@@ -662,8 +668,15 @@ export function createJiraAdapter(requestJira, options = {}) {
         .map(normalizeUser)
         .filter((user) => user && user.active && historyAccountIds.has(user.accountId))
         .map(({ accountId, displayName }) => ({ accountId, displayName }));
-      if (Array.isArray(assignableResult) && assignableResult.length >= 1000) {
-        addUniqueWarning(warnings, "Assignable-user lookup reached Jira's 1,000-user limit. Some eligible developers may be omitted.");
+      addUniqueWarning(
+        warnings,
+        `Jira's assignable-user search examines only the first ${MAX_ASSIGNABLE_USERS} directory users and does not return a total. The eligible developer list may omit additional users.`
+      );
+      if (Array.isArray(assignableResult) && assignableResult.length >= MAX_ASSIGNABLE_USERS) {
+        addUniqueWarning(
+          warnings,
+          `Assignable-user lookup reached Jira's ${MAX_ASSIGNABLE_USERS}-user limit. Some eligible developers may be omitted.`
+        );
         historyResult.truncated = true;
       }
     } catch (error) {
@@ -850,9 +863,46 @@ export function createJiraAdapter(requestJira, options = {}) {
         { headers: { Accept: "application/json" } },
         { retryable: true }
       );
-      existingLinks = Array.isArray(currentIssue?.fields?.issuelinks)
-        ? currentIssue.fields.issuelinks
-        : [];
+      if (
+        !currentIssue ||
+        typeof currentIssue !== "object" ||
+        Array.isArray(currentIssue) ||
+        currentIssue.key !== engineeringKey ||
+        !currentIssue.fields ||
+        typeof currentIssue.fields !== "object" ||
+        Array.isArray(currentIssue.fields) ||
+        !Object.hasOwn(currentIssue.fields, "issuelinks") ||
+        !Array.isArray(currentIssue.fields.issuelinks)
+      ) {
+        const error = createJiraError(
+          502,
+          `Jira did not return a verifiable issuelinks array for ${engineeringKey}. No customer issue links were created.`
+        );
+        error.code = "jira_link_preflight_invalid_response";
+        throw error;
+      }
+
+      existingLinks = currentIssue.fields.issuelinks;
+      const malformedLink = existingLinks.some((link) => {
+        if (!link || typeof link !== "object" || Array.isArray(link)) return true;
+        if (typeof link.type?.name !== "string" || !link.type.name.trim()) return true;
+
+        const inwardKey = link.inwardIssue?.key;
+        const outwardKey = link.outwardIssue?.key;
+        const hasInwardKey = typeof inwardKey === "string" && ISSUE_KEY_PATTERN.test(inwardKey);
+        const hasOutwardKey = typeof outwardKey === "string" && ISSUE_KEY_PATTERN.test(outwardKey);
+
+        // Jira returns the linked counterpart as inwardIssue OR outwardIssue.
+        return hasInwardKey === hasOutwardKey;
+      });
+      if (malformedLink) {
+        const error = createJiraError(
+          502,
+          `Jira returned malformed issue-link data for ${engineeringKey}. No customer issue links were created.`
+        );
+        error.code = "jira_link_preflight_invalid_response";
+        throw error;
+      }
     } catch (error) {
       return customerKeys.map((customerIssueKey) => ({
         customerIssueKey,
@@ -890,13 +940,9 @@ export function createJiraAdapter(requestJira, options = {}) {
 
     for (const customerIssueKey of customerKeys) {
       const alreadyLinked = existingLinks.some((link) => {
-        const otherIssue = link.inwardIssue?.key === engineeringKey
-          ? link.outwardIssue
-          : link.outwardIssue?.key === engineeringKey
-            ? link.inwardIssue
-            : null;
-        return otherIssue?.key === customerIssueKey &&
-          link.type?.name === selectedType.name;
+        const linkedIssueKey = link.inwardIssue?.key ?? link.outwardIssue?.key;
+        return linkedIssueKey === customerIssueKey &&
+          link.type.name === selectedType.name;
       });
       if (alreadyLinked) {
         results.push({ customerIssueKey, success: true, alreadyLinked: true });
