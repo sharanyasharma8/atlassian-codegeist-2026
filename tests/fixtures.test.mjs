@@ -3,6 +3,8 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { analyzeEngineeringFlow } from "../src/engine/index.mjs";
+import { normalizeIssue } from "../src/jira/adapter-core.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixturePath = (name) => resolve(here, "../fixtures", name);
@@ -228,4 +230,152 @@ test("ground-truth labels are separate from analysis input", async () => {
     assert.equal("expectedCandidateEngineeringKeys" in issue, false);
     assert.equal("expectedConfirmedEngineeringKeys" in issue, false);
   }
+});
+
+
+test("fixture analysis uses Jira adapter normalization and matches independent ground truth through the application entry point", async () => {
+  const customerRaw = await load("customer-issues.json");
+  const engineeringRaw = await load("engineering-issues.json");
+  const historicalRaw = await load("historical-assignment-context.json");
+  const assignmentHistoryRaw = await load("engineering-changelogs.json");
+  const activeWorkRaw = await load("active-work.json");
+  const developersRaw = await load("developers.json");
+  const groundTruth = await load("ground-truth.json");
+
+  const customerProjectKeys = new Set(
+    customerRaw.issues.map((issue) => issue.key.split("-")[0])
+  );
+  const engineeringProjectKeys = new Set(
+    engineeringRaw.issues.map((issue) => issue.key.split("-")[0])
+  );
+  const customerIssues = customerRaw.issues.map((issue) =>
+    normalizeIssue(issue, engineeringProjectKeys)
+  );
+  const engineeringIssues = engineeringRaw.issues.map((issue) =>
+    normalizeIssue(issue, customerProjectKeys)
+  );
+  const historicalIssues = historicalRaw.issues.map((raw) => {
+    const issue = normalizeIssue(raw, customerProjectKeys);
+    const history = assignmentHistoryRaw[raw.key];
+    const assignmentHistory = (history?.values ?? []).flatMap((entry) =>
+      (entry.items ?? [])
+        .filter((item) => item.field === "assignee")
+        .flatMap((item) =>
+          [item.from, item.to]
+            .filter((accountId) => typeof accountId === "string" && accountId)
+            .map((accountId) => ({ accountId, assignedAt: entry.created }))
+        )
+    );
+    return {
+      ...issue,
+      assignmentHistory,
+      assignedAccountIds: [...new Set(assignmentHistory.map((item) => item.accountId))]
+    };
+  });
+  const activeWorkIssues = activeWorkRaw.issues.map((issue) =>
+    normalizeIssue(issue, customerProjectKeys)
+  );
+  const developers = developersRaw.users.map(({ accountId, displayName }) => ({
+    accountId,
+    displayName
+  }));
+
+  // Ground-truth labels stay outside the analysis input.
+  const analysis = analyzeEngineeringFlow({
+    customerIssues,
+    engineeringIssues,
+    historicalIssues,
+    activeWorkIssues,
+    developers,
+    asOf: groundTruth.analysisAsOf
+  });
+
+  const recurring = analysis.clusters.filter((cluster) => cluster.ticketCount > 1);
+  const issueSet = (keys) => [...keys].sort().join(",");
+  assert.deepEqual(
+    recurring.map((cluster) => issueSet(cluster.customerIssueKeys)).sort(),
+    groundTruth.expectedRecurringClusters
+      .map((cluster) => issueSet(cluster.customerIssueKeys))
+      .sort()
+  );
+
+  const statusByClassification = {
+    confirmed: "confirmed",
+    possible: "possible",
+    no_match: "uncovered"
+  };
+  for (const expected of groundTruth.expectedRecurringClusters) {
+    const cluster = recurring.find((item) =>
+      issueSet(item.customerIssueKeys) === issueSet(expected.customerIssueKeys)
+    );
+    assert.ok(cluster, "Missing expected recurring cluster " + expected.id);
+    assert.equal(cluster.coverageStatus, statusByClassification[expected.expectedClassification]);
+    assert.deepEqual(
+      cluster.confirmedEngineeringLinks.map((item) => item.issueKey).sort(),
+      [...expected.expectedConfirmedEngineeringKeys].sort(),
+      expected.id + " confirmed links"
+    );
+    assert.deepEqual(
+      cluster.possibleEngineeringMatches.map((item) => item.issueKey).sort(),
+      [...expected.expectedCandidateEngineeringKeys].sort(),
+      expected.id + " possible candidates"
+    );
+  }
+
+  const controlIssueKeys = new Set([
+    ...groundTruth.singletonAndAmbiguousIssues.map((item) => item.issueKey),
+    ...groundTruth.unrelatedControls.map((item) => item.issueKey),
+    ...groundTruth.ambiguousCases.map((item) => item.customerKey)
+  ]);
+  for (const issueKey of controlIssueKeys) {
+    const cluster = analysis.clusters.find((item) => item.customerIssueKeys.includes(issueKey));
+    assert.ok(cluster, "Missing control issue " + issueKey);
+    assert.deepEqual(cluster.customerIssueKeys, [issueKey], issueKey + " must remain a singleton");
+    assert.equal(cluster.coverageStatus, "insufficient_evidence", issueKey + " coverage");
+    assert.deepEqual(cluster.confirmedEngineeringLinks, []);
+    assert.deepEqual(cluster.possibleEngineeringMatches, []);
+    assert.equal(
+      analysis.recommendations.some((item) => item.clusterId === cluster.id),
+      false,
+      issueKey + " must not receive an owner recommendation"
+    );
+  }
+
+  const currentCoverageKeys = new Set(analysis.clusters.flatMap((cluster) => [
+    ...cluster.confirmedEngineeringLinks.map((item) => item.issueKey),
+    ...cluster.possibleEngineeringMatches.map((item) => item.issueKey)
+  ]));
+  for (const historicalKey of historicalRaw.issues.map((issue) => issue.key)) {
+    assert.equal(currentCoverageKeys.has(historicalKey), false, historicalKey + " is historical context, not current coverage");
+  }
+  assert.ok(analysis.clusters.every((cluster) =>
+    !cluster.confirmedEngineeringLinks.some((item) => ["ENG-310", "ENG-311"].includes(item.issueKey)) &&
+    !cluster.possibleEngineeringMatches.some((item) => ["ENG-310", "ENG-311"].includes(item.issueKey))
+  ));
+
+  const webhookCluster = recurring.find((cluster) =>
+    cluster.customerIssueKeys.includes("CUST-113")
+  );
+  const webhookRecommendation = analysis.recommendations.find((item) =>
+    item.clusterId === webhookCluster.id
+  );
+  assert.deepEqual(webhookRecommendation?.relatedHistoricalIssueKeys, ["ENG-311"]);
+
+  const expectedRecommendationClusterIds = recurring
+    .filter((cluster) => cluster.coverageStatus === "uncovered")
+    .map((cluster) => cluster.id)
+    .sort();
+  assert.deepEqual(
+    analysis.recommendations.map((item) => item.clusterId).sort(),
+    expectedRecommendationClusterIds
+  );
+
+  const workload = Object.fromEntries(analysis.developerSummaries.map((developer) => [
+    developer.accountId,
+    {
+      unresolvedAssigned: developer.openAssignedIssueCount,
+      overdueAssigned: developer.overdueAssignedIssueCount
+    }
+  ]));
+  assert.deepEqual(workload, groundTruth.expectedWorkload);
 });
