@@ -100,4 +100,4 @@ See [Judge setup instructions](docs/JUDGE_SETUP.md). The document contains place
 
 ## Project status
 
-The fixtures, tests and submission documentation are merged into main. The shared resolver contract, request validators and analysis engine are also available on main. The manager-facing frontend is under review in draft pull request #6 and is not yet integrated. The repository still has no Forge manifest, package configuration, Jira adapter or resolver implementation. Production installation and live Jira write tests remain blocked on those components.
+The fixtures, tests and submission documentation are merged into main. The shared resolver contract, request validators and analysis engine are also available on main. A Jira adapter implementation with adapter-core tests is available in pull request #9 but is not yet integrated or verified by CI. The manager-facing frontend is under review in draft pull request #6 and is not yet integrated. Main still has no Forge manifest, package configuration or resolver implementation. Production installation and live Jira write tests remain blocked on the Forge scaffold and resolver integration.
