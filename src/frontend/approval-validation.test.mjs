@@ -1,0 +1,168 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { MAX_APPROVED_CLUSTERS_PER_INVOCATION } from "../shared/contracts.mjs";
+
+import {
+  invokeApprovalOnce,
+  validateApprovalReview
+} from "./approval-validation.mjs";
+
+function validReview(overrides = {}) {
+  return {
+    approvalResult: null,
+    analysis: {
+      analysisId: "analysis-123",
+      scope: { targetProjectKey: "ENG" },
+      coverage: { analysisComplete: true }
+    },
+    engineeringProjectKey: "ENG",
+    selectedApprovalClusters: [
+      {
+        id: "cluster-1",
+        title: "Recurring export timeout",
+        coverageStatus: "uncovered"
+      }
+    ],
+    creationMetadataLoading: false,
+    creationMetadataProjectKey: "ENG",
+    creationMetadataError: "",
+    creationMetadata: {
+      issueTypes: [{ id: "10001", name: "Bug" }],
+      linkTypes: [{ id: "10000", name: "relates to" }],
+      truncated: false,
+      warnings: []
+    },
+    issueTypeId: "10001",
+    linkTypeName: "relates to",
+    owners: {},
+    recommendationsByCluster: {
+      "cluster-1": {
+        evidenceStatus: "supported",
+        chosenDeveloper: { accountId: "account-123" }
+      }
+    },
+    summaries: {},
+    ...overrides
+  };
+}
+
+test("valid analysis, selected cluster and project metadata pass confirmation validation", () => {
+  const error = validateApprovalReview(validReview());
+
+  assert.equal(error, "");
+});
+
+test("approval review rejects more than one cluster per invocation", () => {
+  assert.equal(MAX_APPROVED_CLUSTERS_PER_INVOCATION, 1);
+  const review = validReview({
+    selectedApprovalClusters: [
+      {
+        id: "cluster-1",
+        title: "Recurring export timeout",
+        coverageStatus: "uncovered"
+      },
+      {
+        id: "cluster-2",
+        title: "Recurring billing failure",
+        coverageStatus: "uncovered"
+      }
+    ]
+  });
+
+  assert.match(validateApprovalReview(review), /one cluster per invocation/i);
+});
+
+test("approval dispatch invokes approveRecommendations exactly once for a valid review", async () => {
+  const review = validReview();
+  const inFlightRef = { current: false };
+  const calls = [];
+  const payload = {
+    analysisId: review.analysis.analysisId,
+    targetProjectKey: review.engineeringProjectKey,
+    issueTypeId: review.issueTypeId,
+    linkTypeName: review.linkTypeName,
+    approvedClusters: [
+      {
+        clusterId: "cluster-1",
+        assigneeAccountId: "account-123",
+        summary: "Recurring export timeout"
+      }
+    ]
+  };
+
+  const result = await invokeApprovalOnce({
+    validate: () => validateApprovalReview(review),
+    invoke: async (...args) => {
+      calls.push(args);
+      return { created: [{ clusterId: "cluster-1", issueKey: "ENG-42" }], failures: [] };
+    },
+    payload,
+    inFlightRef
+  });
+
+  assert.equal(result.status, "success");
+  assert.deepEqual(calls, [["approveRecommendations", payload]]);
+  assert.equal(calls.length, 1);
+  assert.equal(inFlightRef.current, false);
+});
+
+test("invalid Jira metadata prevents the approval resolver call", async () => {
+  const review = validReview({
+    creationMetadata: {
+      issueTypes: [{ id: "10002", name: "Task" }],
+      linkTypes: [{ id: "10000", name: "relates to" }],
+      truncated: false,
+      warnings: []
+    }
+  });
+  const calls = [];
+  const result = await invokeApprovalOnce({
+    validate: () => validateApprovalReview(review),
+    invoke: async (...args) => {
+      calls.push(args);
+      return { created: [], failures: [] };
+    },
+    payload: { analysisId: "analysis-123" },
+    inFlightRef: { current: false }
+  });
+
+  assert.equal(result.status, "invalid");
+  assert.match(result.error, /issue type returned by Jira/i);
+  assert.equal(calls.length, 0);
+});
+
+test("a second approval click is ignored while the first resolver call is pending", async () => {
+  const review = validReview();
+  const inFlightRef = { current: false };
+  const calls = [];
+  let releaseFirstCall;
+  const firstCallResult = new Promise((resolve) => {
+    releaseFirstCall = resolve;
+  });
+  const invoke = async (...args) => {
+    calls.push(args);
+    return firstCallResult;
+  };
+
+  const first = invokeApprovalOnce({
+    validate: () => validateApprovalReview(review),
+    invoke,
+    payload: { analysisId: "analysis-123" },
+    inFlightRef
+  });
+  const second = await invokeApprovalOnce({
+    validate: () => validateApprovalReview(review),
+    invoke,
+    payload: { analysisId: "analysis-123" },
+    inFlightRef
+  });
+
+  assert.equal(second.status, "busy");
+  assert.equal(calls.length, 1);
+
+  releaseFirstCall({ created: [], failures: [] });
+  const firstResult = await first;
+  assert.equal(firstResult.status, "success");
+  assert.equal(calls.length, 1);
+  assert.equal(inFlightRef.current, false);
+});
