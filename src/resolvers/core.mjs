@@ -316,14 +316,17 @@ export function createResolverHandlers({
 
       // Save the issue key before assignment or link writes. If this invocation
       // is interrupted later, recovery can continue without creating another issue.
+      const issueUrl = typeof issue.issueUrl === "string" && issue.issueUrl.trim()
+        ? issue.issueUrl
+        : undefined;
       await persist({
         status: "created",
         issueKey: issue.key,
-        issueUrl: issue.issueUrl,
+        issueUrl,
         creation: {
           status: "succeeded",
           issueKey: issue.key,
-          issueUrl: issue.issueUrl,
+          issueUrl,
           reused: Boolean(issue.reused),
           idempotencyMarker: issue.idempotencyMarker ?? record.intent.idempotencyMarker
         },
@@ -364,7 +367,7 @@ export function createResolverHandlers({
           status: assignment.success ? "succeeded" : "failed",
           result: assignment
         },
-        lastError: assignment.success ? undefined : assignment.message
+        lastError: assignment.success ? undefined : (assignment.message || "Jira assignment did not complete.")
       });
     }
 
