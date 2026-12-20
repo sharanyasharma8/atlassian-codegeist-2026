@@ -400,6 +400,7 @@ test("createEngineeringIssue does not mark a failed preflight marker search as a
     }),
     (error) => {
       assert.notEqual(error.outcomeUnknown, true);
+      assert.notEqual(error.reconciliationRequired, true);
       return true;
     }
   );
