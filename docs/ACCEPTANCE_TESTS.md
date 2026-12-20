@@ -2,9 +2,9 @@
 
 ## Status
 
-The shared resolver and data contract is available in [docs/IMPLEMENTATION_CONTRACT.md](https://github.com/sharanyasharma8/atlassian-codegeist-2026/blob/main/docs/IMPLEMENTATION_CONTRACT.md) on main. The current main branch still lacks the complete Forge app, Jira adapter and approval/write implementation. An adapter implementation with adapter-core unit tests is available in pull request #9 but has not been integrated; the PR has no recorded CI run and does not include live Jira-site verification. A manager-facing frontend implementation is available in draft pull request #6 but has not been integrated. Main also lacks the Forge manifest, package configuration and resolver entry point. The cases below are acceptance requirements. They are not a report of completed end-to-end tests.
+The shared contract, analysis engine, fixtures, Jira adapter, resolver handlers and manager-facing frontend are integrated into `main`. The Node 26 application workflow passed 60 tests with 60 passing and 0 failing, including adapter and resolver unit tests, and passed the frontend JSX build check.
 
-The pure analysis engine and fixture-backed tests are available. Convert resolver and write-path cases into automated tests when those implementation files are integrated. Do not add dependencies or change the Node runtime without approval from Account 1.
+The cases below remain live Jira/Forge acceptance requirements. The repository still has no registered Forge app ID, manifest or package lock, so installation, Forge lint/deploy and live Jira writes have not been verified. Unit tests do not prove that the app has been installed on a Jira site or that the current user's Jira permissions permit the requested operations. Do not describe these acceptance cases as completed until they have been run on an installed test site.
 
 ## Test data
 

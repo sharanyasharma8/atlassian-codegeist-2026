@@ -464,24 +464,24 @@ Minimum contract tests:
 
 ## Current project status and remaining blockers
 
-The following is integrated into `main`:
-- The shared resolver, Jira adapter, analysis engine and frontend contracts.
-- Dashboard and approval request validators.
-- The deterministic analysis engine, synthetic Jira fixtures and separate ground-truth labels.
-- The engine, fixture-integrity and request-contract test suites.
-- Judge setup, acceptance, demo storyboard and submission documentation.
+The following application components are integrated into `main`:
+- Shared resolver contract and dashboard/approval request validators, including non-overlapping project roles and the four-project run cap.
+- Deterministic analysis engine, synthetic Jira fixtures and separate ground-truth labels.
+- Jira Cloud adapter with bounded enhanced-JQL retrieval, bulk assignee changelogs, explicit incomplete-coverage reporting, project-scoped issue-type metadata, marker-based issue reuse, separate assignment outcomes and duplicate-safe customer-link retries.
+- Resolver handlers for project options, assignable users, creation metadata, dashboard analysis and manager-approved issue creation.
+- Manager-facing UI Kit flow for project selection, problem evidence, allocation review, creation preview and partial-write results.
+- Engine, fixture-integrity, shared-contract, Jira-adapter and resolver tests, plus the frontend JSX build check.
 
-The Node 26 engine and fixture workflow passed 34 tests with 34 passing and 0 failing. The Node 26 request-contract workflow passed all 8 contract tests.
+The integrated Node 26 application workflow passed **60 tests with 60 passing and 0 failing**. The same run passed the frontend JSX build check. This is code-level validation; it is not proof of a Forge installation or a live Jira workflow.
 
-The remaining application blockers are:
+The remaining blockers are external deployment and submission requirements:
 - No registered Forge application ID, `manifest.yml`, `package.json` or lockfile is present on `main`.
-- The Jira adapter implementation is under review in PR #9. It must pass the adapter test workflow and align its issue-type, assignment and retry behaviour with this contract before integration.
-- The manager-facing frontend is under review in draft PR #6. It must fix the unsupported/unimported form field usage, submit the displayed default summary correctly, and replace manually entered Jira IDs/link names with project creation metadata selects.
-- The Account 1 resolver entry point and the final cross-module integration tests are not yet present.
-- A developer with access to the Atlassian Developer account must install the Forge CLI, authenticate with `forge login`, and register this existing app once using `forge register engineering-flow-orchestrator`. Registration assigns the real app ID and writes it to the manifest. Do not run registration a second time for an already registered app because a new app ID disconnects existing environments and app data.
-- The final app cannot be deployed or tested end-to-end until registration, manifest/package configuration, adapter, resolver and frontend are integrated and Forge lint/deploy plus live Jira acceptance tests pass.
+- A developer with access to the Atlassian Developer account must install the Forge CLI, authenticate with `forge login`, and register this app once using `forge register engineering-flow-orchestrator`. Registration assigns the app ID and writes it to the manifest. Do not register it again after an app ID exists, because a second registration creates a different app identity.
+- After registration, add the deployable Forge manifest and package dependencies, run Forge lint/deploy, and install the app on a Jira test site.
+- Complete live acceptance for project permissions, incomplete retrieval, issue creation, assignment, link failures, duplicate retry and cross-user/site isolation.
+- Generate the production installation link, verify the judge setup and sample-data procedure, and record the required public demo video.
 
-The current execution environment has no Forge CLI installation or Atlassian CLI login. It cannot perform app registration or deploy to an Atlassian site from this session.
+The current execution environment has no Atlassian CLI login or Developer Console access, so it cannot register or deploy the app.
 
 ## Official references
 

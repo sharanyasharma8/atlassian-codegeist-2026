@@ -3,12 +3,15 @@ name: Application module tests
 on:
   push:
     branches:
+      - main
       - work/account-1-contract-v2
     paths:
       - .github/workflows/app-module-tests.yml
       - src/shared/**
       - src/engine/**
       - src/jira/**
+      - src/resolvers/**
+      - src/frontend/**
       - tests/**
       - fixtures/**
   pull_request:
@@ -49,6 +52,12 @@ jobs:
           if [ -f src/jira/adapter.js ]; then
             node --input-type=module --check < src/jira/adapter.js
           fi
+          if [ -f src/resolvers/index.js ]; then
+            node --input-type=module --check < src/resolvers/index.js
+          fi
+          if [ -f src/resolvers/core.mjs ]; then
+            node --check src/resolvers/core.mjs
+          fi
       - name: Run shared contract, engine, fixture and adapter tests
         run: |
           test_files=(
@@ -56,6 +65,9 @@ jobs:
             src/engine/analysis.test.mjs
             tests/fixtures.test.mjs
           )
+          if [ -f src/resolvers/core.test.mjs ]; then
+            test_files+=(src/resolvers/core.test.mjs)
+          fi
           if [ -f src/jira/adapter-core.test.mjs ]; then
             test_files+=(src/jira/adapter-core.test.mjs)
           fi
