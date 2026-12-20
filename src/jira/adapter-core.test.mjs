@@ -279,6 +279,7 @@ test("createEngineeringIssue reuses an existing marker issue and does not create
 test("linkCustomerIssues resolves relationship labels and preserves per-issue failures", async () => {
   const { adapter, calls } = makeClient((path, options) => {
     if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) return response(200, {
+      key: "ENG-5",
       fields: { issuelinks: [] }
     });
     if (path === "/rest/api/3/issueLinkType") return response(200, {
@@ -309,6 +310,7 @@ test("linkCustomerIssues skips relationships that already exist on retry", async
   const { adapter, calls } = makeClient((path) => {
     if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) {
       return response(200, {
+        key: "ENG-5",
         fields: {
           issuelinks: [{
             type: { id: "1", name: "Relates" },
@@ -340,6 +342,7 @@ test("linkCustomerIssues skips relationships that already exist on retry", async
 test("429 failures expose retry-after and are not retried for writes", async () => {
   const { adapter, calls } = makeClient((path) => {
     if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) return response(200, {
+      key: "ENG-5",
       fields: { issuelinks: [] }
     });
     if (path === "/rest/api/3/issueLinkType") return response(429, { errorMessages: ["Slow down"] }, { "Retry-After": "5" });
@@ -413,7 +416,7 @@ test("engineering candidates include old unresolved issues and recently resolved
     if (path.includes("/search/jql")) {
       const jql = JSON.parse(options.body).jql;
       if (jql.includes("project = SUP")) return response(200, { issues: [] });
-      if (jql.includes("project = ENG") && jql.includes("resolved >=")) {
+      if (jql.includes("project = ENG") && jql.includes("resolution IS EMPTY OR resolved >=")) {
         engineeringJql = jql;
         return response(200, { issues: [oldUnresolved, recentlyResolved] });
       }
