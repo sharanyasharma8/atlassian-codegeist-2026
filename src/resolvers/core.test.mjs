@@ -48,6 +48,11 @@ function makeHarness(overrides = {}) {
   const approvals = new Map();
   const calls = [];
   let idSequence = 0;
+  let currentTime = Date.parse("2026-12-20T12:00:00.000Z");
+  const storeOverrides = overrides.__store ?? {};
+  const adapterOverrides = { ...overrides };
+  delete adapterOverrides.__store;
+
   const store = {
     async get(key) {
       const value = records.get(key);
@@ -79,7 +84,8 @@ function makeHarness(overrides = {}) {
       if (!existing || existing.reservationToken !== token) return false;
       approvals.set(key, structuredClone(value));
       return true;
-    }
+    },
+    ...storeOverrides
   };
   const adapter = {
     async listProjects(input) {
@@ -89,7 +95,10 @@ function makeHarness(overrides = {}) {
     async listAssignableUsers(input) {
       calls.push(["listAssignableUsers", input]);
       return {
-        users: [{ accountId: "dev-1", displayName: "Developer One", active: true }],
+        users: [
+          { accountId: "dev-1", displayName: "Developer One", active: true },
+          { accountId: "dev-2", displayName: "Developer Two", active: true }
+        ],
         truncated: false,
         warnings: []
       };
@@ -130,6 +139,14 @@ function makeHarness(overrides = {}) {
         reused: false
       };
     },
+    async reconcileEngineeringIssue(input) {
+      calls.push(["reconcileEngineeringIssue", input]);
+      return {
+        status: "inconclusive",
+        code: "jira_marker_not_visible",
+        message: "No marker result is visible yet."
+      };
+    },
     async assignIssue(input) {
       calls.push(["assignIssue", input]);
       const error = new Error("Assignment permission missing");
@@ -143,13 +160,13 @@ function makeHarness(overrides = {}) {
         { customerIssueKey: "SUP-2", success: false, code: "jira_link_failed", message: "Link permission missing" }
       ];
     },
-    ...overrides
+    ...adapterOverrides
   };
   const handlers = createResolverHandlers({
     adapter,
     store,
     createId: () => "id-" + (++idSequence),
-    now: () => Date.parse("2026-12-20T12:00:00.000Z"),
+    now: () => currentTime,
     analyze: () => ({
       clusters: [structuredClone(cluster)],
       developerSummaries: [{
@@ -163,7 +180,16 @@ function makeHarness(overrides = {}) {
       recommendations: [structuredClone(recommendation)]
     })
   });
-  return { handlers, adapter, store, records, approvals, calls };
+  return {
+    handlers,
+    adapter,
+    store,
+    records,
+    approvals,
+    calls,
+    now: () => currentTime,
+    advanceTime: (milliseconds) => { currentTime += milliseconds; }
+  };
 }
 
 test("dashboard returns analysis and stores a user/site-scoped snapshot", async () => {
@@ -174,7 +200,8 @@ test("dashboard returns analysis and stores a user/site-scoped snapshot", async 
   assert.equal(result.coverage.analysisComplete, true);
   assert.equal(result.clusters[0].coverageStatus, "uncovered");
   assert.equal(result.recommendations.length, 1);
-  assert.ok([...records.keys()].some((key) => key.includes("site-1") && key.includes("account-1")));
+  const analysisKey = [...records.keys()].find((key) => key.startsWith("efo:analysis:"));
+  assert.match(analysisKey, /^efo:analysis:[a-f0-9]{64}$/u);
   assert.equal(calls.filter(([name]) => name === "fetchDashboardIssues").length, 1);
 });
 
