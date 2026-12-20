@@ -18,6 +18,10 @@ import ForgeReconciler, {
 } from "@forge/react";
 import { invoke } from "@forge/bridge";
 import { COVERAGE_STATUS, DEFAULT_LOOKBACK_DAYS } from "../shared/contracts.mjs";
+import {
+  invokeApprovalOnce,
+  validateApprovalReview
+} from "./approval-validation.mjs";
 
 const cardStyles = xcss({
   backgroundColor: "elevation.surface.raised",
@@ -622,37 +626,43 @@ function App() {
   }
 
   function validateReview() {
-    if (approvalResult) return "This approval has already been submitted. Use Retry unfinished operations if any operation failed, or run a new analysis.";
-    if (!analysis?.analysisId) return "The analysis snapshot is missing. Run the analysis again.";
-    if (!analysisComplete) return "The analysis is incomplete. New engineering issues cannot be approved from incomplete results.";
-    if (analysis.scope?.targetProjectKey !== engineeringProjectKey) return "The selected engineering project no longer matches this analysis. Run the analysis again.";
-    if (!selectedApprovalClusters.length) return "Select at least one uncovered cluster with a supported owner recommendation.";
-    if (creationMetadataLoading || creationMetadataProjectKey !== engineeringProjectKey) {
-      return "Wait for Jira issue and link types to load for the selected engineering project.";
-    }
-    if (creationMetadataError) return "Jira issue and link types could not be loaded. Resolve the error before approving changes.";
-    if (creationMetadata.truncated) return "Jira issue type options are incomplete. Refresh project metadata before approving changes.";
-    if (!issueTypes.some((item) => String(item.id) === issueTypeId)) {
-      return "Select an issue type returned by Jira for the selected project.";
-    }
-    if (!linkTypes.some((item) => item.name === linkTypeName)) {
-      return "Select a link type returned by this Jira site.";
-    }
-    for (const cluster of selectedApprovalClusters) {
-      if (!selectedOwner(cluster)) return "Select a developer for " + cluster.title + ".";
-      if (!(summaries[cluster.id] ?? issueSummaryFor(cluster)).trim()) return "Enter an issue summary for " + cluster.title + ".";
-    }
-    return "";
+    return validateApprovalReview({
+      approvalResult,
+      analysis,
+      engineeringProjectKey,
+      selectedApprovalClusters,
+      creationMetadataLoading,
+      creationMetadataProjectKey,
+      creationMetadataError,
+      creationMetadata,
+      issueTypeId,
+      linkTypeName,
+      owners,
+      recommendationsByCluster,
+      summaries
+    });
   }
 
   async function submitApproval(payload, isRetry = false) {
     if (approvalInFlightRef.current) return;
-    approvalInFlightRef.current = true;
     setApprovalLoading(true);
     setApprovalError("");
 
     try {
-      const result = await invoke("approveRecommendations", payload);
+      const outcome = await invokeApprovalOnce({
+        validate: isRetry ? () => "" : validateReview,
+        invoke,
+        payload,
+        inFlightRef: approvalInFlightRef
+      });
+      if (outcome.status === "busy") return;
+      if (outcome.status === "invalid") {
+        setApprovalError(outcome.error);
+        return;
+      }
+      if (outcome.status === "error") throw outcome.error;
+
+      const result = outcome.result;
       if (!result || !Array.isArray(result.created) || !Array.isArray(result.failures)) {
         throw new Error("The approval response did not contain the required created and failures results.");
       }
@@ -662,19 +672,12 @@ function App() {
     } catch (error) {
       setApprovalError(error?.message || "The Jira operation failed. Review the error and try again.");
     } finally {
-      approvalInFlightRef.current = false;
       setApprovalLoading(false);
     }
   }
 
   async function confirmApproval() {
     if (approvalInFlightRef.current) return;
-    const validationError = validateReview();
-    if (validationError) {
-      setApprovalError(validationError);
-      return;
-    }
-
     const payload = makeApprovalPayload();
     setLastApprovalPayload(payload);
     await submitApproval(payload, false);
