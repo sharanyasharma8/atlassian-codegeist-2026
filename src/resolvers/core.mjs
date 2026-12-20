@@ -243,7 +243,7 @@ export function createResolverHandlers({
           summary: approved.summary,
           description: formatExecutionPack(cluster, snapshot, owner, approved.summary),
           assigneeAccountId: owner.accountId,
-          idempotencyMarker: markerForCluster(cluster.id)
+          idempotencyMarker: cluster.id
         });
       } catch (error) {
         failures.push({
