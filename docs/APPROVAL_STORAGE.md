@@ -61,7 +61,10 @@ The existing Forge manifest must also declare the `storage:app` scope required b
 - Active reservations have a five-minute logical lease. The lease is stored as a float epoch timestamp in milliseconds.
 - A stale reservation is reclaimed using a Custom Entity Store transaction whose conditions require the stored lease to be expired and the operation not to be completed. Concurrent reclaimers cannot both satisfy the condition after the first transaction replaces the lease.
 - Every progress update is a conditional transaction requiring the caller's reservation token. A stale invocation cannot overwrite a newer reservation's state.
-- The created Jira issue key is saved immediately after creation and before assignment or linking. Creation, assignment, and issue-link outcomes are stored separately.
+- The analysis snapshot key also uses a SHA-256 digest over the kind, site ID, Jira account ID, and snapshot ID. This avoids percent-encoded account IDs (for example, IDs containing colons) in Forge keys.
+- Before the Jira create request, the resolver durably writes a `creating` / `in_progress` state. The returned Jira issue key is then saved immediately, before assignment or linking. Creation, assignment, and issue-link outcomes are stored separately.
+- If the create request may have reached Jira but no definitive response/key was persisted, the operation moves to `needs_reconciliation`. Recovery calls the read-only `reconcileEngineeringIssue` adapter method. A single visible marker match resumes from that issue; empty, failed, malformed, or duplicate marker searches remain inconclusive and never trigger another automatic create.
+- An approval reservation freezes the original manager-approved write intent. A request from another snapshot must match target project, issue type, summary, owner, link type, and customer issue keys. A differing owner or summary returns `approval_intent_conflict`; the existing intent is never silently replaced.
 - Recovery resumes the saved manager-approved intent. It skips completed stages, retries assignment when necessary, and retries link checks. The Jira adapter checks existing links before creating missing ones.
 - Completed records are retained to make repeated approvals return the existing issue rather than create a second one.
 
