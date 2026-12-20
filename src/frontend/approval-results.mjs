@@ -154,3 +154,9 @@ export function deriveApprovalResultView(response, nowMs = Date.now()) {
       !hasRecoveryFailure
   };
 }
+
+export function creationBadgeAppearance(creation) {
+  if (creation === "created" || creation === "reused") return "success";
+  if (creation === "reconciliation_required") return "warning";
+  return "neutral";
+}
