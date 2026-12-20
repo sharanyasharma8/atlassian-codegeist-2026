@@ -1,0 +1,188 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const fixturePath = (name) => resolve(here, "../fixtures", name);
+const load = async (name) => JSON.parse(await readFile(fixturePath(name), "utf8"));
+
+test("customer and engineering fixtures use unique issue keys", async () => {
+  const customer = await load("customer-issues.json");
+  const engineering = await load("engineering-issues.json");
+  const keys = [
+    ...customer.issues.map((issue) => issue.key),
+    ...engineering.issues.map((issue) => issue.key)
+  ];
+
+  assert.equal(new Set(keys).size, keys.length);
+  assert.equal(customer.issues.length, 14);
+  assert.equal(engineering.issues.length, 6);
+});
+
+test("confirmed fixture relationships point to an engineering issue", async () => {
+  const customer = await load("customer-issues.json");
+  const engineering = await load("engineering-issues.json");
+  const groundTruth = await load("ground-truth.json");
+  const engineeringKeys = new Set(engineering.issues.map((issue) => issue.key));
+  const linkedPairs = [];
+
+  for (const issue of customer.issues) {
+    for (const link of issue.fields.issuelinks ?? []) {
+      const linkedIssue = link.inwardIssue ?? link.outwardIssue;
+      if (linkedIssue?.key) {
+        linkedPairs.push({ customerKey: issue.key, engineeringKey: linkedIssue.key });
+      }
+    }
+  }
+
+  for (const pair of linkedPairs) {
+    assert.ok(engineeringKeys.has(pair.engineeringKey), `Unknown engineering issue: ${pair.engineeringKey}`);
+  }
+
+  for (const cluster of groundTruth.expectedRecurringClusters) {
+    if (cluster.expectedClassification !== "confirmed") continue;
+    assert.ok(cluster.expectedConfirmedEngineeringKeys.length > 0);
+    for (const key of cluster.expectedConfirmedEngineeringKeys) {
+      assert.ok(
+        linkedPairs.some((pair) => cluster.customerIssueKeys.includes(pair.customerKey) && pair.engineeringKey === key),
+        `Missing confirmed relationship for ${cluster.id}: ${key}`
+      );
+    }
+  }
+});
+
+test("possible matches are not stored as confirmed Jira relationships", async () => {
+  const customer = await load("customer-issues.json");
+  const engineering = await load("engineering-issues.json");
+  const groundTruth = await load("ground-truth.json");
+  const customerByKey = new Map(customer.issues.map((issue) => [issue.key, issue]));
+  const engineeringKeys = new Set(engineering.issues.map((issue) => issue.key));
+
+  for (const cluster of groundTruth.expectedRecurringClusters) {
+    if (cluster.expectedClassification !== "possible") continue;
+
+    assert.ok(cluster.expectedCandidateEngineeringKeys.length > 0);
+    for (const key of cluster.expectedCandidateEngineeringKeys) {
+      assert.ok(engineeringKeys.has(key), `Missing possible candidate: ${key}`);
+    }
+
+    for (const customerKey of cluster.customerIssueKeys) {
+      const links = customerByKey.get(customerKey)?.fields.issuelinks ?? [];
+      const linkedKeys = links.flatMap((link) => [
+        link.inwardIssue?.key,
+        link.outwardIssue?.key
+      ]).filter(Boolean);
+
+      assert.equal(
+        linkedKeys.some((key) => cluster.expectedCandidateEngineeringKeys.includes(key)),
+        false,
+        `Possible match was accidentally encoded as a confirmed link for ${customerKey}`
+      );
+    }
+  }
+});
+
+test("no-match labels are scoped to the current engineering candidate set", async () => {
+  const engineering = await load("engineering-issues.json");
+  const groundTruth = await load("ground-truth.json");
+  const currentKeys = new Set(engineering.issues.map((issue) => issue.key));
+  const historical = await load("historical-assignment-context.json");
+  const historicalKeys = new Set(historical.issues.map((issue) => issue.key));
+
+  for (const cluster of groundTruth.expectedRecurringClusters) {
+    if (cluster.expectedClassification !== "no_match") continue;
+    assert.equal(cluster.expectedCandidateEngineeringKeys.length, 0);
+    for (const key of cluster.expectedConfirmedEngineeringKeys) {
+      assert.equal(currentKeys.has(key), false);
+    }
+  }
+
+  assert.ok([...historicalKeys].length > 0);
+  assert.ok([...historicalKeys].every((key) => !currentKeys.has(key)));
+  assert.match(groundTruth.candidateWindowNote, /outside the 90-day engineering match window/);
+});
+
+test("every recurring cluster contains multiple known customer issues", async () => {
+  const customer = await load("customer-issues.json");
+  const groundTruth = await load("ground-truth.json");
+  const customerKeys = new Set(customer.issues.map((issue) => issue.key));
+  const assignedKeys = [];
+
+  for (const cluster of groundTruth.expectedRecurringClusters) {
+    assert.ok(cluster.customerIssueKeys.length >= 2, `${cluster.id} is not recurring`);
+    for (const key of cluster.customerIssueKeys) {
+      assert.ok(customerKeys.has(key), `Unknown customer issue: ${key}`);
+      assignedKeys.push(key);
+    }
+  }
+
+  assert.equal(new Set(assignedKeys).size, assignedKeys.length);
+});
+
+test("ambiguous and unrelated controls remain outside the labelled recurring clusters", async () => {
+  const groundTruth = await load("ground-truth.json");
+  const clustered = new Set(
+    groundTruth.expectedRecurringClusters.flatMap((cluster) => cluster.customerIssueKeys)
+  );
+
+  assert.ok(groundTruth.singletonAndAmbiguousIssues.length >= 2);
+  for (const item of groundTruth.singletonAndAmbiguousIssues) {
+    assert.equal(clustered.has(item.issueKey), false);
+  }
+  assert.ok(groundTruth.ambiguousCases.length >= 2);
+});
+
+test("historical assignment events reference known synthetic developers", async () => {
+  const developers = await load("developers.json");
+  const histories = await load("engineering-changelogs.json");
+  const accountIds = new Set(developers.users.map((developer) => developer.accountId));
+
+  for (const [issueKey, history] of Object.entries(histories)) {
+    assert.equal(history.issueKey, issueKey);
+    for (const entry of history.values) {
+      for (const item of entry.items) {
+        if (item.field !== "assignee" || !item.to) continue;
+        assert.ok(accountIds.has(item.to), `Unknown assignee ${item.to} in ${issueKey}`);
+      }
+    }
+  }
+});
+
+test("active assigned-work counts match the labelled as-of date", async () => {
+  const activeWork = await load("active-work.json");
+  const groundTruth = await load("ground-truth.json");
+  const asOf = groundTruth.workloadAsOf;
+  const actual = {};
+
+  for (const issue of activeWork.issues) {
+    const fields = issue.fields;
+    if (fields.resolution) continue;
+    if (fields.status?.statusCategory?.key === "done") continue;
+    const accountId = fields.assignee?.accountId;
+    if (!accountId) continue;
+
+    actual[accountId] ??= { unresolvedAssigned: 0, overdueAssigned: 0 };
+    actual[accountId].unresolvedAssigned += 1;
+
+    if (fields.duedate && fields.duedate < asOf) {
+      actual[accountId].overdueAssigned += 1;
+    }
+  }
+
+  assert.deepEqual(actual, groundTruth.expectedWorkload);
+});
+
+test("synthetic descriptions use Jira document format", async () => {
+  const customer = await load("customer-issues.json");
+  const engineering = await load("engineering-issues.json");
+  const allIssues = [...customer.issues, ...engineering.issues];
+
+  for (const issue of allIssues) {
+    const description = issue.fields.description;
+    assert.equal(description.type, "doc", `${issue.key} description is not ADF`);
+    assert.equal(description.version, 1);
+    assert.ok(Array.isArray(description.content));
+  }
+});
