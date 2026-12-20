@@ -122,3 +122,14 @@ Check that issue linking is enabled and that the user has Link Issues permission
 - Demo video: [INSERT PUBLIC YOUTUBE URL]
 - Sample data or prepared-site instructions: [INSERT VERIFIED STEPS]
 - Known limitations: [INSERT FINAL VERIFIED LIST]
+
+## Official references
+
+- [Codegeist 2026 official rules](https://codegeist2026.devpost.com/rules)
+- [Forge app distribution](https://developer.atlassian.com/platform/forge/distribute-your-apps/)
+- [Jira enhanced JQL search](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/)
+- [Jira issue links](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-links/)
+- [Jira issue and changelog APIs](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/)
+- [Forge invocation limits](https://developer.atlassian.com/platform/forge/limits-invocation/)
+
+The Codegeist rules require a publicly visible YouTube video shorter than five minutes, a judge installation link, detailed setup instructions, a project description and an explanation of the required Atlassian technology integration. The app must install in a judge test environment and behave consistently with the submitted video and description.
