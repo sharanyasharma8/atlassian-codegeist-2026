@@ -354,27 +354,27 @@ test("creation outcome badge is warning for reconciliation, success only for cre
 test("changedFields returns all saved and submitted intent values with labels", () => {
   const fields = getIntentConflictFields({
     changedFields: [
-      "assigneeAccountId",
-      "summary",
-      "issueTypeId",
-      "linkTypeName",
-      "projectKey",
-      "customerIssueKeys"
+      { field: "assigneeAccountId", savedValue: "dev-1", submittedValue: "dev-2" },
+      { field: "summary", savedValue: "Saved summary", submittedValue: "Submitted summary" },
+      { field: "issueTypeId", savedValue: "10001", submittedValue: "10002" },
+      { field: "linkTypeName", savedValue: "relates to", submittedValue: "blocks" },
+      { field: "projectKey", savedValue: "ENG", submittedValue: "ENG2" },
+      { field: "customerIssueKeys", savedValue: ["SUP-1", "SUP-2"], submittedValue: ["SUP-3"] }
     ],
     existingIntent: {
+      projectKey: "ENG",
       assigneeAccountId: "dev-1",
       summary: "Saved summary",
       issueTypeId: "10001",
       linkTypeName: "relates to",
-      projectKey: "ENG",
       customerIssueKeys: ["SUP-1", "SUP-2"]
     },
     submittedIntent: {
+      projectKey: "ENG2",
       assigneeAccountId: "dev-2",
       summary: "Submitted summary",
       issueTypeId: "10002",
       linkTypeName: "blocks",
-      projectKey: "ENG2",
       customerIssueKeys: ["SUP-3"]
     }
   });
