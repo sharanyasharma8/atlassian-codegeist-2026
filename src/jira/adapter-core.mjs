@@ -794,10 +794,8 @@ export function createJiraAdapter(requestJira, options = {}) {
     };
   }
 
-  async function findEngineeringIssueByMarker({ projectKey, idempotencyMarker } = {}) {
-    const key = requireProjectKey(projectKey);
-    const markerLabel = makeMarkerLabel(idempotencyMarker);
-    const matches = await findIssueByMarker(key, markerLabel);
+  async function lookupIssueByMarkerLabel(projectKey, markerLabel) {
+    const matches = await findIssueByMarker(projectKey, markerLabel);
 
     if (matches.length > 1) {
       return duplicateMarkerResult(markerLabel, matches);
@@ -810,7 +808,7 @@ export function createJiraAdapter(requestJira, options = {}) {
     }
 
     const issue = matches[0];
-    if (!issue?.key || !issue.key.startsWith(`${key}-`)) {
+    if (!issue?.key || !issue.key.startsWith(`${projectKey}-`)) {
       const error = createJiraError(502, "Jira idempotency-marker search returned an invalid issue for the requested project.");
       error.code = "jira_marker_lookup_invalid_issue";
       throw error;
@@ -820,6 +818,12 @@ export function createJiraAdapter(requestJira, options = {}) {
       idempotencyMarker: markerLabel,
       issue: issueCreationResult(issue, markerLabel, "reused")
     };
+  }
+
+  async function findEngineeringIssueByMarker({ projectKey, idempotencyMarker } = {}) {
+    const key = requireProjectKey(projectKey);
+    const markerLabel = makeMarkerLabel(idempotencyMarker);
+    return lookupIssueByMarkerLabel(key, markerLabel);
   }
 
   async function assignIssue({ issueKey, assigneeAccountId } = {}) {
@@ -854,10 +858,7 @@ export function createJiraAdapter(requestJira, options = {}) {
 
     let existing;
     try {
-      existing = await findEngineeringIssueByMarker({
-        projectKey: key,
-        idempotencyMarker: markerLabel
-      });
+      existing = await lookupIssueByMarkerLabel(key, markerLabel);
     } catch (error) {
       const wrapped = new Error("Could not check the issue idempotency marker before creation: " + error.message);
       wrapped.name = error.name;
@@ -910,10 +911,7 @@ export function createJiraAdapter(requestJira, options = {}) {
 
       let verification;
       try {
-        verification = await findEngineeringIssueByMarker({
-          projectKey: key,
-          idempotencyMarker: markerLabel
-        });
+        verification = await lookupIssueByMarkerLabel(key, markerLabel);
       } catch (verificationError) {
         return uncertainCreateResult(markerLabel, error, verificationError);
       }
