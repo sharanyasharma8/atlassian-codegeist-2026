@@ -37,7 +37,7 @@ jobs:
       - name: Build-check Forge UI JSX when present
         run: |
           if [ -f src/frontend/index.jsx ]; then
-            npx --yes esbuild src/frontend/index.jsx --loader:.jsx=jsx --format=esm --external:react --external:@forge/react --external:@forge/bridge --outfile=/tmp/forge-frontend-check.js
+            npx --yes esbuild src/frontend/index.jsx --bundle --loader:.jsx=jsx --format=esm --external:react --external:@forge/react --external:@forge/bridge --outfile=/tmp/forge-frontend-check.js
           fi
       - name: Check shared and backend module syntax
         run: |
