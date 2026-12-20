@@ -207,11 +207,12 @@ test("listProjects and assignable-user lookup use current-user search resources"
   assert.deepEqual(await adapter.listProjects({ query: "Eng" }), {
     projects: [{ id: "100", key: "ENG", name: "Engineering", projectTypeKey: "software" }]
   });
-  assert.deepEqual(await adapter.listAssignableUsers({ projectKey: "ENG" }), {
-    users: [{ accountId: "dev-1", displayName: "Developer One", active: true }],
-    truncated: false,
-    warnings: []
-  });
+  const assignableUsers = await adapter.listAssignableUsers({ projectKey: "ENG" });
+  assert.deepEqual(assignableUsers.users, [
+    { accountId: "dev-1", displayName: "Developer One", active: true }
+  ]);
+  assert.equal(assignableUsers.truncated, false);
+  assert.ok(assignableUsers.warnings.some((warning) => /first 1000 directory users/u.test(warning)));
   assert.deepEqual(await adapter.listIssueTypes({ projectKey: "ENG" }), {
     issueTypes: [{ id: "10020", name: "Bug", description: "A defect" }],
     truncated: false,
@@ -278,6 +279,7 @@ test("createEngineeringIssue reuses an existing marker issue and does not create
 test("linkCustomerIssues resolves relationship labels and preserves per-issue failures", async () => {
   const { adapter, calls } = makeClient((path, options) => {
     if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) return response(200, {
+      key: "ENG-5",
       fields: { issuelinks: [] }
     });
     if (path === "/rest/api/3/issueLinkType") return response(200, {
@@ -308,11 +310,11 @@ test("linkCustomerIssues skips relationships that already exist on retry", async
   const { adapter, calls } = makeClient((path) => {
     if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) {
       return response(200, {
+        key: "ENG-5",
         fields: {
           issuelinks: [{
             type: { id: "1", name: "Relates" },
-            outwardIssue: { key: "SUP-1" },
-            inwardIssue: { key: "ENG-5" }
+            inwardIssue: { key: "SUP-1" }
           }]
         }
       });
@@ -340,6 +342,7 @@ test("linkCustomerIssues skips relationships that already exist on retry", async
 test("429 failures expose retry-after and are not retried for writes", async () => {
   const { adapter, calls } = makeClient((path) => {
     if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) return response(200, {
+      key: "ENG-5",
       fields: { issuelinks: [] }
     });
     if (path === "/rest/api/3/issueLinkType") return response(429, { errorMessages: ["Slow down"] }, { "Retry-After": "5" });
@@ -394,4 +397,268 @@ test("multiple issues with the same idempotency marker stop duplicate creation",
   }), /More than one Jira issue carries the idempotency marker/u);
 
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 0);
+});
+
+test("engineering candidates include old unresolved issues and recently resolved issues", async () => {
+  const oldUnresolved = issue("41", "ENG-41", {
+    created: "2020-01-01T00:00:00.000Z",
+    resolution: null,
+    status: { statusCategory: { key: "indeterminate" } }
+  });
+  const recentlyResolved = issue("42", "ENG-42", {
+    created: "2020-02-01T00:00:00.000Z",
+    resolution: { name: "Fixed" },
+    status: { statusCategory: { key: "done" } }
+  });
+  let engineeringJql = "";
+
+  const { adapter } = makeClient((path, options) => {
+    if (path.includes("/search/jql")) {
+      const jql = JSON.parse(options.body).jql;
+      if (jql.includes("project = SUP")) return response(200, { issues: [] });
+      if (jql.includes("project = ENG") && jql.includes("resolution IS EMPTY OR resolved >=")) {
+        engineeringJql = jql;
+        return response(200, { issues: [oldUnresolved, recentlyResolved] });
+      }
+      if (jql.includes("resolution IS NOT EMPTY")) {
+        return response(200, { issues: [recentlyResolved] });
+      }
+      if (jql.includes("resolution IS EMPTY")) {
+        return response(200, { issues: [oldUnresolved] });
+      }
+    }
+    if (path.includes("/changelog/bulkfetch")) {
+      return response(200, { issueChangeLogs: [] });
+    }
+    if (path.includes("multiProjectSearch")) return response(200, []);
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.fetchDashboardIssues({
+    customerProjectKeys: ["SUP"],
+    engineeringProjectKeys: ["ENG"],
+    targetProjectKey: "ENG",
+    lookbackDays: 90
+  });
+
+  assert.deepEqual(
+    result.engineeringIssues.map((item) => item.key),
+    ["ENG-41", "ENG-42"]
+  );
+  assert.match(engineeringJql, /resolution IS EMPTY OR resolved >= -90d/u);
+  assert.doesNotMatch(engineeringJql, /created >=/u);
+});
+
+test("assignable-user lookup uses the 1000-user bound and optional query filter", async () => {
+  let requestedUrl = "";
+  const users = Array.from({ length: 1000 }, (_, index) => ({
+    accountId: `account-${index}`,
+    displayName: `Developer ${index}`,
+    active: true
+  }));
+  const { adapter } = makeClient((path) => {
+    requestedUrl = path;
+    return response(200, users);
+  });
+
+  const result = await adapter.listAssignableUsers({
+    projectKey: "ENG",
+    query: "developer 99"
+  });
+
+  const params = new URL(requestedUrl, "https://example.atlassian.net").searchParams;
+  assert.equal(params.get("maxResults"), "1000");
+  assert.equal(params.get("query"), "developer 99");
+  assert.equal(result.users.length, 1000);
+  assert.equal(result.truncated, true);
+  assert.ok(result.warnings.some((warning) => /first 1000 directory users/u.test(warning)));
+  assert.ok(result.warnings.some((warning) => /[Aa]dditional matching users may be omitted/u.test(warning)));
+});
+
+test("listIssueTypes follows project metadata pagination", async () => {
+  const calls = [];
+  const firstPage = Array.from({ length: 50 }, (_, index) => ({
+    id: String(index + 1),
+    name: `Issue type ${index + 1}`,
+    subtask: false
+  }));
+  const { adapter } = makeClient((path) => {
+    calls.push(path);
+    const params = new URL(path, "https://example.atlassian.net").searchParams;
+    if (params.get("startAt") === "0") {
+      return response(200, {
+        issueTypes: firstPage,
+        startAt: 0,
+        maxResults: 50,
+        total: 51
+      });
+    }
+    return response(200, {
+      issueTypes: [{ id: "51", name: "Incident", subtask: false }],
+      startAt: 50,
+      maxResults: 50,
+      total: 51
+    });
+  });
+
+  const result = await adapter.listIssueTypes({ projectKey: "ENG" });
+
+  assert.equal(result.issueTypes.length, 51);
+  assert.equal(result.issueTypes.at(-1).id, "51");
+  assert.equal(result.truncated, false);
+  assert.equal(calls.length, 2);
+  assert.equal(new URL(calls[0], "https://example.atlassian.net").searchParams.get("startAt"), "0");
+  assert.equal(new URL(calls[1], "https://example.atlassian.net").searchParams.get("startAt"), "50");
+});
+
+test("linkCustomerIssues fails closed when issuelinks is missing or malformed", async () => {
+  const invalidResponses = [
+    { key: "ENG-5", fields: {} },
+    { key: "ENG-5", fields: { issuelinks: "not-an-array" } },
+    { key: "ENG-5", fields: { issuelinks: [{ type: { name: "Relates" } }] } }
+  ];
+
+  for (const currentIssue of invalidResponses) {
+    const { adapter, calls } = makeClient((path) => {
+      if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) {
+        return response(200, currentIssue);
+      }
+      throw new Error(`Unexpected request after invalid link preflight: ${path}`);
+    });
+
+    const result = await adapter.linkCustomerIssues({
+      engineeringIssueKey: "ENG-5",
+      customerIssueKeys: ["SUP-1"],
+      linkTypeName: "relates to"
+    });
+
+    assert.equal(result.length, 1);
+    assert.equal(result[0].success, false);
+    assert.equal(result[0].code, "jira_link_preflight_invalid_response");
+    assert.match(result[0].message, /No customer issue links were created/u);
+    assert.equal(calls.length, 1);
+    assert.equal(calls.some((call) => call.path === "/rest/api/3/issueLink"), false);
+  }
+});
+
+test("linkCustomerIssues does not write when link preflight is denied", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) {
+      return response(403, { errorMessages: ["Browse permission missing"] });
+    }
+    throw new Error(`Unexpected request after denied preflight: ${path}`);
+  });
+
+  const result = await adapter.linkCustomerIssues({
+    engineeringIssueKey: "ENG-5",
+    customerIssueKeys: ["SUP-1", "SUP-2"],
+    linkTypeName: "relates to"
+  });
+
+  assert.deepEqual(result.map((item) => item.success), [false, false]);
+  assert.ok(result.every((item) => item.code === "jira_permission_denied"));
+  assert.equal(calls.length, 1);
+  assert.equal(calls.some((call) => call.path === "/rest/api/3/issueLink"), false);
+});
+
+test("failed assignment can be retried without creating another engineering issue", async () => {
+  let assignmentAttempts = 0;
+  let creates = 0;
+  const { adapter } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    if (path === "/rest/api/3/issue") {
+      creates += 1;
+      return response(201, {
+        id: "99",
+        key: "ENG-99",
+        self: "https://example.atlassian.net/rest/api/3/issue/ENG-99"
+      });
+    }
+    if (path.endsWith("/assignee")) {
+      assignmentAttempts += 1;
+      return assignmentAttempts === 1
+        ? response(403, { errorMessages: ["Assign permission missing"] })
+        : response(204, null);
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const created = await adapter.createEngineeringIssue({
+    projectKey: "ENG",
+    issueTypeId: "10020",
+    summary: "Investigate recurring issue",
+    description: { type: "doc", version: 1, content: [] },
+    assigneeAccountId: "dev-a",
+    idempotencyMarker: "cluster-retry"
+  });
+  assert.equal(created.key, "ENG-99");
+  assert.equal(created.assignment.success, false);
+
+  const retried = await adapter.assignIssue({
+    issueKey: created.key,
+    assigneeAccountId: "dev-a"
+  });
+
+  assert.deepEqual(retried, {
+    issueKey: "ENG-99",
+    assigneeAccountId: "dev-a",
+    success: true
+  });
+  assert.equal(creates, 1);
+  assert.equal(assignmentAttempts, 2);
+});
+
+test("linkCustomerIssues recovers partial link failure without recreating existing links", async () => {
+  const successfulLinks = new Set();
+  let failSecondIssueOnce = true;
+  const writeAttempts = [];
+
+  const { adapter } = makeClient((path, options) => {
+    if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) {
+      return response(200, {
+        key: "ENG-5",
+        fields: {
+          issuelinks: [...successfulLinks].map((key) => ({
+            type: { id: "1", name: "Relates" },
+            inwardIssue: { key }
+          }))
+        }
+      });
+    }
+    if (path === "/rest/api/3/issueLinkType") {
+      return response(200, {
+        issueLinkTypes: [{ id: "1", name: "Relates", inward: "relates to", outward: "relates to" }]
+      });
+    }
+    if (path === "/rest/api/3/issueLink") {
+      const payload = JSON.parse(options.body);
+      const customerKey = payload.inwardIssue.key;
+      writeAttempts.push(customerKey);
+      if (customerKey === "SUP-2" && failSecondIssueOnce) {
+        failSecondIssueOnce = false;
+        return response(403, { errorMessages: ["Link permission missing"] });
+      }
+      successfulLinks.add(customerKey);
+      return response(201, null);
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const firstAttempt = await adapter.linkCustomerIssues({
+    engineeringIssueKey: "ENG-5",
+    customerIssueKeys: ["SUP-1", "SUP-2"],
+    linkTypeName: "relates to"
+  });
+  assert.deepEqual(firstAttempt.map((item) => item.success), [true, false]);
+
+  const retry = await adapter.linkCustomerIssues({
+    engineeringIssueKey: "ENG-5",
+    customerIssueKeys: ["SUP-1", "SUP-2"],
+    linkTypeName: "relates to"
+  });
+
+  assert.deepEqual(retry.map((item) => item.success), [true, true]);
+  assert.equal(retry[0].alreadyLinked, true);
+  assert.equal(writeAttempts.filter((key) => key === "SUP-1").length, 1);
+  assert.equal(writeAttempts.filter((key) => key === "SUP-2").length, 2);
 });
