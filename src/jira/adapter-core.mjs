@@ -843,14 +843,23 @@ export function createJiraAdapter(requestJira, options = {}) {
     try {
       existing = await findIssueByMarker(key, markerLabel);
     } catch (error) {
-      throw new Error("Could not check the issue idempotency marker before creation: " + error.message);
+      const lookupError = new Error("Could not check the issue idempotency marker before creation: " + error.message);
+      lookupError.code = error.code ?? "jira_marker_search_inconclusive";
+      lookupError.status = error.status;
+      throw lookupError;
     }
 
     let issue;
     let reused = false;
     let createAttempted = false;
     if (existing.length > 1) {
-      throw new Error("More than one Jira issue carries the idempotency marker " + markerLabel + ". Resolve the duplicate before retrying.");
+      const error = new Error(
+        "More than one Jira issue carries the idempotency marker " + markerLabel +
+        ". Manual duplicate reconciliation is required; no new issue was created."
+      );
+      error.code = "jira_duplicate_marker";
+      error.reconciliationRequired = true;
+      throw error;
     }
     if (existing.length === 1) {
       issue = existing[0];
