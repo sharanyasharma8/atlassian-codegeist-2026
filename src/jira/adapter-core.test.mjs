@@ -472,7 +472,7 @@ test("assignable-user lookup uses the 1000-user bound and optional query filter"
   assert.equal(result.users.length, 1000);
   assert.equal(result.truncated, true);
   assert.ok(result.warnings.some((warning) => /first 1000 directory users/u.test(warning)));
-  assert.ok(result.warnings.some((warning) => /additional matching users may be omitted/u.test(warning)));
+  assert.ok(result.warnings.some((warning) => /[Aa]dditional matching users may be omitted/u.test(warning)));
 });
 
 test("listIssueTypes follows project metadata pagination", async () => {
