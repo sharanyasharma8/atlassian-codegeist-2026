@@ -1,0 +1,145 @@
+{
+  "_fixture": {
+    "synthetic": true,
+    "purpose": "Human-labelled evaluation reference. Do not pass these labels into the analysis functions."
+  },
+  "analysisAsOf": "2026-12-20",
+  "customerProject": "CUST",
+  "engineeringProject": "ENG",
+  "customerIssueWindowDays": 90,
+  "engineeringMatchWindowDays": 90,
+  "historicalAssignmentWindowDays": 365,
+  "expectedRecurringClusters": [
+    {
+      "id": "cluster-export",
+      "name": "Large CSV export timeouts",
+      "customerIssueKeys": [
+        "CUST-101",
+        "CUST-102",
+        "CUST-103"
+      ],
+      "expectedClassification": "confirmed",
+      "expectedCandidateEngineeringKeys": [],
+      "expectedConfirmedEngineeringKeys": [
+        "ENG-201"
+      ]
+    },
+    {
+      "id": "cluster-inventory",
+      "name": "Inventory quantities remain stale after sync",
+      "customerIssueKeys": [
+        "CUST-104",
+        "CUST-105",
+        "CUST-106"
+      ],
+      "expectedClassification": "possible",
+      "expectedCandidateEngineeringKeys": [
+        "ENG-202"
+      ],
+      "expectedConfirmedEngineeringKeys": []
+    },
+    {
+      "id": "cluster-payment",
+      "name": "Duplicate payment attempts after retry",
+      "customerIssueKeys": [
+        "CUST-107",
+        "CUST-108"
+      ],
+      "expectedClassification": "no_match",
+      "expectedCandidateEngineeringKeys": [],
+      "expectedConfirmedEngineeringKeys": []
+    },
+    {
+      "id": "cluster-auth",
+      "name": "Delayed one-time login codes",
+      "customerIssueKeys": [
+        "CUST-109",
+        "CUST-110"
+      ],
+      "expectedClassification": "possible",
+      "expectedCandidateEngineeringKeys": [
+        "ENG-203"
+      ],
+      "expectedConfirmedEngineeringKeys": []
+    },
+    {
+      "id": "cluster-webhooks",
+      "name": "Duplicate billing webhook delivery",
+      "customerIssueKeys": [
+        "CUST-113",
+        "CUST-114"
+      ],
+      "expectedClassification": "no_match",
+      "expectedCandidateEngineeringKeys": [],
+      "expectedConfirmedEngineeringKeys": []
+    }
+  ],
+  "singletonAndAmbiguousIssues": [
+    {
+      "issueKey": "CUST-111",
+      "note": "Single invoice PDF access report. Do not merge into the CSV export cluster."
+    },
+    {
+      "issueKey": "CUST-112",
+      "note": "Single bulk import progress report. It shares upload terminology with export work but describes a different workflow."
+    }
+  ],
+  "candidateWindowNote": "ENG-310 and ENG-311 are retained in historical-assignment-context.json for developer history only. They are outside the 90-day engineering match candidate set and must not turn a current no-match result into a current possible match.",
+  "expectedEvidence": [
+    {
+      "clusterId": "cluster-export",
+      "type": "confirmed_link",
+      "engineeringKey": "ENG-201",
+      "customerKey": "CUST-101"
+    },
+    {
+      "clusterId": "cluster-inventory",
+      "type": "possible_text_match",
+      "engineeringKey": "ENG-202"
+    },
+    {
+      "clusterId": "cluster-auth",
+      "type": "possible_text_match",
+      "engineeringKey": "ENG-203"
+    },
+    {
+      "clusterId": "cluster-payment",
+      "type": "no_current_candidate"
+    },
+    {
+      "clusterId": "cluster-webhooks",
+      "type": "no_current_candidate"
+    }
+  ],
+  "ambiguousCases": [
+    {
+      "customerKey": "CUST-112",
+      "engineeringKey": "ENG-205",
+      "expectedUse": "False-positive control. The terms overlap, but the customer issue is a UI progress-state problem and the engineering issue describes import progress reset. A high similarity score must not automatically create a confirmed link."
+    },
+    {
+      "customerKey": "CUST-111",
+      "engineeringKey": "ENG-204",
+      "expectedUse": "Related billing terms, but one customer issue is not a recurring cluster. Keep it separate from invoice export and CSV export clusters."
+    }
+  ],
+  "workloadAsOf": "2026-12-20",
+  "expectedWorkload": {
+    "demo-account-asha": {
+      "unresolvedAssigned": 4,
+      "overdueAssigned": 2
+    },
+    "demo-account-ravi": {
+      "unresolvedAssigned": 2,
+      "overdueAssigned": 0
+    },
+    "demo-account-noor": {
+      "unresolvedAssigned": 5,
+      "overdueAssigned": 1
+    },
+    "demo-account-devika": {
+      "unresolvedAssigned": 1,
+      "overdueAssigned": 0
+    }
+  }
+}
