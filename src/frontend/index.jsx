@@ -22,6 +22,7 @@ import {
   invokeApprovalOnce,
   validateApprovalReview
 } from "./approval-validation.mjs";
+import { deriveApprovalResultView } from "./approval-results.mjs";
 
 const cardStyles = xcss({
   backgroundColor: "elevation.surface.raised",
@@ -671,8 +672,8 @@ function App() {
       if (outcome.status === "error") throw outcome.error;
 
       const result = outcome.result;
-      if (!result || !Array.isArray(result.created) || !Array.isArray(result.failures)) {
-        throw new Error("The approval response did not contain the required created and failures results.");
+      if (!result || !Array.isArray(result.created) || !Array.isArray(result.failures) || !Array.isArray(result.pending)) {
+        throw new Error("The approval response did not contain the required created, failures and pending results.");
       }
       setApprovalResult(result);
       setLastApprovalPayload(payload);
