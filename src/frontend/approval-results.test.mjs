@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { creationBadgeAppearance, deriveApprovalResultView, getIntentConflictFields } from "./approval-results.mjs";
+import {
+  creationBadgeAppearance,
+  deriveApprovalResultView,
+  getIntentConflictFields,
+  getReconciliationPresentation
+} from "./approval-results.mjs";
 
 const NOW = Date.parse("2026-12-20T12:00:00.000Z");
 
@@ -335,6 +340,18 @@ test("an intent conflict displays saved and submitted owner and summary and bloc
   assert.equal(view.conflicts[0].existingIntent.summary, "Investigate export timeouts");
   assert.equal(view.conflicts[0].submittedIntent.summary, "Investigate billing failures");
   assert.equal(view.canRetry, false);
+});
+
+test("duplicate markers and empty marker searches show different reconciliation guidance", () => {
+  const duplicate = getReconciliationPresentation({ code: "jira_duplicate_marker" });
+  const emptySearch = getReconciliationPresentation({ code: "jira_marker_not_visible" });
+
+  assert.equal(duplicate.title, "Duplicate marker requires manual inspection");
+  assert.match(duplicate.guidance, /Multiple Jira issues were found/u);
+  assert.match(duplicate.guidance, /Inspect the matching issues manually/u);
+  assert.equal(emptySearch.title, "Marker search is inconclusive");
+  assert.match(emptySearch.guidance, /empty result is inconclusive/u);
+  assert.notEqual(duplicate.guidance, emptySearch.guidance);
 });
 
 test("needs_reconciliation pending state plus reconcile failure is distinct and blocks ordinary retry", () => {
