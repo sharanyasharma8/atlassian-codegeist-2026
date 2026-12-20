@@ -22,7 +22,7 @@ import {
   invokeApprovalOnce,
   validateApprovalReview
 } from "./approval-validation.mjs";
-import { creationBadgeAppearance, deriveApprovalResultView } from "./approval-results.mjs";
+import { creationBadgeAppearance, deriveApprovalResultView, getIntentConflictFields } from "./approval-results.mjs";
 
 const cardStyles = xcss({
   backgroundColor: "elevation.surface.raised",
@@ -1294,27 +1294,37 @@ function App() {
             </Stack>
           </SectionMessage>
         ) : null}
-        {approvalView.conflicts.map((conflict) => (
-          <SectionMessage appearance="warning" title="Approval intent conflict" key={conflict.clusterId}>
-            <Stack space="space.050">
-              <Text>{conflict.message || "An earlier approval for this cluster has a different saved owner or summary."}</Text>
-              <Text>The existing approval remains authoritative. The newly submitted values were not applied.</Text>
-              <Text>
-                Saved owner: {conflict.existingIntent?.assigneeAccountId
-                  ? developerName(assignableUsers, conflict.existingIntent.assigneeAccountId) + " (" + conflict.existingIntent.assigneeAccountId + ")"
-                  : "Not available"}
-              </Text>
-              <Text>Submitted owner: {conflict.submittedIntent?.assigneeAccountId
-                ? developerName(assignableUsers, conflict.submittedIntent.assigneeAccountId) + " (" + conflict.submittedIntent.assigneeAccountId + ")"
-                : "Not available"}
-              </Text>
-              <Text>Saved summary: {conflict.existingIntent?.summary || "Not available"}</Text>
-              <Text>Submitted summary: {conflict.submittedIntent?.summary || "Not available"}</Text>
-              {conflict.existingIssueKey ? <Text>Existing Jira issue: {conflict.existingIssueKey}</Text> : null}
-              <Text>Review the saved owner and summary before continuing. This response does not apply the newly submitted selection.</Text>
-            </Stack>
-          </SectionMessage>
-        ))}
+        {approvalView.conflicts.map((conflict) => {
+          const fields = getIntentConflictFields(conflict);
+          const displayValue = (field, value) => {
+            if (value === null || value === undefined || value === "") return "Not available";
+            if (field.key === "assigneeAccountId") {
+              return developerName(assignableUsers, value) + " (" + value + ")";
+            }
+            if (field.key === "customerIssueKeys") return listText(value);
+            return String(value);
+          };
+
+          return (
+            <SectionMessage appearance="warning" title="Approval intent conflict" key={conflict.clusterId}>
+              <Stack space="space.050">
+                <Text>{conflict.message || "An earlier approval for this cluster has a different saved intent."}</Text>
+                <Text>The existing approval remains authoritative. The newly submitted values were not applied.</Text>
+                {fields.map((field) => (
+                  <Box key={field.key} xcss={subtleCardStyles}>
+                    <Stack space="space.025">
+                      <Text as="strong">{field.label}</Text>
+                      <Text>Saved: {displayValue(field, field.existingValue)}</Text>
+                      <Text>Submitted: {displayValue(field, field.submittedValue)}</Text>
+                    </Stack>
+                  </Box>
+                ))}
+                {conflict.existingIssueKey ? <Text>Existing Jira issue: {conflict.existingIssueKey}</Text> : null}
+                <Text>Review the saved values before continuing. This response does not apply the newly submitted selection.</Text>
+              </Stack>
+            </SectionMessage>
+          );
+        })}
         {approvalView.reconciliationRequired.map((operation) => (
           <SectionMessage appearance="error" title="Manual reconciliation required" key={operation.clusterId}>
             <Stack space="space.050">
