@@ -5,6 +5,7 @@ import ForgeReconciler, {
   Heading,
   Inline,
   Label,
+  Link,
   Lozenge,
   SectionMessage,
   Select,
@@ -22,13 +23,13 @@ const cardStyles = xcss({
   borderColor: "color.border",
   borderStyle: "solid",
   borderWidth: "border.width",
-  borderRadius: "border.radius",
+  borderRadius: "radius.small",
   padding: "space.200"
 });
 
 const subtleCardStyles = xcss({
   backgroundColor: "color.background.neutral.subtle",
-  borderRadius: "border.radius",
+  borderRadius: "radius.small",
   padding: "space.150"
 });
 
@@ -1040,7 +1041,7 @@ function App() {
                 <Lozenge appearance="success">Issue created</Lozenge>
                 <Heading size="small">{item.issueKey}</Heading>
               </Inline>
-              {item.issueUrl ? <Text>{item.issueUrl}</Text> : null}
+              {item.issueUrl ? <Link href={item.issueUrl} openNewTab>Open {item.issueKey}</Link> : null}
               {assignmentFailed ? (
                 <Lozenge appearance="removed">Assignment failed</Lozenge>
               ) : (
