@@ -10,6 +10,7 @@ const adapter = createJiraAdapter((path, options) =>
 export const {
   listProjects,
   listAssignableUsers,
+  listIssueTypes,
   listIssueLinkTypes,
   fetchDashboardIssues,
   createEngineeringIssue,
