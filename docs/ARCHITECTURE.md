@@ -48,6 +48,8 @@ The recommendation may consider relevant assignment history, similarity, assigna
 
 ## Approval reservation and write recovery
 
+The approval recovery design is described here and in [Approval reservation storage](APPROVAL_STORAGE.md). Its resolver changes are still under review relative to the accepted main baseline. Treat these behaviors as integrated only after the corresponding source changes merge and the combined workflow passes.
+
 No Jira write occurs during analysis or preview. The frontend calls approveRecommendations only after explicit manager confirmation. The resolver validates the stored analysis snapshot, account and Jira site, target project, cluster eligibility, issue type, link type and assignable owner before writing.
 
 Approval operations are reserved by Jira site, target project and cluster ID. The operation key is a SHA-256 digest of that tuple, so two managers approving the same cluster in the same site and target project contend for the same reservation. The initiating manager and analysis ID are not part of the key.
@@ -58,7 +60,7 @@ The created Jira issue key is persisted immediately after creation and before as
 
 The Jira issue label is a best-effort marker for recovering an uncertain create response. Marker search and issue creation are separate Jira requests, not one atomic operation. Search indexing can be delayed and a network failure can leave the outcome ambiguous. The reservation flow is not an exactly-once guarantee. If multiple Jira issues carry the same marker, automated creation stops and an operator must inspect and reconcile the duplicates manually.
 
-See [Approval reservation storage](APPROVAL_STORAGE.md) for the entity schema, Forge scope and recovery details.
+The unit tests for this flow use a controlled storage harness and stubbed Jira operations. They do not prove the deployed Forge Custom Entity Store transaction behavior. A live test site is still required. See [Approval reservation storage](APPROVAL_STORAGE.md) for the entity schema, Forge scope and recovery details.
 
 ## Test data path
 
