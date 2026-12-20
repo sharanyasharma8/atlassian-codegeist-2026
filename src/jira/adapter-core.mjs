@@ -1037,7 +1037,7 @@ export function createJiraAdapter(requestJira, options = {}) {
     listIssueTypes,
     listIssueLinkTypes,
     fetchDashboardIssues,
-    findEngineeringIssueByMarker: reconcileEngineeringIssue,
+    reconcileEngineeringIssue,
     createEngineeringIssue,
     assignIssue,
     linkCustomerIssues
