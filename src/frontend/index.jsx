@@ -32,6 +32,10 @@ const subtleCardStyles = xcss({
   padding: "space.150"
 });
 
+const pageStyles = xcss({
+  padding: "space.300"
+});
+
 const STEPS = [
   "Overview",
   "Problem clusters",
@@ -526,7 +530,8 @@ function App() {
   const warnings = toArray(coverage.warnings);
   const createdResults = toArray(approvalResult?.created);
   const failedResults = toArray(approvalResult?.failures);
-  const hasRetryableFailures = failedResults.length > 0;
+  const hasRetryableFailures = failedResults.length > 0 ||
+    createdResults.some((item) => toArray(item.failedCustomerIssueLinks).length > 0);
 
   function renderStepNavigation() {
     return (
@@ -1009,7 +1014,10 @@ function App() {
     return (
       <Stack space="space.150">
         <Heading size="medium">Jira operation results</Heading>
-        {createdResults.map((item) => (
+        {createdResults.map((item) => {
+          const itemFailures = failedResults.filter((failure) => failure.clusterId === item.clusterId);
+          const assignmentFailed = itemFailures.some((failure) => failure.stage === "assign");
+          return (
           <Box xcss={cardStyles} key={item.clusterId}>
             <Stack space="space.100">
               <Inline alignBlock="center" space="space.100">
@@ -1017,7 +1025,11 @@ function App() {
                 <Heading size="small">{item.issueKey}</Heading>
               </Inline>
               {item.issueUrl ? <Text>{item.issueUrl}</Text> : null}
-              <Text>Assigned to: {developerName(assignableUsers, item.assigneeAccountId)}</Text>
+              {assignmentFailed ? (
+                <Lozenge appearance="removed">Assignment failed</Lozenge>
+              ) : (
+                <Text>Assigned to: {developerName(assignableUsers, item.assigneeAccountId)}</Text>
+              )}
               <Text>Customer issues linked: {listText(item.linkedCustomerIssueKeys)}</Text>
               {toArray(item.failedCustomerIssueLinks).length ? (
                 <SectionMessage appearance="warning" title="Some customer issue links failed">
@@ -1026,7 +1038,8 @@ function App() {
               ) : null}
             </Stack>
           </Box>
-        ))}
+          );
+        })}
         {failedResults.map((failure, index) => (
           <SectionMessage
             appearance="error"
@@ -1173,7 +1186,7 @@ function App() {
   }
 
   return (
-    <Box padding="space.300">
+    <Box xcss={pageStyles}>
       <Stack space="space.300">
         <Stack space="space.050">
           <Heading size="xlarge">Engineering Flow Orchestrator</Heading>
