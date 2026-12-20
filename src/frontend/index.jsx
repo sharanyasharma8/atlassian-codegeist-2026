@@ -24,7 +24,12 @@ import {
   toggleSingleApprovalSelection,
   validateApprovalReview
 } from "./approval-validation.mjs";
-import { creationBadgeAppearance, deriveApprovalResultView, getIntentConflictFields } from "./approval-results.mjs";
+import {
+  creationBadgeAppearance,
+  deriveApprovalResultView,
+  getIntentConflictFields,
+  getReconciliationPresentation
+} from "./approval-results.mjs";
 import { buildExecutionPackPreview } from "./execution-pack.mjs";
 
 const cardStyles = xcss({
@@ -1308,23 +1313,12 @@ function App() {
           );
         })}
         {approvalView.reconciliationRequired.map((operation) => {
-          const duplicateMarker = operation.code === "jira_duplicate_marker";
-          const emptyMarkerSearch = operation.code === "jira_marker_not_visible";
-          const title = duplicateMarker
-            ? "Duplicate marker requires manual inspection"
-            : emptyMarkerSearch
-              ? "Marker search is inconclusive"
-              : "Create outcome requires reconciliation";
-          const guidance = duplicateMarker
-            ? "Multiple Jira issues were found with the same idempotency marker. Inspect the matching issues manually and determine which issue represents this operation. Do not create another issue."
-            : emptyMarkerSearch
-              ? "The marker search returned no visible match. Jira search visibility can lag behind creation, so an empty result is inconclusive and does not prove that the issue was not created. Do not create another issue."
-              : "The original create outcome cannot be confirmed. Reconcile the saved operation and Jira state before taking further action. Do not create another issue.";
+          const presentation = getReconciliationPresentation(operation);
           return (
-            <SectionMessage appearance="error" title={title} key={operation.clusterId}>
+            <SectionMessage appearance="error" title={presentation.title} key={operation.clusterId}>
               <Stack space="space.050">
                 {operation.message ? <Text>{operation.message}</Text> : null}
-                <Text>{guidance}</Text>
+                <Text>{presentation.guidance}</Text>
                 {operation.code ? <Text>Reference: {operation.code}</Text> : null}
               </Stack>
             </SectionMessage>
@@ -1604,9 +1598,9 @@ function App() {
             <Text>{validationError}</Text>
           </SectionMessage>
         ) : null}
-        {approvalResult ? (
+        {approvalResult && !selectedApprovalClusters.length ? (
           <SectionMessage appearance="information" title="Approval has been submitted">
-            <Text>Review the operation results below. Use the retry action only for operations reported as incomplete.</Text>
+            <Text>Review the saved operation results below. Use the retry action only for operations reported as incomplete.</Text>
           </SectionMessage>
         ) : null}
         <Inline spread="space-between">
