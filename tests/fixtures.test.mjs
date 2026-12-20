@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { analyzeEngineeringFlow } from "../src/engine/index.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fixturePath = (name) => resolve(here, "../fixtures", name);
