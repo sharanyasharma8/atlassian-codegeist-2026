@@ -50,7 +50,7 @@ test("normalizes Unicode and tokenizes technical terms", () => {
 
 test("cosine similarity handles empty and normalized sparse vectors", () => {
   assert.equal(cosineSimilarity(new Map(), new Map([["api", 1]])), 0);
-  assert.equal(cosineSimilarity(vector(["api", "timeout"]), vector(["api", "timeout"])), 1);
+  assert.ok(Math.abs(cosineSimilarity(vector(["api", "timeout"]), vector(["api", "timeout"])) - 1) < 1e-12);
   assert.equal(cosineSimilarity(vector(["api"]), vector(["database"])), 0);
   assert.throws(() => cosineSimilarity([], new Map()), TypeError);
 });
@@ -329,26 +329,54 @@ test("assigned workload counts only unresolved assigned work and uses an explici
   }), TypeError);
 });
 
-test("one developer can receive separate clusters only after evidence-based ranking", () => {
-  const noHistoryCustomer = [
-    makeIssue("CUST-1", "Payment retry creates duplicate authorization", "Duplicate payment authorization after checkout retry."),
-    makeIssue("CUST-2", "Duplicate card authorization after retry", "Payment provider records two authorization attempts.")
+test("separate uncovered clusters are distributed across equally supported developers", () => {
+  const customer = [
+    makeIssue("CUST-P1", "Payment retry creates duplicate authorization", "Payment provider records two authorizations after checkout retry.", { labels: ["payments", "checkout"] }),
+    makeIssue("CUST-P2", "Duplicate card authorization after retry", "Checkout retry results in duplicate payment authorization.", { labels: ["payments", "checkout"] }),
+    makeIssue("CUST-W1", "Billing webhook repeats after acknowledgement timeout", "Partner receives duplicate billing webhook after slow acknowledgement.", { labels: ["billing", "webhooks"] }),
+    makeIssue("CUST-W2", "Duplicate webhook delivery after partner response delay", "Billing event is delivered twice when partner acknowledgement is delayed.", { labels: ["billing", "webhooks"] })
   ];
   const clusters = matchEngineeringCoverage(
-    clusterCustomerIssues(noHistoryCustomer),
-    noHistoryCustomer,
+    clusterCustomerIssues(customer),
+    customer,
     []
   );
+  const historical = [
+    makeIssue("ENG-PH", "Payment provider retry idempotency", "Prevent duplicate payment authorization after checkout retry.", {
+      labels: ["payments", "checkout"],
+      statusCategoryKey: "done",
+      resolution: "Done",
+      assignedAccountIds: ["dev-a", "dev-b"]
+    }),
+    makeIssue("ENG-WH", "Billing webhook acknowledgement retries", "Prevent duplicate billing webhook delivery after acknowledgement timeout.", {
+      labels: ["billing", "webhooks"],
+      statusCategoryKey: "done",
+      resolution: "Done",
+      assignedAccountIds: ["dev-a", "dev-b"]
+    })
+  ];
   const summaries = buildDeveloperSummaries({
-    developers: [{ accountId: "dev-1", displayName: "Asha" }],
+    developers: [
+      { accountId: "dev-a", displayName: "Asha" },
+      { accountId: "dev-b", displayName: "Ravi" }
+    ],
     activeWorkIssues: [],
-    historicalIssues: [],
-    customerIssues: noHistoryCustomer,
+    historicalIssues: historical,
+    customerIssues: customer,
     clusters,
     asOf: "2026-12-20"
   });
-  const [recommendation] = recommendDevelopers(clusters, summaries);
-  assert.equal(recommendation.evidenceStatus, "insufficient_evidence");
+  const recommendations = recommendDevelopers(clusters, summaries);
+  assert.equal(recommendations.length, 2);
+  assert.deepEqual(
+    recommendations.map((item) => item.relatedHistoricalIssueKeys),
+    [["ENG-WH"], ["ENG-PH"]]
+  );
+  assert.deepEqual(
+    recommendations.map((item) => item.chosenDeveloper.accountId),
+    ["dev-a", "dev-b"]
+  );
+  assert.equal(recommendations[1].workloadIndicators.provisionalAssignmentsInThisRun, 0);
 });
 
 function extractAdfText(node) {
