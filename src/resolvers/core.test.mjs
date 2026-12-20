@@ -214,3 +214,4 @@ test("approval rejects an owner not present in the current assignable-user list"
   assert.equal(result.created.length, 0);
   assert.equal(result.failures[0].code, "assignee_not_assignable");
 });
+
