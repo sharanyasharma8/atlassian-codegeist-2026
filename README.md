@@ -1,6 +1,6 @@
 # Engineering Flow Orchestrator
 
-Engineering Flow Orchestrator is a Jira application concept for engineering managers. It connects recurring customer-facing problems with engineering work and helps managers decide which uncovered problems should become new engineering issues.
+Engineering Flow Orchestrator is a manager-facing Atlassian Forge app in development. It connects recurring customer-facing problems with engineering work and helps managers decide which uncovered problems should become new engineering issues.
 
 The analysis groups similar customer issues, checks actual Jira links, identifies possible text matches and reviews historical assignee changes alongside current assigned-work indicators. For an uncovered cluster, the app recommends one primary owner. The manager can change that owner and explicitly approve one engineering issue for the cluster.
 
@@ -40,9 +40,15 @@ The local Node test command for the accepted main baseline is:
 
     node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs
 
-The single integrated workflow is .github/workflows/app-module-tests.yml. It uses Node 26, checks backend module syntax, runs the contract, engine, fixture, resolver and Jira adapter tests, and bundle-checks the frontend JSX when present. The workflow runs for relevant application changes. Do not add a second workflow for these modules.
+After PRs #20, #21 and #23 are integrated, run the complete suite including frontend regression tests with:
 
-The test count in Project status refers to this accepted main baseline. The final combined count must come from the successful main workflow after the pending frontend validation and approval recovery changes are integrated.
+    node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs src/frontend/approval-validation.test.mjs src/frontend/approval-results.test.mjs
+
+PR #20 adds frontend approval validation and its regression tests. PR #21 adds approval reservation and recovery. PR #23 adds approval-result rendering, reconciliation states and their regression tests. The full command above is for the integrated state after those changes are present.
+
+The single integrated workflow is .github/workflows/app-module-tests.yml. It uses Node 26, checks backend module syntax, runs the contract, engine, fixture, resolver, Jira adapter and available frontend regression tests, and bundle-checks the frontend JSX when present. The workflow runs for relevant application changes. Do not add a second workflow for these modules.
+
+The test count in Project status refers to the accepted main baseline. The final combined count must come from a successful main workflow after PRs #20, #21 and #23 have been integrated. Do not add the counts from separate pull request runs.
 
 ### Live Forge and Jira acceptance
 
@@ -56,7 +62,7 @@ The frontend invokes the shared resolver. Jira REST operations execute in the cu
 
 The implementation contract is in [docs/IMPLEMENTATION_CONTRACT.md](docs/IMPLEMENTATION_CONTRACT.md). The data flow and evidence rules are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-The approval reservation model and its Forge storage configuration are documented in [the approval reservation design](docs/APPROVAL_STORAGE.md). The corresponding resolver recovery changes are still under review and are not part of the accepted main baseline at this point. Treat the described reservation and retry behavior as integrated only after those source changes merge and the combined workflow passes. Live Forge storage behavior still requires a test-site acceptance run.
+The approval reservation model and its Forge storage configuration are documented in [the approval reservation design](docs/APPROVAL_STORAGE.md). The corresponding resolver recovery changes are still under review in PR #21 and are not part of the accepted main baseline. Frontend approval validation and result-state handling are under review in PRs #20 and #23. Treat these behaviors as integrated only after the source changes merge and the combined workflow passes. Live Forge storage behavior still requires a test-site acceptance run.
 
 ## Synthetic data
 
