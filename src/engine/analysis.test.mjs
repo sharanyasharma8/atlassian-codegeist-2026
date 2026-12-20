@@ -88,8 +88,8 @@ test("unrelated issues are not grouped", () => {
 
 test("similar but different themes remain separate", () => {
   const issues = [
-    makeIssue("CUST-1", "Invoice PDF download denied", "Delegated billing users receive an access error when downloading an invoice document."),
-    makeIssue("CUST-2", "Billing webhook delivered twice", "A partner receives duplicate invoice notifications after a slow acknowledgement.")
+    makeIssue("CUST-1", "Invoice PDF download denied", "Delegated billing users receive an access error when downloading an invoice document.", { labels: ["billing", "documents"] }),
+    makeIssue("CUST-2", "Billing webhook delivered twice", "A partner receives duplicate invoice notifications after a slow acknowledgement.", { labels: ["billing", "webhooks"] })
   ];
   const clusters = clusterCustomerIssues(issues);
   assert.equal(clusters.length, 2);
@@ -381,7 +381,8 @@ function normalizeFixtureIssue(raw) {
     resolution: fields.resolution?.name ?? null,
     assigneeAccountId: fields.assignee?.accountId ?? null,
     dueDate: fields.duedate ?? null,
-    issueLinks: links
+    issueLinks: links,
+    labels: fields.labels ?? []
   };
 }
 
