@@ -19,13 +19,13 @@ function requireContext(context) {
 }
 
 function scopedKey(kind, context, id) {
-  return [
-    "efo",
-    kind,
-    encodeURIComponent(context.cloudId),
-    encodeURIComponent(context.accountId),
-    encodeURIComponent(id)
-  ].join(":");
+  const identity = JSON.stringify([
+    String(kind),
+    String(context.cloudId),
+    String(context.accountId),
+    String(id)
+  ]);
+  return "efo:" + kind + ":" + createHash("sha256").update(identity).digest("hex");
 }
 
 function approvalKey(cloudId, targetProjectKey, clusterId) {
@@ -99,6 +99,53 @@ function linkTypeMatches(type, name) {
   );
 }
 
+function approvalIntentSignature(intent) {
+  return JSON.stringify({
+    projectKey: intent.projectKey,
+    issueTypeId: intent.issueTypeId,
+    summary: intent.summary,
+    assigneeAccountId: intent.assigneeAccountId,
+    linkTypeName: String(intent.linkTypeName).trim().toLowerCase(),
+    customerIssueKeys: [...(intent.customerIssueKeys ?? [])].sort()
+  });
+}
+
+function sameApprovalIntent(savedIntent, submittedIntent) {
+  return Boolean(savedIntent) &&
+    approvalIntentSignature(savedIntent) === approvalIntentSignature(submittedIntent);
+}
+
+function intentConflict(saved, submitted, response) {
+  const existingIntent = {
+    summary: saved.intent?.summary,
+    assigneeAccountId: saved.intent?.assigneeAccountId
+  };
+  const submittedIntent = {
+    summary: submitted.summary,
+    assigneeAccountId: submitted.assigneeAccountId
+  };
+  const message = "This cluster already has an approval operation with a different owner or summary. The existing approval intent remains authoritative; the newly submitted selection was not applied.";
+  const conflict = {
+    clusterId: saved.clusterId,
+    code: "approval_intent_conflict",
+    message,
+    existingIntent,
+    submittedIntent,
+    existingIssueKey: saved.issueKey ?? null,
+    existingStatus: saved.status
+  };
+  response.conflicts.push(conflict);
+  response.failures.push({
+    clusterId: saved.clusterId,
+    stage: "intent",
+    code: "approval_intent_conflict",
+    message,
+    existingIntent,
+    submittedIntent
+  });
+  addOperationToResponse(saved, response, saved.status === "completed");
+}
+
 function operationResult(record, alreadyProcessed = false) {
   const linkResults = Array.isArray(record.links?.results) ? record.links.results : [];
   const linkedCustomerIssueKeys = linkResults
@@ -136,6 +183,13 @@ function addOperationToResponse(record, response, alreadyProcessed = false) {
       stage: "create",
       code: record.creation.code ?? "jira_create_failed",
       message: record.creation.message ?? "Jira issue creation did not complete."
+    });
+  } else if (record.creation?.status === "needs_reconciliation") {
+    response.failures.push({
+      clusterId: record.clusterId,
+      stage: "reconcile",
+      code: record.creation.code ?? "jira_create_outcome_unknown",
+      message: record.creation.message ?? "The original Jira create outcome is unknown. The marker must be reconciled before any further create attempt."
     });
   }
 
@@ -184,8 +238,9 @@ export function createResolverHandlers({
       typeof store.get !== "function" || typeof store.set !== "function" ||
       typeof store.getApproval !== "function" ||
       typeof store.claimApproval !== "function" ||
-      typeof store.updateApproval !== "function") {
-    throw new TypeError("Adapter, analysis function and approval-capable key-value store are required.");
+      typeof store.updateApproval !== "function" ||
+      typeof adapter.reconcileEngineeringIssue !== "function") {
+    throw new TypeError("Adapter, analysis function, approval-capable key-value store and Jira marker reconciliation method are required.");
   }
 
   async function getProjectOptions(payload = {}) {
@@ -284,38 +339,8 @@ export function createResolverHandlers({
       return record;
     }
 
-    if (!record.issueKey) {
-      await persist({
-        status: "creating",
-        creation: { status: "in_progress", idempotencyMarker: record.intent.idempotencyMarker },
-        lastError: undefined
-      });
-
-      let issue;
-      try {
-        issue = await adapter.createEngineeringIssue({
-          projectKey: record.intent.projectKey,
-          issueTypeId: record.intent.issueTypeId,
-          summary: record.intent.summary,
-          description: record.intent.description,
-          idempotencyMarker: record.intent.idempotencyMarker
-        });
-        if (!issue?.key) throw new Error("Jira returned no issue key after creation or idempotency-marker lookup.");
-      } catch (error) {
-        await persist({
-          status: "partial",
-          creation: {
-            status: "failed",
-            code: error.code ?? "jira_create_failed",
-            message: error.message
-          },
-          lastError: error.message
-        }, now() - 1);
-        return record;
-      }
-
-      // Save the issue key before assignment or link writes. If this invocation
-      // is interrupted later, recovery can continue without creating another issue.
+    async function saveCreatedIssue(issue, recoveredFromMarker = false) {
+      if (!issue?.key) throw new Error("Jira marker reconciliation returned no issue key.");
       const issueUrl = typeof issue.issueUrl === "string" && issue.issueUrl.trim()
         ? issue.issueUrl
         : undefined;
@@ -327,13 +352,102 @@ export function createResolverHandlers({
           status: "succeeded",
           issueKey: issue.key,
           issueUrl,
-          reused: Boolean(issue.reused),
+          reused: Boolean(issue.reused || recoveredFromMarker),
+          recoveredFromMarker,
           idempotencyMarker: issue.idempotencyMarker ?? record.intent.idempotencyMarker
         },
         assignment: record.assignment ?? { status: "pending" },
         links: record.links ?? { status: "pending", results: [] },
         lastError: undefined
       });
+    }
+
+    if (!record.issueKey) {
+      const mustReconcile = record.creation?.status === "in_progress" ||
+        record.creation?.status === "needs_reconciliation" ||
+        record.status === "creating" ||
+        record.status === "reconciling";
+
+      if (mustReconcile) {
+        await persist({ status: "reconciling" });
+        let reconciliation;
+        try {
+          reconciliation = await adapter.reconcileEngineeringIssue({
+            projectKey: record.intent.projectKey,
+            idempotencyMarker: record.intent.idempotencyMarker
+          });
+        } catch (error) {
+          reconciliation = {
+            status: "inconclusive",
+            code: error.code ?? "jira_marker_search_inconclusive",
+            message: error.message
+          };
+        }
+
+        if (reconciliation?.status !== "found" || !reconciliation.issue?.key) {
+          const message = reconciliation?.message ??
+            "No matching Jira issue is visible yet. Marker search is eventually consistent, so a new issue will not be created automatically.";
+          await persist({
+            status: "needs_reconciliation",
+            creation: {
+              status: "needs_reconciliation",
+              outcomeUnknown: true,
+              code: reconciliation?.code ?? "jira_marker_not_visible",
+              message
+            },
+            lastError: message
+          }, now() - 1);
+          return record;
+        }
+
+        await saveCreatedIssue(reconciliation.issue, true);
+      } else {
+        await persist({
+          status: "creating",
+          creation: {
+            status: "in_progress",
+            idempotencyMarker: record.intent.idempotencyMarker,
+            createAttemptStartedAt: new Date(now()).toISOString()
+          },
+          lastError: undefined
+        });
+
+        let issue;
+        try {
+          issue = await adapter.createEngineeringIssue({
+            projectKey: record.intent.projectKey,
+            issueTypeId: record.intent.issueTypeId,
+            summary: record.intent.summary,
+            description: record.intent.description,
+            idempotencyMarker: record.intent.idempotencyMarker
+          });
+          if (!issue?.key) {
+            const error = new Error("Jira returned no issue key after the create request.");
+            error.outcomeUnknown = true;
+            error.code = "jira_create_response_missing_key";
+            throw error;
+          }
+        } catch (error) {
+          const outcomeUnknown = error?.outcomeUnknown === true;
+          const message = error.message || "Jira issue creation did not complete.";
+          await persist({
+            status: outcomeUnknown ? "needs_reconciliation" : "partial",
+            creation: {
+              status: outcomeUnknown ? "needs_reconciliation" : "failed",
+              outcomeUnknown,
+              code: error.code ?? (outcomeUnknown ? "jira_create_outcome_unknown" : "jira_create_failed"),
+              message
+            },
+            lastError: message
+          }, now() - 1);
+          return record;
+        }
+
+        // Persist the returned issue key before any assignment or link write.
+        // If this write fails or the invocation is interrupted, the durable
+        // "in_progress" marker forces marker reconciliation on the next run.
+        await saveCreatedIssue(issue, false);
+      }
     }
 
     if (record.assignment?.result?.success !== true) {
@@ -425,7 +539,7 @@ export function createResolverHandlers({
   async function approveRecommendations(payload, invocationContext) {
     const request = validateApprovalRequest(payload);
     const identity = requireContext(invocationContext);
-    const response = { created: [], failures: [], pending: [] };
+    const response = { created: [], failures: [], pending: [], conflicts: [] };
     let snapshot;
     let metadataAndUsers;
 
@@ -466,29 +580,88 @@ export function createResolverHandlers({
         if (!metadata.linkTypes.some((type) => linkTypeMatches(type, request.linkTypeName))) {
           throw new Error("The selected issue link type is not configured on this Jira site.");
         }
-        return { metadata, usersById: new Map(assignableResult.users.map((user) => [user.accountId, user])) };
+        return new Map(assignableResult.users.map((user) => [user.accountId, user]));
       });
       return metadataAndUsers;
     }
 
     for (const approved of request.approvedClusters) {
       const operationKey = approvalKey(identity.cloudId, request.targetProjectKey, approved.clusterId);
-      let existing = await store.getApproval(operationKey);
+      let analysis;
+      let cluster;
+      let recommendation;
+      let owner;
+      let submittedIntent;
 
-      if (existing?.status === "completed") {
-        addOperationToResponse(existing, response, true);
+      // Validate every manager's own snapshot and submitted intent even when
+      // another manager has already reserved this site/project/cluster.
+      try {
+        analysis = await getSnapshot();
+        cluster = analysis.clusters.find((item) => item.id === approved.clusterId);
+        recommendation = analysis.recommendations.find((item) => item.clusterId === approved.clusterId);
+        if (!cluster || cluster.coverageStatus !== "uncovered" ||
+            recommendation?.evidenceStatus !== "supported") {
+          response.failures.push({
+            clusterId: approved.clusterId,
+            stage: "validation",
+            code: "cluster_not_approvable",
+            message: "Only uncovered clusters with a supported owner recommendation can be approved."
+          });
+          continue;
+        }
+
+        const usersById = await getMetadataAndUsers();
+        owner = usersById.get(approved.assigneeAccountId);
+        if (!owner || owner.active === false) {
+          response.failures.push({
+            clusterId: approved.clusterId,
+            stage: "validation",
+            code: "assignee_not_assignable",
+            message: "The selected owner is not in the current project's assignable-user list."
+          });
+          continue;
+        }
+
+        submittedIntent = {
+          projectKey: request.targetProjectKey,
+          issueTypeId: request.issueTypeId,
+          summary: approved.summary,
+          assigneeAccountId: owner.accountId,
+          linkTypeName: request.linkTypeName,
+          customerIssueKeys: Array.isArray(cluster.customerIssueKeys) ? cluster.customerIssueKeys : [],
+          idempotencyMarker: cluster.id
+        };
+      } catch (error) {
+        response.failures.push({
+          clusterId: approved.clusterId,
+          stage: "validation",
+          code: error.code ?? "approval_validation_failed",
+          message: error.message
+        });
         continue;
       }
 
-      let record;
-      let reservationToken;
+      let existing = await store.getApproval(operationKey);
       if (existing) {
+        if (!sameApprovalIntent(existing.intent, submittedIntent)) {
+          intentConflict(existing, submittedIntent, response);
+          continue;
+        }
+
+        if (existing.status === "completed") {
+          addOperationToResponse(existing, response, true);
+          continue;
+        }
+
         if (existing.leaseExpiresAt > now()) {
           addOperationToResponse(existing, response);
           continue;
         }
+      }
 
-        reservationToken = createId();
+      let record;
+      let reservationToken = createId();
+      if (existing) {
         const recoveryRecord = {
           ...existing,
           status: "recovering",
@@ -499,84 +672,49 @@ export function createResolverHandlers({
         };
         const claim = await store.claimApproval(operationKey, recoveryRecord, { now: now() });
         if (!claim.claimed) {
-          addOperationToResponse(claim.record ?? existing, response, claim.record?.status === "completed");
+          const current = claim.record ?? existing;
+          if (!sameApprovalIntent(current.intent, submittedIntent)) {
+            intentConflict(current, submittedIntent, response);
+          } else {
+            addOperationToResponse(current, response, current.status === "completed");
+          }
           continue;
         }
         record = claim.record ?? recoveryRecord;
         reservationToken = record.reservationToken;
       } else {
-        let analysis;
-        let lookup;
-        try {
-          analysis = await getSnapshot();
-          const cluster = analysis.clusters.find((item) => item.id === approved.clusterId);
-          const recommendation = analysis.recommendations.find((item) => item.clusterId === approved.clusterId);
-          if (!cluster || cluster.coverageStatus !== "uncovered" ||
-              recommendation?.evidenceStatus !== "supported") {
-            response.failures.push({
-              clusterId: approved.clusterId,
-              stage: "validation",
-              code: "cluster_not_approvable",
-              message: "Only uncovered clusters with a supported owner recommendation can be approved."
-            });
-            continue;
+        const initialRecord = {
+          schemaVersion: 2,
+          cloudId: identity.cloudId,
+          clusterId: cluster.id,
+          analysisId: analysis.analysisId,
+          targetProjectKey: request.targetProjectKey,
+          status: "reserved",
+          reservationToken,
+          reservedByAccountId: identity.accountId,
+          leaseExpiresAt: now() + APPROVAL_LEASE_MS,
+          createdAt: new Date(now()).toISOString(),
+          updatedAt: new Date(now()).toISOString(),
+          intent: {
+            ...submittedIntent,
+            description: formatExecutionPack(cluster, analysis, recommendation, owner, approved.summary),
+            assigneeDisplayName: owner.displayName
+          },
+          creation: { status: "pending" },
+          assignment: { status: "pending" },
+          links: { status: "pending", results: [] }
+        };
+        const claim = await store.claimApproval(operationKey, initialRecord, { now: now() });
+        if (!claim.claimed) {
+          const current = claim.record;
+          if (!sameApprovalIntent(current?.intent, submittedIntent)) {
+            intentConflict(current, submittedIntent, response);
+          } else {
+            addOperationToResponse(current, response, current?.status === "completed");
           }
-
-          lookup = await getMetadataAndUsers();
-          const owner = lookup.usersById.get(approved.assigneeAccountId);
-          if (!owner || owner.active === false) {
-            response.failures.push({
-              clusterId: approved.clusterId,
-              stage: "validation",
-              code: "assignee_not_assignable",
-              message: "The selected owner is not in the current project's assignable-user list."
-            });
-            continue;
-          }
-
-          reservationToken = createId();
-          const initialRecord = {
-            schemaVersion: 2,
-            cloudId: identity.cloudId,
-            clusterId: cluster.id,
-            analysisId: analysis.analysisId,
-            targetProjectKey: request.targetProjectKey,
-            status: "reserved",
-            reservationToken,
-            reservedByAccountId: identity.accountId,
-            leaseExpiresAt: now() + APPROVAL_LEASE_MS,
-            createdAt: new Date(now()).toISOString(),
-            updatedAt: new Date(now()).toISOString(),
-            intent: {
-              projectKey: request.targetProjectKey,
-              issueTypeId: request.issueTypeId,
-              summary: approved.summary,
-              description: formatExecutionPack(cluster, analysis, recommendation, owner, approved.summary),
-              assigneeAccountId: owner.accountId,
-              assigneeDisplayName: owner.displayName,
-              linkTypeName: request.linkTypeName,
-              customerIssueKeys: Array.isArray(cluster.customerIssueKeys) ? cluster.customerIssueKeys : [],
-              idempotencyMarker: cluster.id
-            },
-            creation: { status: "pending" },
-            assignment: { status: "pending" },
-            links: { status: "pending", results: [] }
-          };
-          const claim = await store.claimApproval(operationKey, initialRecord, { now: now() });
-          if (!claim.claimed) {
-            addOperationToResponse(claim.record, response, claim.record?.status === "completed");
-            continue;
-          }
-          record = claim.record ?? initialRecord;
-        } catch (error) {
-          response.failures.push({
-            clusterId: approved.clusterId,
-            stage: "validation",
-            code: error.code ?? "approval_validation_failed",
-            message: error.message
-          });
           continue;
         }
+        record = claim.record ?? initialRecord;
       }
 
       try {
@@ -594,6 +732,7 @@ export function createResolverHandlers({
 
     return response;
   }
+
 
   return {
     getProjectOptions,
