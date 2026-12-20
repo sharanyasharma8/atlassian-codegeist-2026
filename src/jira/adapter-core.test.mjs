@@ -351,9 +351,37 @@ test("createEngineeringIssue marks a lost create response as an unknown outcome"
     (error) => {
       assert.equal(error.code, "jira_network_error");
       assert.equal(error.outcomeUnknown, true);
+      assert.equal(error.reconciliationRequired, true);
       return true;
     }
   );
+});
+
+test("createEngineeringIssue marks a Jira 5xx create response for reconciliation", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    if (path === "/rest/api/3/issue") {
+      return response(500, { errorMessages: ["Jira gateway failed after accepting the request."] });
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  await assert.rejects(
+    adapter.createEngineeringIssue({
+      projectKey: "ENG",
+      issueTypeId: "10020",
+      summary: "Investigate recurring issue",
+      description: { type: "doc", version: 1, content: [] },
+      idempotencyMarker: "cluster-123"
+    }),
+    (error) => {
+      assert.equal(error.outcomeUnknown, true);
+      assert.equal(error.reconciliationRequired, true);
+      assert.equal(error.status, 500);
+      return true;
+    }
+  );
+  assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 1);
 });
 
 test("createEngineeringIssue does not mark a failed preflight marker search as an unknown create", async () => {
@@ -372,6 +400,7 @@ test("createEngineeringIssue does not mark a failed preflight marker search as a
     }),
     (error) => {
       assert.notEqual(error.outcomeUnknown, true);
+      assert.notEqual(error.reconciliationRequired, true);
       return true;
     }
   );
@@ -496,7 +525,13 @@ test("multiple issues with the same idempotency marker stop duplicate creation",
     description: { type: "doc", version: 1, content: [] },
     assigneeAccountId: "dev-a",
     idempotencyMarker: "cluster-123"
-  }), /More than one Jira issue carries the idempotency marker/u);
+  }), (error) => {
+    assert.equal(error.code, "jira_duplicate_marker");
+    assert.equal(error.reconciliationRequired, true);
+    assert.notEqual(error.outcomeUnknown, true);
+    assert.match(error.message, /Manual duplicate reconciliation is required/u);
+    return true;
+  });
 
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 0);
 });
