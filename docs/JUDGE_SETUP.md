@@ -2,13 +2,13 @@
 
 ## Current availability
 
-The repository is not yet ready for judge installation. It has no registered Forge app ID, root manifest.yml, package.json or lockfile. No Forge deployment or Jira-site installation has been verified. There is no production installation link.
+The Forge scaffold has been generated in the Codegeist 2026 developer space. The repository does not yet contain a verified root manifest.yml, package.json and lockfile integrated with the current source. Forge deployment and Jira-site installation have not been verified, and a working judge installation link is not yet available.
 
-Do not use this repository state as an installable submission. The steps below describe the required setup once the generated Forge scaffold is available.
+This is a repository integration and verification gap. It does not imply that an app has never been registered. The steps below describe how to integrate and verify the existing scaffold without inventing or replacing its app ID.
 
 ## Required Forge configuration
 
-Start from the scaffold generated for the registered Forge app. Preserve its actual app ID, package versions and module structure.
+Use the existing scaffold generated in the Codegeist 2026 developer space. Preserve its actual app ID, package versions and module structure when integrating it into this repository.
 
 The final manifest must include:
 
@@ -18,7 +18,7 @@ The final manifest must include:
 - The storage:app scope required by @forge/kvs.
 - A Custom Entity Store definition named `efo-approval`, including the attributes and `leaseExpiresAt` index in [Approval reservation storage](APPROVAL_STORAGE.md). The identifier must match the resolver constant exactly.
 
-Use the dependencies and versions established by the generated scaffold and source imports. Do not invent an app ID or replace an existing scaffold to apply the storage configuration.
+Use the dependencies and versions established by the generated scaffold and source imports. Do not invent an app ID, generate a replacement manifest or overwrite the existing scaffold to apply the storage configuration.
 
 Before deployment, validate the manifest and dependencies with the Forge CLI. Deploy to a test environment and install the app on a Jira Cloud test site. The actual entity registration, storage transactions and required Jira permissions must be checked on that site.
 
