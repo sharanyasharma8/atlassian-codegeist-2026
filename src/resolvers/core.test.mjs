@@ -407,7 +407,7 @@ test("colon-form Jira account IDs produce valid Forge snapshot keys and can appr
   const analysis = await handlers.getDashboardData(scope, colonContext);
   const keys = [...records.keys()];
   assert.ok(keys.some((key) => key.startsWith("efo:analysis:")));
-  assert.ok(keys.every((key) => /^[a-zA-Z0-9:._\\s#-]+$/u.test(key)));
+  assert.ok(keys.every((key) => /^[a-zA-Z0-9:._\s#-]+$/u.test(key)));
   assert.ok(keys.every((key) => !key.includes("%3A") && !key.includes("%")));
 
   const result = await handlers.approveRecommendations(approvalPayload(analysis.analysisId), colonContext);
