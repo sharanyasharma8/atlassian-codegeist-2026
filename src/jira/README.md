@@ -63,6 +63,6 @@ Run the adapter tests with Node's built-in test runner:
 node --test src/jira/adapter-core.test.mjs
 ```
 
-The adapter entry point can be syntax-checked with the repository's ESM package configuration after Account 1 adds the Forge scaffold.
+The application module workflow syntax-checks the Forge adapter entry point as an ES module on Node 26. Forge lint and live Jira-site checks still require the registered Forge scaffold.
 
 Issue types are loaded from the selected project's create metadata. Link retries check existing engineering-issue links before posting a new relationship.
