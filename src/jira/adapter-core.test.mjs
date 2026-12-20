@@ -361,6 +361,40 @@ test("createEngineeringIssue verifies a lost create response and reuses exactly 
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 1);
 });
 
+test("createEngineeringIssue verifies an empty successful response as an uncertain outcome", async () => {
+  let createCalls = 0;
+  let searchCalls = 0;
+  const { adapter } = makeClient((path) => {
+    if (path.includes("/search/jql")) {
+      searchCalls += 1;
+      return response(200, {
+        issues: searchCalls === 2
+          ? [{ id: "99", key: "ENG-99", self: "https://example.atlassian.net/rest/api/3/issue/ENG-99" }]
+          : []
+      });
+    }
+    if (path === "/rest/api/3/issue") {
+      createCalls += 1;
+      return response(201, null);
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.createEngineeringIssue({
+    projectKey: "ENG",
+    issueTypeId: "10020",
+    summary: "Investigate recurring issue",
+    description: { type: "doc", version: 1, content: [] },
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.outcome, "recovered");
+  assert.equal(result.key, "ENG-99");
+  assert.equal(result.reused, true);
+  assert.equal(createCalls, 1);
+  assert.equal(searchCalls, 2);
+});
+
 test("createEngineeringIssue returns uncertain when marker verification finds no match", async () => {
   let createCalls = 0;
   let searchCalls = 0;
