@@ -2,9 +2,9 @@
 
 ## Verification status
 
-The latest accepted main baseline is commit b2838d7. Its integrated Node 26 workflow run passed 73 tests with 73 passing and 0 failing. The run also passed the frontend JSX bundle check and backend syntax checks. See [workflow run 50643854040](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50643854040).
+The latest accepted main baseline is commit 0032b9b, which includes PR #25. Its integrated Node 26 workflow run passed **74 tests, 74 passed and 0 failed**. The run also passed the frontend JSX bundle check and backend syntax checks. See [workflow run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752).
 
-This is a verified baseline count for accepted main, not the final combined count for changes still under review. PR #25 has now merged and its independent-ground-truth fixture check is present on main. Keep 73 tests as the last recorded baseline until the remaining PRs #20, #21, #23 and #24 are integrated and a new combined workflow run on main passes. These remaining changes cover frontend approval validation, approval reservation and recovery, approval-result and reconciliation rendering, and Jira adapter duplicate/uncertain-create handling. Do not add counts from separate PR runs.
+This is the current accepted-main baseline, including the independent-ground-truth fixture check merged in PR #25. It is not the final combined count for changes still under review. The remaining PRs #20, #21, #23 and #24 cover frontend approval validation, approval reservation and recovery, approval-result and reconciliation rendering, and Jira adapter duplicate/uncertain-create handling. Update the count only after these changes are integrated and a new combined workflow run on main passes. Do not add counts from separate PR branches.
 
 ## Test categories
 
@@ -28,7 +28,7 @@ The single integrated workflow is .github/workflows/app-module-tests.yml. It use
 
 ### Live Forge and Jira acceptance
 
-Live acceptance requires a registered Forge app, manifest and package lock, deployment, Jira Cloud installation, prepared Jira data and real user permissions. It must verify live Jira reads, approval reservation storage, issue creation, assignment, linking and recovery. These checks have not been run.
+Live acceptance requires the generated Forge scaffold to be integrated and verified in this repository, followed by manifest validation, deployment, Jira Cloud installation, prepared Jira data and real user permissions. It must verify live Jira reads, approval reservation storage, issue creation, assignment, linking and recovery. These checks have not been run.
 
 Do not describe fixture tests or unit/CI tests as live Jira acceptance. See [the judge setup](JUDGE_SETUP.md) and [the live acceptance checklist](../tests/ACCEPTANCE.md).
 
