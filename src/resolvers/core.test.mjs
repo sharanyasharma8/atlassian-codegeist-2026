@@ -351,7 +351,7 @@ test("repeated completed approval returns the saved operation without Jira write
   const writeCallsAfterFirst = calls.filter(([name]) =>
     ["createEngineeringIssue", "assignIssue", "linkCustomerIssues"].includes(name)
   ).length;
-  const repeated = await handlers.approveRecommendations(payload, secondManager);
+  const repeated = await handlers.approveRecommendations(payload, context);
 
   assert.equal(first.created[0].status, "completed");
   assert.equal(repeated.created[0].issueKey, "ENG-99");
@@ -362,46 +362,7 @@ test("repeated completed approval returns the saved operation without Jira write
   ).length, writeCallsAfterFirst);
 });
 
-test("interrupted creation recovers by rechecking the Jira marker before retrying create", async () => {
-  let actualCreates = 0;
-  let createAttempts = 0;
-  const { handlers, approvals } = makeHarness({
-    async createEngineeringIssue() {
-      createAttempts += 1;
-      if (createAttempts === 1) {
-        actualCreates += 1;
-        const error = new Error("Jira created the issue but the response was lost.");
-        error.code = "jira_response_lost";
-        throw error;
-      }
-      return {
-        key: "ENG-99",
-        issueUrl: "https://example.atlassian.net/browse/ENG-99",
-        idempotencyMarker: cluster.id,
-        reused: true
-      };
-    },
-    async assignIssue(input) {
-      return { ...input, success: true };
-    },
-    async linkCustomerIssues() {
-      return cluster.customerIssueKeys.map((customerIssueKey) => ({ customerIssueKey, success: true }));
-    }
-  });
-  const analysis = await handlers.getDashboardData(scope, context);
-  const payload = approvalPayload(analysis.analysisId);
-  const first = await handlers.approveRecommendations(payload, context);
-  assert.equal(first.created.length, 0);
-  assert.equal(first.failures[0].stage, "create");
-  assert.equal([...approvals.values()][0].creation.status, "failed");
 
-  const recovered = await handlers.approveRecommendations(payload, context);
-  assert.equal(createAttempts, 2);
-  assert.equal(actualCreates, 1);
-  assert.equal(recovered.created[0].issueKey, "ENG-99");
-  assert.equal(recovered.created[0].creation.reused, true);
-  assert.equal(recovered.created[0].status, "completed");
-});
 
 test("assignment failure recovery retries assignment without recreating the issue", async () => {
   let createCalls = 0;
@@ -430,6 +391,320 @@ test("assignment failure recovery retries assignment without recreating the issu
   assert.equal(createCalls, 1);
   assert.equal(assignmentCalls, 2);
   assert.equal(recovered.created[0].assignment.success, true);
+  assert.equal(recovered.created[0].status, "completed");
+});
+
+test("colon-form Jira account IDs produce valid Forge snapshot keys and can approve", async () => {
+  const colonContext = { accountId: "557058:9f8c2d4a:service-user", cloudId: "site-1" };
+  const { handlers, records } = makeHarness({
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues() {
+      return cluster.customerIssueKeys.map((customerIssueKey) => ({ customerIssueKey, success: true }));
+    }
+  });
+  const analysis = await handlers.getDashboardData(scope, colonContext);
+  const keys = [...records.keys()];
+  assert.ok(keys.some((key) => key.startsWith("efo:analysis:")));
+  assert.ok(keys.every((key) => /^[a-zA-Z0-9:._\\s-#]+$/u.test(key)));
+  assert.ok(keys.every((key) => !key.includes("%3A") && !key.includes("%")));
+
+  const result = await handlers.approveRecommendations(approvalPayload(analysis.analysisId), colonContext);
+  assert.equal(result.created[0].issueKey, "ENG-99");
+});
+
+test("same cluster from two managers with different owners returns an explicit intent conflict", async () => {
+  let creates = 0;
+  const { handlers } = makeHarness({
+    async createEngineeringIssue() {
+      creates += 1;
+      return { key: "ENG-99", issueUrl: "https://example.atlassian.net/browse/ENG-99", reused: false };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues() {
+      return cluster.customerIssueKeys.map((customerIssueKey) => ({ customerIssueKey, success: true }));
+    }
+  });
+  const firstAnalysis = await handlers.getDashboardData(scope, context);
+  const secondAnalysis = await handlers.getDashboardData(scope, secondManager);
+
+  const first = await handlers.approveRecommendations(approvalPayload(firstAnalysis.analysisId), context);
+  assert.equal(first.created[0].status, "completed");
+
+  const second = await handlers.approveRecommendations(
+    approvalPayload(secondAnalysis.analysisId, { assigneeAccountId: "dev-2" }),
+    secondManager
+  );
+  assert.equal(creates, 1);
+  assert.equal(second.conflicts.length, 1);
+  assert.equal(second.conflicts[0].code, "approval_intent_conflict");
+  assert.equal(second.conflicts[0].existingIntent.assigneeAccountId, "dev-1");
+  assert.equal(second.conflicts[0].submittedIntent.assigneeAccountId, "dev-2");
+  assert.match(second.conflicts[0].message, /newly submitted selection was not applied/u);
+});
+
+test("different summaries across snapshots return an explicit intent conflict", async () => {
+  let creates = 0;
+  const { handlers } = makeHarness({
+    async createEngineeringIssue() {
+      creates += 1;
+      return { key: "ENG-99", issueUrl: "https://example.atlassian.net/browse/ENG-99", reused: false };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues() {
+      return cluster.customerIssueKeys.map((customerIssueKey) => ({ customerIssueKey, success: true }));
+    }
+  });
+  const firstAnalysis = await handlers.getDashboardData(scope, context);
+  const secondAnalysis = await handlers.getDashboardData(scope, context);
+  await handlers.approveRecommendations(
+    approvalPayload(firstAnalysis.analysisId, { summary: "Investigate export timeouts" }),
+    context
+  );
+  const second = await handlers.approveRecommendations(
+    approvalPayload(secondAnalysis.analysisId, { summary: "Investigate billing failures" }),
+    context
+  );
+
+  assert.equal(creates, 1);
+  assert.equal(second.conflicts[0].code, "approval_intent_conflict");
+  assert.equal(second.conflicts[0].existingIntent.summary, "Investigate export timeouts");
+  assert.equal(second.conflicts[0].submittedIntent.summary, "Investigate billing failures");
+});
+
+test("concurrent initial claims are serialized and only one manager creates the issue", async () => {
+  let releaseCreate;
+  let createStarted;
+  const started = new Promise((resolve) => { createStarted = resolve; });
+  const gate = new Promise((resolve) => { releaseCreate = resolve; });
+  let createCalls = 0;
+  const { handlers } = makeHarness({
+    async createEngineeringIssue() {
+      createCalls += 1;
+      createStarted();
+      await gate;
+      return { key: "ENG-99", issueUrl: "https://example.atlassian.net/browse/ENG-99", reused: false };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues() {
+      return cluster.customerIssueKeys.map((customerIssueKey) => ({ customerIssueKey, success: true }));
+    }
+  });
+  const [firstAnalysis, secondAnalysis] = await Promise.all([
+    handlers.getDashboardData(scope, context),
+    handlers.getDashboardData(scope, secondManager)
+  ]);
+
+  const first = handlers.approveRecommendations(approvalPayload(firstAnalysis.analysisId), context);
+  await started;
+  const second = await handlers.approveRecommendations(approvalPayload(secondAnalysis.analysisId), secondManager);
+  assert.equal(createCalls, 1);
+  assert.equal(second.pending.length, 1);
+
+  releaseCreate();
+  await first;
+  assert.equal(createCalls, 1);
+});
+
+test("concurrent recovery attempts cannot both take over one expired reservation", async () => {
+  let createCalls = 0;
+  let assignmentCalls = 0;
+  let releaseAssignment;
+  let recoveryStarted;
+  const started = new Promise((resolve) => { recoveryStarted = resolve; });
+  const gate = new Promise((resolve) => { releaseAssignment = resolve; });
+  const { handlers, advanceTime } = makeHarness({
+    async createEngineeringIssue() {
+      createCalls += 1;
+      return { key: "ENG-99", issueUrl: "https://example.atlassian.net/browse/ENG-99", reused: false };
+    },
+    async assignIssue(input) {
+      assignmentCalls += 1;
+      if (assignmentCalls === 1) throw new Error("Initial assignment fails.");
+      recoveryStarted();
+      await gate;
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues() {
+      return cluster.customerIssueKeys.map((customerIssueKey) => ({ customerIssueKey, success: true }));
+    }
+  });
+  const analysis = await handlers.getDashboardData(scope, context);
+  const payload = approvalPayload(analysis.analysisId);
+  const first = await handlers.approveRecommendations(payload, context);
+  assert.equal(first.created[0].status, "partial");
+  advanceTime(6 * 60 * 1000);
+
+  const recovery1 = handlers.approveRecommendations(payload, context);
+  await started;
+  const recovery2 = await handlers.approveRecommendations(payload, context);
+  assert.equal(recovery2.pending.length, 1);
+  releaseAssignment();
+  const recovered = await recovery1;
+
+  assert.equal(createCalls, 1);
+  assert.equal(assignmentCalls, 2);
+  assert.equal(recovered.created[0].status, "completed");
+});
+
+test("stale reservation cannot persist over a newer recovery token", async () => {
+  let releaseCreate;
+  let createStarted;
+  const started = new Promise((resolve) => { createStarted = resolve; });
+  const gate = new Promise((resolve) => { releaseCreate = resolve; });
+  const { handlers, approvals, store, now } = makeHarness({
+    async createEngineeringIssue() {
+      createStarted();
+      await gate;
+      return { key: "ENG-99", issueUrl: "https://example.atlassian.net/browse/ENG-99", reused: false };
+    }
+  });
+  const analysis = await handlers.getDashboardData(scope, context);
+  const pending = handlers.approveRecommendations(approvalPayload(analysis.analysisId), context);
+  await started;
+
+  const [operationKey, oldRecord] = [...approvals.entries()][0];
+  approvals.set(operationKey, { ...oldRecord, leaseExpiresAt: now() - 1 });
+  const newer = {
+    ...oldRecord,
+    status: "recovering",
+    reservationToken: "new-reservation-token",
+    leaseExpiresAt: now() + 5 * 60 * 1000
+  };
+  const claim = await store.claimApproval(operationKey, newer, { now: now() });
+  assert.equal(claim.claimed, true);
+
+  releaseCreate();
+  const result = await pending;
+  const saved = approvals.get(operationKey);
+  assert.equal(saved.reservationToken, "new-reservation-token");
+  assert.equal(saved.status, "recovering");
+  assert.equal(saved.issueKey, undefined);
+  assert.ok(result.failures.some((failure) => failure.stage === "recovery"));
+});
+
+test("interruption after Jira creates the issue but before key persistence reconciles instead of creating again", async () => {
+  let createCalls = 0;
+  let failOnce = true;
+  let reconciliations = 0;
+  const { handlers, approvals, advanceTime } = makeHarness({
+    __failCreatedUpdate(value) {
+      if (value.status === "created" && failOnce) {
+        failOnce = false;
+        return true;
+      }
+      return false;
+    },
+    async createEngineeringIssue() {
+      createCalls += 1;
+      return { key: "ENG-99", issueUrl: "https://example.atlassian.net/browse/ENG-99", reused: false };
+    },
+    async reconcileEngineeringIssue() {
+      reconciliations += 1;
+      return {
+        status: "found",
+        issue: { key: "ENG-99", issueUrl: "https://example.atlassian.net/browse/ENG-99", reused: true }
+      };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues() {
+      return cluster.customerIssueKeys.map((customerIssueKey) => ({ customerIssueKey, success: true }));
+    }
+  });
+  const analysis = await handlers.getDashboardData(scope, context);
+  const payload = approvalPayload(analysis.analysisId);
+  const first = await handlers.approveRecommendations(payload, context);
+  const interrupted = [...approvals.values()][0];
+  assert.equal(interrupted.status, "creating");
+  assert.equal(interrupted.creation.status, "in_progress");
+  assert.equal(interrupted.issueKey, undefined);
+  assert.ok(first.failures.some((failure) => failure.stage === "recovery"));
+
+  advanceTime(6 * 60 * 1000);
+  const recovered = await handlers.approveRecommendations(payload, context);
+  assert.equal(createCalls, 1);
+  assert.equal(reconciliations, 1);
+  assert.equal(recovered.created[0].issueKey, "ENG-99");
+  assert.equal(recovered.created[0].creation.recoveredFromMarker, true);
+});
+
+test("lost create response plus empty marker search stays needs_reconciliation and never creates again", async () => {
+  let createCalls = 0;
+  let reconcileCalls = 0;
+  const { handlers, approvals, advanceTime } = makeHarness({
+    async createEngineeringIssue() {
+      createCalls += 1;
+      const error = new Error("Jira may have created the issue before the response was lost.");
+      error.code = "jira_network_error";
+      error.outcomeUnknown = true;
+      throw error;
+    },
+    async reconcileEngineeringIssue() {
+      reconcileCalls += 1;
+      return {
+        status: "inconclusive",
+        code: "jira_marker_not_visible",
+        message: "No marker result is visible yet."
+      };
+    }
+  });
+  const analysis = await handlers.getDashboardData(scope, context);
+  const payload = approvalPayload(analysis.analysisId);
+  const first = await handlers.approveRecommendations(payload, context);
+  assert.equal([...approvals.values()][0].creation.status, "needs_reconciliation");
+  assert.equal(createCalls, 1);
+
+  advanceTime(6 * 60 * 1000);
+  const retry = await handlers.approveRecommendations(payload, context);
+  assert.equal(retry.pending[0].status, "needs_reconciliation");
+  assert.equal(retry.failures[0].stage, "reconcile");
+  assert.equal(createCalls, 1);
+  assert.equal(reconcileCalls, 1);
+});
+
+test("existing marker found during recovery completes without a second Jira create", async () => {
+  let createCalls = 0;
+  let reconcileCalls = 0;
+  const { handlers, advanceTime } = makeHarness({
+    async createEngineeringIssue() {
+      createCalls += 1;
+      const error = new Error("Create response was lost.");
+      error.outcomeUnknown = true;
+      throw error;
+    },
+    async reconcileEngineeringIssue() {
+      reconcileCalls += 1;
+      return {
+        status: "found",
+        issue: { key: "ENG-99", issueUrl: "https://example.atlassian.net/browse/ENG-99", reused: true }
+      };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues() {
+      return cluster.customerIssueKeys.map((customerIssueKey) => ({ customerIssueKey, success: true }));
+    }
+  });
+  const analysis = await handlers.getDashboardData(scope, context);
+  const payload = approvalPayload(analysis.analysisId);
+  await handlers.approveRecommendations(payload, context);
+  advanceTime(6 * 60 * 1000);
+  const recovered = await handlers.approveRecommendations(payload, context);
+
+  assert.equal(createCalls, 1);
+  assert.equal(reconcileCalls, 1);
+  assert.equal(recovered.created[0].issueKey, "ENG-99");
+  assert.equal(recovered.created[0].creation.recoveredFromMarker, true);
   assert.equal(recovered.created[0].status, "completed");
 });
 
