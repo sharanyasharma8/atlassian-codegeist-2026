@@ -6,6 +6,7 @@ const HISTORY_PAGE_SIZE = 1000;
 const HISTORICAL_WINDOW_DAYS = 365;
 const MAX_PROJECTS_PER_RUN = 4;
 const MAX_LINKED_CUSTOMER_ISSUES = 25;
+const MAX_ASSIGNABLE_USERS = 100;
 const ISSUE_FIELDS = [
   "project",
   "summary",
@@ -394,7 +395,7 @@ export function createJiraAdapter(requestJira, options = {}) {
     const params = new URLSearchParams({
       projectKeys: key,
       startAt: "0",
-      maxResults: "100"
+      maxResults: String(MAX_ASSIGNABLE_USERS)
     });
     if (typeof query === "string" && query.trim()) params.set("query", query.trim());
 
@@ -404,9 +405,58 @@ export function createJiraAdapter(requestJira, options = {}) {
     if (!Array.isArray(result)) {
       throw createJiraError(502, "Jira assignable-user search returned an invalid response.");
     }
-    const users = result;
+    const truncated = result.length >= MAX_ASSIGNABLE_USERS;
     return {
-      users: users.map(normalizeUser).filter((user) => user && user.active)
+      users: result.map(normalizeUser).filter((user) => user && user.active),
+      truncated,
+      warnings: truncated
+        ? [`Assignable-user lookup reached the ${MAX_ASSIGNABLE_USERS}-user limit. Refine the search to see additional users.`]
+        : []
+    };
+  }
+
+  async function listIssueTypes({ projectKey } = {}) {
+    const key = requireProjectKey(projectKey);
+    const issueTypes = [];
+    let startAt = 0;
+    let truncated = false;
+    const pageSize = 50;
+
+    for (let page = 0; page < 2; page += 1) {
+      const params = new URLSearchParams({
+        startAt: String(startAt),
+        maxResults: String(pageSize)
+      });
+      const result = await requestJson(
+        `/rest/api/3/issue/createmeta/${encodeURIComponent(key)}/issuetypes?${params.toString()}`,
+        { headers: { Accept: "application/json" } },
+        { retryable: true }
+      );
+      const pageTypes = Array.isArray(result?.values)
+        ? result.values
+        : Array.isArray(result?.issueTypes) ? result.issueTypes : null;
+      if (!pageTypes) {
+        throw createJiraError(502, "Jira issue-type metadata returned an invalid response.");
+      }
+      issueTypes.push(...pageTypes);
+      const total = Number.isInteger(result.total) ? result.total : null;
+      startAt += pageTypes.length;
+      if (total !== null && startAt >= total) break;
+      if (pageTypes.length < pageSize) break;
+      if (page === 1) truncated = true;
+    }
+
+    return {
+      issueTypes: issueTypes
+        .filter((type) => type && type.subtask !== true)
+        .map((type) => ({
+          id: String(type.id),
+          name: String(type.name ?? ""),
+          description: typeof type.description === "string" ? type.description : ""
+        }))
+        .filter((type) => type.id && type.name),
+      truncated,
+      warnings: truncated ? ["Issue-type metadata reached the 100-type limit."] : []
     };
   }
 
@@ -793,6 +843,25 @@ export function createJiraAdapter(requestJira, options = {}) {
     const requestedLinkType = requireString(linkTypeName, "linkTypeName");
     const results = [];
 
+    let existingLinks;
+    try {
+      const currentIssue = await requestJson(
+        `/rest/api/3/issue/${encodeURIComponent(engineeringKey)}?fields=issuelinks`,
+        { headers: { Accept: "application/json" } },
+        { retryable: true }
+      );
+      existingLinks = Array.isArray(currentIssue?.fields?.issuelinks)
+        ? currentIssue.fields.issuelinks
+        : [];
+    } catch (error) {
+      return customerKeys.map((customerIssueKey) => ({
+        customerIssueKey,
+        success: false,
+        code: error.code ?? "jira_link_preflight_failed",
+        message: `Existing links could not be checked safely: ${error.message}`
+      }));
+    }
+
     let selectedType;
     try {
       const { linkTypes } = await listIssueLinkTypes();
@@ -820,6 +889,19 @@ export function createJiraAdapter(requestJira, options = {}) {
     }
 
     for (const customerIssueKey of customerKeys) {
+      const alreadyLinked = existingLinks.some((link) => {
+        const otherIssue = link.inwardIssue?.key === engineeringKey
+          ? link.outwardIssue
+          : link.outwardIssue?.key === engineeringKey
+            ? link.inwardIssue
+            : null;
+        return otherIssue?.key === customerIssueKey &&
+          link.type?.name === selectedType.name;
+      });
+      if (alreadyLinked) {
+        results.push({ customerIssueKey, success: true, alreadyLinked: true });
+        continue;
+      }
       if (results.length >= MAX_LINKED_CUSTOMER_ISSUES) {
         results.push({
           customerIssueKey,
@@ -859,6 +941,7 @@ export function createJiraAdapter(requestJira, options = {}) {
   return {
     listProjects,
     listAssignableUsers,
+    listIssueTypes,
     listIssueLinkTypes,
     fetchDashboardIssues,
     createEngineeringIssue,
