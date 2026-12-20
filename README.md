@@ -36,7 +36,7 @@ Engineering managers and technical leads who coordinate customer-facing problem 
 
 The intended application uses an Atlassian Forge Jira global page and Jira Cloud REST APIs. The frontend calls the shared resolver API. Jira reads and writes run in the current user's permission context. The analysis path uses the same normalization, clustering, matching and recommendation functions for live Jira records and synthetic fixtures.
 
-The shared resolver and payload contract is documented in [docs/IMPLEMENTATION_CONTRACT.md](docs/IMPLEMENTATION_CONTRACT.md) on the architecture workstream.
+The shared resolver and payload contract is documented in [shared implementation contract](https://github.com/sharanyasharma8/atlassian-codegeist-2026/blob/work/account-1-architecture-contract/docs/IMPLEMENTATION_CONTRACT.md) on the architecture workstream.
 
 See [Architecture](docs/ARCHITECTURE.md) for the product data flow and evidence rules.
 
