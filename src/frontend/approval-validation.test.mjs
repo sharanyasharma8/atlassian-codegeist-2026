@@ -51,6 +51,25 @@ test("valid analysis, selected cluster and project metadata pass confirmation va
   assert.equal(error, "");
 });
 
+test("approval review rejects more than one cluster per invocation", () => {
+  const review = validReview({
+    selectedApprovalClusters: [
+      {
+        id: "cluster-1",
+        title: "Recurring export timeout",
+        coverageStatus: "uncovered"
+      },
+      {
+        id: "cluster-2",
+        title: "Recurring billing failure",
+        coverageStatus: "uncovered"
+      }
+    ]
+  });
+
+  assert.match(validateApprovalReview(review), /one cluster per invocation/i);
+});
+
 test("approval dispatch invokes approveRecommendations exactly once for a valid review", async () => {
   const review = validReview();
   const inFlightRef = { current: false };
