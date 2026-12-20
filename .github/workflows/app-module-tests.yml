@@ -35,6 +35,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
+      - name: Build-check Forge UI JSX when present
+        run: |
+          if [ -f src/frontend/index.jsx ]; then
+            npx --yes esbuild src/frontend/index.jsx --loader:.jsx=jsx --format=esm --external:react --external:@forge/react --external:@forge/bridge --outfile=/tmp/forge-frontend-check.js
+          fi
       - name: Check shared and backend module syntax
         run: |
           node --check src/shared/contracts.mjs
