@@ -3,6 +3,7 @@ name: Application module tests
 on:
   push:
     branches:
+      - main
       - work/account-1-contract-v2
     paths:
       - .github/workflows/app-module-tests.yml
@@ -10,6 +11,7 @@ on:
       - src/engine/**
       - src/jira/**
       - src/resolvers/**
+      - src/frontend/**
       - tests/**
       - fixtures/**
   pull_request:
