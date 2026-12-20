@@ -350,9 +350,8 @@ function buildCluster(issues, model, options) {
 
 export function clusterCustomerIssues(customerIssues, suppliedOptions = {}) {
   assertUniqueIssueKeys(customerIssues, "customerIssues");
+  const options = resolveOptions(suppliedOptions);
   if (customerIssues.length === 0) return [];
-
-  const options = { ...DEFAULTS, ...suppliedOptions };
   const model = createTfidfModel(customerIssues);
   let clusters = customerIssues.map((issue) => [issue]);
 
