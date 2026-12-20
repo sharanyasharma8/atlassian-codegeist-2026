@@ -116,6 +116,15 @@ function sameApprovalIntent(savedIntent, submittedIntent) {
 }
 
 function intentConflict(saved, submitted, response) {
+  if (!saved) {
+    response.failures.push({
+      clusterId: submitted.clusterId,
+      stage: "reservation",
+      code: "approval_claim_race",
+      message: "The approval reservation changed during the claim. Retry to read its current state."
+    });
+    return;
+  }
   const existingIntent = {
     summary: saved.intent?.summary,
     assigneeAccountId: saved.intent?.assigneeAccountId
