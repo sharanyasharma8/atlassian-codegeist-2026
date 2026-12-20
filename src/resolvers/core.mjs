@@ -288,7 +288,7 @@ export function createResolverHandlers({
       await persist({
         status: "creating",
         creation: { status: "in_progress", idempotencyMarker: record.intent.idempotencyMarker },
-        lastError: ""
+        lastError: undefined
       });
 
       let issue;
@@ -364,7 +364,7 @@ export function createResolverHandlers({
           status: assignment.success ? "succeeded" : "failed",
           result: assignment
         },
-        lastError: assignment.success ? "" : assignment.message
+        lastError: assignment.success ? undefined : assignment.message
       });
     }
 
@@ -403,7 +403,7 @@ export function createResolverHandlers({
           status: allLinksSucceeded ? "succeeded" : "partial",
           results: linkResults
         },
-        lastError: allLinksSucceeded ? "" : "One or more customer issue links did not complete."
+        lastError: allLinksSucceeded ? undefined : "One or more customer issue links did not complete."
       });
     }
 
@@ -412,8 +412,8 @@ export function createResolverHandlers({
     const completed = assignmentSucceeded && linksSucceeded;
     await persist({
       status: completed ? "completed" : "partial",
-      completedAt: completed ? new Date(now()).toISOString() : "",
-      lastError: completed ? "" : "Assignment or one or more issue links need recovery."
+      completedAt: completed ? new Date(now()).toISOString() : undefined,
+      lastError: completed ? undefined : "Assignment or one or more issue links need recovery."
     }, completed ? 0 : now() - 1);
 
     return record;
