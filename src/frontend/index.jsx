@@ -1351,7 +1351,13 @@ function App() {
             <Box xcss={cardStyles} key={item.clusterId}>
               <Stack space="space.100">
                 <Inline alignBlock="center" space="space.100" shouldWrap>
-                  <Lozenge appearance={operation.creation === "unknown" ? "neutral" : "success"}>
+                  <Lozenge appearance={
+                    operation.creation === "created" || operation.creation === "reused"
+                      ? "success"
+                      : operation.creation === "reconciliation_required"
+                        ? "warning"
+                        : "neutral"
+                  }>
                     {issueCreationLabel}
                   </Lozenge>
                   <Lozenge appearance={operation.state === "completed" || operation.state === "already_processed" ? "success" : "warning"}>
