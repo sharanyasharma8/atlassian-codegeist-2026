@@ -48,14 +48,23 @@ function deriveReconciliationRequired(createdResults, pending, failures) {
   }
 
   for (const item of pending) {
-    if (item?.status === "needs_reconciliation") {
+    const creation = item?.creation;
+    const needsReconciliation = item?.status === "needs_reconciliation" ||
+      creation?.status === "needs_reconciliation" ||
+      creation?.outcomeUnknown === true ||
+      creation?.reconciliationRequired === true;
+    if (needsReconciliation) {
       add({
         clusterId: item.clusterId,
         status: item.status,
         issueKey: item.issueKey,
         leaseExpiresAt: item.leaseExpiresAt,
+        code: creation?.code,
+        message: creation?.message ?? item.note,
         note: item.note,
-        outcomeUnknown: true
+        outcomeUnknown: creation?.outcomeUnknown === true ||
+          (!creation && item.status === "needs_reconciliation"),
+        reconciliationRequired: creation?.reconciliationRequired === true
       });
     }
   }
