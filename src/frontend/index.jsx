@@ -19,9 +19,11 @@ import ForgeReconciler, {
 import { invoke } from "@forge/bridge";
 import { COVERAGE_STATUS, DEFAULT_LOOKBACK_DAYS } from "../shared/contracts.mjs";
 import {
+  appendApprovalRun,
   getPreviouslySubmittedClusterIds,
   invokeApprovalOnce,
   toggleSingleApprovalSelection,
+  updateApprovalRunResult,
   validateApprovalReview
 } from "./approval-validation.mjs";
 import {
@@ -637,12 +639,10 @@ function App() {
       }
       if (isRetry) {
         if (Number.isInteger(retryRunIndex) && retryRunIndex >= 0) {
-          setApprovalRuns((current) => current.map((run, index) => (
-            index === retryRunIndex ? { ...run, result } : run
-          )));
+          setApprovalRuns((current) => updateApprovalRunResult(current, retryRunIndex, result));
         }
       } else {
-        setApprovalRuns((current) => [...current, { payload, result }]);
+        setApprovalRuns((current) => appendApprovalRun(current, payload, result));
         const hasTrackedOperation =
           result.created.length > 0 ||
           result.pending.length > 0 ||
@@ -1089,7 +1089,7 @@ function App() {
               </LabeledField>
               {alreadySubmitted ? (
                 <SectionMessage appearance="information" title="Approval already submitted">
-                  <Text>This cluster already has an operation result from this analysis. Review that saved result below; it cannot be selected for another create.</Text>
+                  <Text>This cluster already has an operation result from this analysis. Return to the confirmation step to review it; this cluster cannot be selected for another create.</Text>
                 </SectionMessage>
               ) : null}
               <Inline space="space.100" shouldWrap>
