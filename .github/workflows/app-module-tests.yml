@@ -1,0 +1,57 @@
+name: Application module tests
+
+on:
+  push:
+    branches:
+      - work/account-1-contract-v2
+    paths:
+      - .github/workflows/app-module-tests.yml
+      - src/shared/**
+      - src/engine/**
+      - src/jira/**
+      - tests/**
+      - fixtures/**
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/app-module-tests.yml
+      - src/shared/**
+      - src/engine/**
+      - src/jira/**
+      - src/frontend/**
+      - tests/**
+      - fixtures/**
+
+permissions:
+  contents: read
+
+jobs:
+  modules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Check shared and backend module syntax
+        run: |
+          node --check src/shared/contracts.mjs
+          node --check src/engine/index.mjs
+          if [ -f src/jira/adapter-core.mjs ]; then
+            node --check src/jira/adapter-core.mjs
+          fi
+          if [ -f src/jira/adapter.js ]; then
+            node --experimental-default-type=module --check src/jira/adapter.js
+          fi
+      - name: Run shared contract, engine, fixture and adapter tests
+        run: |
+          test_files=(
+            tests/contracts.test.mjs
+            src/engine/analysis.test.mjs
+            tests/fixtures.test.mjs
+          )
+          if [ -f src/jira/adapter-core.test.mjs ]; then
+            test_files+=(src/jira/adapter-core.test.mjs)
+          fi
+          node --test "${test_files[@]}"
