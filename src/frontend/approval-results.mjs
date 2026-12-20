@@ -129,11 +129,17 @@ export function deriveApprovalResultView(response, nowMs = Date.now()) {
   const activePending = pending.filter((entry) => hasActiveLease(entry, nowMs));
   const createFailures = failures.filter((failure) => failure?.stage === "create");
   const retryableCreatePending = pending.filter((entry) => {
-    const hasCreateFailure = createFailures.some((failure) => failure.clusterId === entry?.clusterId);
+    const clusterFailures = failures.filter((failure) => failure?.clusterId === entry?.clusterId);
+    const hasCreateFailure = clusterFailures.some((failure) => failure?.stage === "create");
+    const hasDuplicateMarker = clusterFailures.some((failure) => failure?.code === "jira_duplicate_marker");
     const creation = entry?.creation;
-    const knownFailure = creation?.status === "failed" && creation.outcomeUnknown === false &&
-      creation.reconciliationRequired !== true;
-    return hasCreateFailure && knownFailure && entry.status !== "needs_reconciliation";
+    const knownFailure = creation?.status === "failed" &&
+      creation.outcomeUnknown === false &&
+      creation.reconciliationRequired === false &&
+      creation.code !== "jira_duplicate_marker" &&
+      !hasDuplicateMarker &&
+      entry.status !== "needs_reconciliation";
+    return hasCreateFailure && knownFailure;
   });
   const retryableCreateClusterIds = new Set(retryableCreatePending.map((entry) => entry.clusterId));
   const hasUnconfirmedCreateFailure = createFailures.some((failure) =>
