@@ -1420,7 +1420,12 @@ function App() {
                 <Text>Status: {pending.status || "not reported"}</Text>
                 {pending.note ? <Text>{pending.note}</Text> : null}
                 {pending.leaseExpiresAt ? <Text color="color.text.subtle">Reservation expiry: {formatDate(pending.leaseExpiresAt)}</Text> : null}
-                {!approvalView.activePending.includes(pending) ? (
+                {pending.creation?.status === "failed" &&
+                pending.creation.outcomeUnknown === false &&
+                pending.creation.reconciliationRequired === false &&
+                pending.creation.code !== "jira_duplicate_marker" ? (
+                  <Text>Jira confirmed that issue creation failed. After correcting the reported problem, retrying this saved approval is safe.</Text>
+                ) : !approvalView.activePending.includes(pending) ? (
                   <Text>There is no confirmed Jira issue key for this operation. Check Jira before submitting another approval.</Text>
                 ) : null}
               </Stack>
