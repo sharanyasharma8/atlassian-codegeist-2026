@@ -73,6 +73,7 @@ The repository currently contains the Account 5 fixtures and documentation works
 
 - [Architecture and data interpretation](docs/ARCHITECTURE.md)
 - [Acceptance test plan](docs/ACCEPTANCE_TESTS.md)
+- [Judging strategy](docs/JUDGING_STRATEGY.md)
 - [End-to-end acceptance checklist](tests/ACCEPTANCE.md)
 - [Judge setup instructions](docs/JUDGE_SETUP.md)
 - [Demo storyboard](docs/DEMO_STORYBOARD.md)
