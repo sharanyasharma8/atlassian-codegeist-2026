@@ -237,13 +237,19 @@ test("approval persists creation, assignment and link outcomes separately", asyn
   assert.match(descriptionText, /Manager-selected final owner: Developer One \(dev-1\)/u);
 });
 
-test("approval rejects snapshots from another Jira account", async () => {
-  const { handlers } = makeHarness();
+test("approval reports a snapshot belonging to another Jira account without creating an issue", async () => {
+  const { handlers, calls } = makeHarness();
   const analysis = await handlers.getDashboardData(scope, context);
-  await assert.rejects(
-    () => handlers.approveRecommendations(approvalPayload(analysis.analysisId), secondManager),
-    /not found/u
+  const result = await handlers.approveRecommendations(
+    approvalPayload(analysis.analysisId),
+    secondManager
   );
+
+  assert.equal(result.created.length, 0);
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0].stage, "validation");
+  assert.match(result.failures[0].message, /not found/u);
+  assert.equal(calls.some(([name]) => name === "createEngineeringIssue"), false);
 });
 
 test("approval rejects an owner not present in the current assignable-user list", async () => {
