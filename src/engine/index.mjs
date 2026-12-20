@@ -37,7 +37,7 @@ const PRIORITY_ORDER = new Map([
 ]);
 
 const DEFAULTS = Object.freeze({
-  clusterSimilarityThreshold: 0.06,
+  clusterSimilarityThreshold: 0.055,
   coverageSimilarityThreshold: 0.18,
   historicalSimilarityThreshold: 0.09,
   minimumSharedTerms: 2,
