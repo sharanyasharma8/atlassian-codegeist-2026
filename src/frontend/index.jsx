@@ -121,6 +121,15 @@ function developerName(users, accountId) {
   return users.find((user) => user.accountId === accountId)?.displayName ?? "Unknown developer";
 }
 
+function failedLinkText(value) {
+  if (typeof value === "string") return value;
+  if (!value || typeof value !== "object") return "Unknown customer issue link failure";
+
+  const issueKey = value.customerIssueKey || value.issueKey || "Customer issue";
+  const reason = value.message || value.code;
+  return reason ? issueKey + ": " + reason : issueKey;
+}
+
 function issueSummaryFor(cluster) {
   return cluster?.title ? cluster.title.trim() : "Investigate recurring customer problem";
 }
@@ -899,13 +908,21 @@ function App() {
                   id={"summary-" + cluster.id}
                 />
               </Field>
-              <Button
-                appearance={selected ? "default" : "primary"}
-                isDisabled={!currentOwner}
-                onClick={() => toggleApprovalSelection(cluster.id)}
-              >
-                {selected ? "Remove from approval" : "Select for approval"}
-              </Button>
+              <Inline space="space.100" shouldWrap>
+                <Button
+                  appearance="subtle"
+                  onClick={() => setSelectedClusterId(cluster.id)}
+                >
+                  View team evidence
+                </Button>
+                <Button
+                  appearance={selected ? "default" : "primary"}
+                  isDisabled={!currentOwner}
+                  onClick={() => toggleApprovalSelection(cluster.id)}
+                >
+                  {selected ? "Remove from approval" : "Select for approval"}
+                </Button>
+              </Inline>
             </>
           ) : (
             <SectionMessage appearance="warning" title="No supported owner recommendation">
@@ -1055,7 +1072,7 @@ function App() {
               <Text>Customer issues linked: {listText(item.linkedCustomerIssueKeys)}</Text>
               {toArray(item.failedCustomerIssueLinks).length ? (
                 <SectionMessage appearance="warning" title="Some customer issue links failed">
-                  <Text>{listText(item.failedCustomerIssueLinks)}</Text>
+                  <Text>{toArray(item.failedCustomerIssueLinks).map(failedLinkText).join("; ")}</Text>
                 </SectionMessage>
               ) : null}
             </Stack>
