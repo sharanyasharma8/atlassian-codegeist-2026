@@ -14,8 +14,8 @@ This register tracks the remaining source integration, live verification, perfor
 - Current branch CI results:
   - PR #20 application tests: 77/77.
   - PR #21 application tests: 99/99; shared contract tests: 9/9.
-  - PR #23 application tests: 102/102; shared contract tests: 9/9.
-  - PR #28 application tests: 103/103; shared contract tests: 9/9.
+  - PR #23 latest head `0f0df2e`: application workflow failed at frontend ESLint because `setApprovalResult` and `setLastApprovalPayload` are undefined; shared contract tests passed 9/9. The previous head passed 102/102 application tests, but that result does not verify the latest head.
+  - PR #28 current head: application tests passed 103/103; shared contract tests passed 9/9.
 
 These branch-specific test counts must not be added together. The accepted main baseline remains 74 passing tests until the final integrated workflow passes on main.
 
