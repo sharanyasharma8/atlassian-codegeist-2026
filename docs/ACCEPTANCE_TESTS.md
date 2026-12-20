@@ -1,10 +1,30 @@
 # Acceptance test plan
 
-## Status
+## Verification status
 
-The shared contract, analysis engine, fixtures, Jira adapter, resolver handlers and manager-facing frontend are integrated into `main`. The latest Node 26 application workflow on `main` passed 73 tests with 73 passing and 0 failing, including adapter and resolver unit tests, and passed the frontend JSX build check.
+The latest accepted main baseline is commit b2838d7. Its integrated Node 26 workflow run passed 73 tests with 73 passing and 0 failing. The run also passed the frontend JSX bundle check and backend syntax checks. See [workflow run 50643854040](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50643854040).
 
-The cases below remain live Jira/Forge acceptance requirements. The repository still has no registered Forge app ID, manifest or package lock, so installation, Forge lint/deploy and live Jira writes have not been verified. Unit tests do not prove that the app has been installed on a Jira site or that the current user's Jira permissions permit the requested operations. Do not describe these acceptance cases as completed until they have been run on an installed test site.
+This is a verified baseline count for accepted main, not the final combined count for changes still under review. Update the count only after the frontend validation and approval recovery changes have been integrated and a new run on main has passed.
+
+## Test categories
+
+### Fixture testing
+
+Synthetic records under fixtures/ exercise the analysis inputs and expected scenarios. tests/fixtures.test.mjs checks fixture integrity and ground-truth separation. The expected labels are evaluation references, not application results. Fixture tests do not connect to Jira.
+
+### Unit and CI testing
+
+The accepted main baseline can be run with:
+
+    node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs
+
+The single integrated workflow is .github/workflows/app-module-tests.yml. It uses Node 26, checks module syntax, runs the contract, engine, fixture, resolver and Jira adapter test files, and checks the frontend JSX bundle when present. The workflow is the CI source of truth for the combined test count. Unit tests use controlled inputs and stubbed Jira requests; they do not prove live Forge storage behavior or a Jira installation.
+
+### Live Forge and Jira acceptance
+
+Live acceptance requires a registered Forge app, manifest and package lock, deployment, Jira Cloud installation, prepared Jira data and real user permissions. It must verify live Jira reads, approval reservation storage, issue creation, assignment, linking and recovery. These checks have not been run.
+
+Do not describe fixture tests or unit/CI tests as live Jira acceptance. See [the judge setup](JUDGE_SETUP.md) and [the live acceptance checklist](../tests/ACCEPTANCE.md).
 
 ## Test data
 
@@ -125,6 +145,11 @@ The ground-truth file is an evaluation reference only. Do not pass its expected 
 | F22 | Completed approval is submitted again | Existing result is returned without creating another issue |
 | F23 | Create request times out with an uncertain outcome | Idempotency marker is checked before any create retry |
 | F24 | Issue creation succeeds but assignment or linking fails | Created issue is preserved and only unfinished operations are retried |
+| F25 | Two managers approve the same site, target project and cluster concurrently | Only one invocation claims the active reservation and starts the Jira create path |
+| F26 | A completed approval is submitted again | The saved completed result is returned without another Jira write |
+| F27 | A create response is lost or ambiguous | The Jira marker is checked before a retry; ambiguous duplicates are surfaced for reconciliation |
+| F28 | Assignment failed after issue creation | The saved issue is reused and assignment is retried without creating another issue |
+| F29 | Some customer links failed | Existing links are retained and only missing links are retried |
 
 ## Reliability and empty states
 
