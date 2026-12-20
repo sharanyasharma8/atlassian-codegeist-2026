@@ -1271,8 +1271,6 @@ function App() {
   function renderApprovalResults() {
     if (!approvalResult) return null;
 
-    const assignmentFailures = failedResults.filter((failure) => failure.stage === "assign");
-    const linkFailures = failedResults.filter((failure) => failure.stage === "link");
     const otherFailures = failedResults.filter((failure) =>
       failure.stage !== "assign" &&
       failure.stage !== "link" &&
@@ -1383,6 +1381,8 @@ function App() {
                 )}
                 {toArray(item.linkedCustomerIssueKeys).length ? (
                   <Text>Customer issues linked: {listText(item.linkedCustomerIssueKeys)}</Text>
+                ) : item.links?.status === "in_progress" || item.links?.status === "pending" ? (
+                  <Text color="color.text.subtle">Customer issue linking is still pending; no successful links are confirmed yet.</Text>
                 ) : (
                   <Text color="color.text.subtle">No successful customer issue links were returned.</Text>
                 )}
@@ -1390,8 +1390,6 @@ function App() {
                   <SectionMessage appearance="warning" title="Some customer issue links failed">
                     <Text>{operation.linkFailures.map(failedLinkText).join("; ")}</Text>
                   </SectionMessage>
-                ) : item.links?.status === "in_progress" || item.links?.status === "pending" ? (
-                  <Text color="color.text.subtle">Customer issue linking is still pending.</Text>
                 ) : null}
               </Stack>
             </Box>
@@ -1422,28 +1420,6 @@ function App() {
         {approvalView.malformedCreatedResults ? (
           <SectionMessage appearance="error" title="Incomplete issue result">
             <Text>{approvalView.malformedCreatedResults} created-result entr{approvalView.malformedCreatedResults === 1 ? "y is" : "ies are"} missing a Jira issue key and cannot be shown as a completed issue.</Text>
-          </SectionMessage>
-        ) : null}
-        {assignmentFailures.length ? (
-          <SectionMessage appearance="error" title="Assignment failures">
-            <Stack space="space.050">
-              {assignmentFailures.map((failure, index) => (
-                <Text key={(failure.clusterId || "unknown") + "-assign-" + index}>
-                  {failure.clusterId}: {failure.message || failure.code || "Assignment did not complete."}
-                </Text>
-              ))}
-            </Stack>
-          </SectionMessage>
-        ) : null}
-        {linkFailures.length ? (
-          <SectionMessage appearance="warning" title="Customer issue link failures">
-            <Stack space="space.050">
-              {linkFailures.map((failure, index) => (
-                <Text key={(failure.clusterId || "unknown") + "-link-" + index}>
-                  {failure.clusterId}{failure.customerIssueKey ? " / " + failure.customerIssueKey : ""}: {failure.message || failure.code || "Customer issue link did not complete."}
-                </Text>
-              ))}
-            </Stack>
           </SectionMessage>
         ) : null}
         {otherFailures.map((failure, index) => (
