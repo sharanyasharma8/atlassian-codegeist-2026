@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import ForgeReconciler, {
   Box,
   Button,
@@ -247,6 +247,8 @@ function App() {
   const [assignableUsers, setAssignableUsers] = useState([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [usersError, setUsersError] = useState("");
+  const [usersTruncated, setUsersTruncated] = useState(false);
+  const [userWarnings, setUserWarnings] = useState([]);
 
   const [analysis, setAnalysis] = useState(null);
   const [analysisLoading, setAnalysisLoading] = useState(false);
@@ -260,9 +262,13 @@ function App() {
 
   const [issueTypeId, setIssueTypeId] = useState("");
   const [linkTypeName, setLinkTypeName] = useState("");
-  const [creationMetadata, setCreationMetadata] = useState({ issueTypes: [], linkTypes: [], truncated: false, warnings: [] });
+  const [creationMetadata, setCreationMetadata] = useState({ issueTypes: [], linkTypes: [] });
   const [creationMetadataLoading, setCreationMetadataLoading] = useState(false);
   const [creationMetadataError, setCreationMetadataError] = useState("");
+  const [creationMetadataProjectKey, setCreationMetadataProjectKey] = useState("");
+
+  const analysisRequestRef = useRef(0);
+  const approvalInFlightRef = useRef(false);
 
   const [approvalLoading, setApprovalLoading] = useState(false);
   const [approvalError, setApprovalError] = useState("");
@@ -277,7 +283,10 @@ function App() {
     invoke("getProjectOptions", { query: "" })
       .then((result) => {
         if (!active) return;
-        setProjects(toArray(result?.projects));
+        if (!Array.isArray(result?.projects)) {
+          throw new Error("The Jira project response did not contain a project list.");
+        }
+        setProjects(result.projects);
       })
       .catch((error) => {
         if (!active) return;
@@ -296,25 +305,34 @@ function App() {
   useEffect(() => {
     let active = true;
 
+    setAssignableUsers([]);
+    setUsersError("");
+    setUsersTruncated(false);
+    setUserWarnings([]);
+
     if (!engineeringProjectKey) {
-      setAssignableUsers([]);
-      setUsersError("");
+      setUsersLoading(false);
       return () => {
         active = false;
       };
     }
 
     setUsersLoading(true);
-    setUsersError("");
-
     invoke("getAssignableUsers", { projectKey: engineeringProjectKey, query: "" })
       .then((result) => {
         if (!active) return;
-        setAssignableUsers(toArray(result?.users).filter((user) => user.active !== false));
+        if (!Array.isArray(result?.users) || typeof result.truncated !== "boolean" || !Array.isArray(result.warnings)) {
+          throw new Error("The assignable-user response did not match the shared contract.");
+        }
+        setAssignableUsers(result.users.filter((user) => user?.active !== false));
+        setUsersTruncated(result.truncated);
+        setUserWarnings(result.warnings);
       })
       .catch((error) => {
         if (!active) return;
         setAssignableUsers([]);
+        setUsersTruncated(false);
+        setUserWarnings([]);
         setUsersError(error?.message || "Unable to load users assignable in the selected engineering project.");
       })
       .finally(() => {
@@ -329,38 +347,35 @@ function App() {
   useEffect(() => {
     let active = true;
 
+    setCreationMetadataProjectKey("");
+    setCreationMetadata({ issueTypes: [], linkTypes: [] });
+    setIssueTypeId("");
+    setLinkTypeName("");
+    setCreationMetadataError("");
+
     if (!engineeringProjectKey) {
-      setCreationMetadata({ issueTypes: [], linkTypes: [], truncated: false, warnings: [] });
-      setIssueTypeId("");
-      setLinkTypeName("");
-      setCreationMetadataError("");
+      setCreationMetadataLoading(false);
       return () => {
         active = false;
       };
     }
 
     setCreationMetadataLoading(true);
-    setCreationMetadataError("");
-    setCreationMetadata({ issueTypes: [], linkTypes: [], truncated: false, warnings: [] });
-    setIssueTypeId("");
-    setLinkTypeName("");
-
     invoke("getProjectCreationMetadata", { projectKey: engineeringProjectKey })
       .then((result) => {
         if (!active) return;
-        const issueTypes = toArray(result?.issueTypes);
-        const linkTypes = toArray(result?.linkTypes);
-        setCreationMetadata({
-          issueTypes,
-          linkTypes,
-          truncated: Boolean(result?.truncated),
-          warnings: toArray(result?.warnings)
-        });
-        if (issueTypes.length === 1) setIssueTypeId(issueTypes[0].id);
-        if (linkTypes.length === 1) setLinkTypeName(linkTypes[0].name);
+        if (!Array.isArray(result?.issueTypes) || !Array.isArray(result?.linkTypes)) {
+          throw new Error("The Jira creation metadata response did not match the shared contract.");
+        }
+        const issueTypes = result.issueTypes.filter((item) => item && item.id != null && item.name);
+        const linkTypes = result.linkTypes.filter((item) => item && item.name);
+        setCreationMetadata({ issueTypes, linkTypes });
+        setCreationMetadataProjectKey(engineeringProjectKey);
       })
       .catch((error) => {
         if (!active) return;
+        setCreationMetadata({ issueTypes: [], linkTypes: [] });
+        setCreationMetadataProjectKey("");
         setCreationMetadataError(error?.message || "Unable to load issue creation metadata for this project.");
       })
       .finally(() => {
@@ -379,6 +394,14 @@ function App() {
   );
 
   const selectedCluster = clusters.find((cluster) => cluster.id === selectedClusterId) ?? null;
+  const analysisComplete = analysis?.coverage?.analysisComplete === true;
+
+  function displayedCoverageStatus(cluster) {
+    if (!analysisComplete && cluster?.coverageStatus === COVERAGE_STATUS.UNCOVERED) {
+      return COVERAGE_STATUS.INCOMPLETE;
+    }
+    return cluster?.coverageStatus;
+  }
 
   const coverageCounts = useMemo(() => {
     const counts = {
@@ -390,7 +413,7 @@ function App() {
     };
 
     for (const cluster of clusters) {
-      switch (cluster.coverageStatus) {
+      switch (displayedCoverageStatus(cluster)) {
         case COVERAGE_STATUS.CONFIRMED:
           counts.confirmed += 1;
           break;
@@ -412,7 +435,7 @@ function App() {
     }
 
     return counts;
-  }, [clusters]);
+  }, [analysis, clusters]);
 
   const recommendationsByCluster = useMemo(() => {
     return Object.fromEntries(
@@ -421,18 +444,18 @@ function App() {
   }, [analysis]);
 
   const eligibleClusters = useMemo(() => {
-    if (!analysis?.coverage?.analysisComplete) return [];
+    if (!analysisComplete) return [];
 
     return clusters.filter((cluster) => {
       const recommendation = recommendationsByCluster[cluster.id];
       return (
-        cluster.coverageStatus === COVERAGE_STATUS.UNCOVERED &&
-        cluster.ticketCount >= 2 &&
+        displayedCoverageStatus(cluster) === COVERAGE_STATUS.UNCOVERED &&
+        Number(cluster.ticketCount ?? toArray(cluster.customerIssueKeys).length) >= 2 &&
         recommendation?.evidenceStatus === "supported" &&
         Boolean(recommendation?.chosenDeveloper?.accountId)
       );
     });
-  }, [analysis, clusters, recommendationsByCluster]);
+  }, [analysis, analysisComplete, clusters, recommendationsByCluster]);
 
   const selectedApprovalClusters = eligibleClusters.filter((cluster) =>
     selectedForApproval.includes(cluster.id)
@@ -442,20 +465,29 @@ function App() {
     label: project.name + " (" + project.key + ")",
     value: project.key
   }));
-  const assignableUserOptions = assignableUsers.map((user) => ({
-    label: user.displayName,
-    value: user.accountId
-  }));
+  const assignableUserOptions = assignableUsers
+    .filter((user) => user?.accountId && user?.displayName)
+    .map((user) => ({
+      label: user.displayName,
+      value: user.accountId
+    }));
   const issueTypeOptions = creationMetadata.issueTypes.map((item) => ({
     label: item.name,
-    value: item.id
+    value: String(item.id)
   }));
   const linkTypeOptions = creationMetadata.linkTypes.map((item) => ({
-    label: item.name + (item.inward && item.outward ? " (" + item.inward + " / " + item.outward + ")" : ""),
+    label: item.name,
     value: item.name
   }));
+  const creationMetadataCurrent =
+    Boolean(engineeringProjectKey) &&
+    creationMetadataProjectKey === engineeringProjectKey &&
+    !creationMetadataLoading &&
+    !creationMetadataError;
 
   function resetAnalysis() {
+    analysisRequestRef.current += 1;
+    setAnalysisLoading(false);
     setAnalysis(null);
     setAnalysisError("");
     setSelectedClusterId("");
@@ -473,11 +505,23 @@ function App() {
       setAnalysisError("Select both a customer project and an engineering project before analysing.");
       return;
     }
+    if (customerProjectKey === engineeringProjectKey) {
+      setAnalysisError("Choose different customer and engineering projects.");
+      return;
+    }
+    if (analysisLoading) return;
 
+    const requestId = ++analysisRequestRef.current;
     setAnalysisLoading(true);
     setAnalysisError("");
+    setAnalysis(null);
+    setSelectedClusterId("");
+    setOwners({});
+    setSummaries({});
+    setSelectedForApproval([]);
     setApprovalResult(null);
     setApprovalError("");
+    setLastApprovalPayload(null);
 
     try {
       const result = await invoke("getDashboardData", {
@@ -487,30 +531,46 @@ function App() {
         lookbackDays
       });
 
-      if (!result || !Array.isArray(result.clusters)) {
-        throw new Error("The analysis response did not contain a valid cluster list.");
+      if (requestId !== analysisRequestRef.current) return;
+      if (
+        !result ||
+        typeof result.analysisId !== "string" ||
+        !result.analysisId ||
+        !result.scope ||
+        result.scope.targetProjectKey !== engineeringProjectKey ||
+        !result.coverage ||
+        typeof result.coverage.analysisComplete !== "boolean" ||
+        !Array.isArray(result.clusters) ||
+        !Array.isArray(result.developerSummaries) ||
+        !Array.isArray(result.recommendations)
+      ) {
+        throw new Error("The analysis response did not match the shared dashboard contract.");
       }
 
       setAnalysis(result);
       setSelectedClusterId(result.clusters[0]?.id ?? "");
       setOwners(
         Object.fromEntries(
-          toArray(result.recommendations)
-            .filter((item) => item.chosenDeveloper?.accountId)
+          result.recommendations
+            .filter((item) => item?.chosenDeveloper?.accountId)
             .map((item) => [item.clusterId, item.chosenDeveloper.accountId])
         )
       );
       setSummaries(
         Object.fromEntries(
-          result.clusters.map((cluster) => [cluster.id, issueSummaryFor(cluster)])
+          result.clusters
+            .filter((cluster) => cluster?.id)
+            .map((cluster) => [cluster.id, issueSummaryFor(cluster)])
         )
       );
       setSelectedForApproval([]);
       setStage(0);
     } catch (error) {
-      setAnalysisError(error?.message || "Analysis failed. Check project permissions and try again.");
+      if (requestId === analysisRequestRef.current) {
+        setAnalysisError(error?.message || "Analysis failed. Check project permissions and try again.");
+      }
     } finally {
-      setAnalysisLoading(false);
+      if (requestId === analysisRequestRef.current) setAnalysisLoading(false);
     }
   }
 
@@ -548,12 +608,19 @@ function App() {
   function validateReview() {
     if (approvalResult) return "This approval has already been submitted. Use Retry unfinished operations if any operation failed, or run a new analysis.";
     if (!analysis?.analysisId) return "The analysis snapshot is missing. Run the analysis again.";
-    if (!analysis?.coverage?.analysisComplete) return "The analysis is incomplete. New engineering issues cannot be approved from incomplete results.";
+    if (!analysisComplete) return "The analysis is incomplete. New engineering issues cannot be approved from incomplete results.";
+    if (analysis.scope?.targetProjectKey !== engineeringProjectKey) return "The selected engineering project no longer matches this analysis. Run the analysis again.";
     if (!selectedApprovalClusters.length) return "Select at least one uncovered cluster with a supported owner recommendation.";
-    if (creationMetadataLoading) return "Wait for Jira issue creation metadata to finish loading.";
-    if (creationMetadataError || creationMetadata.truncated) return creationMetadataError || "Jira issue creation metadata is incomplete. Refresh before approval.";
-    if (!issueTypeId) return "Select an issue type available in the target project.";
-    if (!linkTypeName) return "Select an issue link type configured on this Jira site.";
+    if (creationMetadataLoading || creationMetadataProjectKey !== engineeringProjectKey) {
+      return "Wait for Jira issue and link types to load for the selected engineering project.";
+    }
+    if (creationMetadataError) return "Jira issue and link types could not be loaded. Resolve the error before approving changes.";
+    if (!issueTypes.some((item) => String(item.id) === issueTypeId)) {
+      return "Select an issue type returned by Jira for the selected project.";
+    }
+    if (!linkTypes.some((item) => item.name === linkTypeName)) {
+      return "Select a link type returned by this Jira site.";
+    }
     for (const cluster of selectedApprovalClusters) {
       if (!selectedOwner(cluster)) return "Select a developer for " + cluster.title + ".";
       if (!(summaries[cluster.id] ?? issueSummaryFor(cluster)).trim()) return "Enter an issue summary for " + cluster.title + ".";
@@ -562,22 +629,29 @@ function App() {
   }
 
   async function submitApproval(payload, isRetry = false) {
+    if (approvalInFlightRef.current) return;
+    approvalInFlightRef.current = true;
     setApprovalLoading(true);
     setApprovalError("");
 
     try {
       const result = await invoke("approveRecommendations", payload);
-      setApprovalResult(result ?? { created: [], failures: [] });
+      if (!result || !Array.isArray(result.created) || !Array.isArray(result.failures)) {
+        throw new Error("The approval response did not contain the required created and failures results.");
+      }
+      setApprovalResult(result);
       setLastApprovalPayload(payload);
       if (!isRetry) setStage(3);
     } catch (error) {
       setApprovalError(error?.message || "The Jira operation failed. Review the error and try again.");
     } finally {
+      approvalInFlightRef.current = false;
       setApprovalLoading(false);
     }
   }
 
   async function confirmApproval() {
+    if (approvalInFlightRef.current) return;
     const validationError = validateReview();
     if (validationError) {
       setApprovalError(validationError);
@@ -598,7 +672,9 @@ function App() {
   const engineeringProjectName = getProjectOption(projects, engineeringProjectKey)?.label ?? engineeringProjectKey;
   const coverage = analysis?.coverage ?? {};
   const warnings = toArray(coverage.warnings);
-  const createdResults = toArray(approvalResult?.created);
+  const createdEntries = toArray(approvalResult?.created);
+  const createdResults = createdEntries.filter((item) => item && typeof item.issueKey === "string" && item.issueKey);
+  const malformedCreatedResults = createdEntries.length - createdResults.length;
   const failedResults = toArray(approvalResult?.failures);
   const hasRetryableFailures = failedResults.length > 0 ||
     createdResults.some((item) => toArray(item.failedCustomerIssueLinks).length > 0);
@@ -690,11 +766,16 @@ function App() {
                 </Field>
               </Box>
             </Inline>
+            {customerProjectKey && customerProjectKey === engineeringProjectKey ? (
+              <SectionMessage appearance="warning" title="Choose two different projects">
+                <Text>The customer and engineering project selections cannot overlap.</Text>
+              </SectionMessage>
+            ) : null}
             <Inline alignBlock="center" space="space.150">
               <Button
                 appearance="primary"
                 onClick={runAnalysis}
-                isDisabled={projectsLoading || analysisLoading || !customerProjectKey || !engineeringProjectKey}
+                isDisabled={projectsLoading || analysisLoading || !customerProjectKey || !engineeringProjectKey || customerProjectKey === engineeringProjectKey}
               >
                 Analyse
               </Button>
@@ -739,6 +820,8 @@ function App() {
               <Metric label="Confirmed links" value={coverageCounts.confirmed} />
               <Metric label="Possible matches" value={coverageCounts.possible} />
               <Metric label="No matching work found" value={coverageCounts.uncovered} />
+              <Metric label="Insufficient evidence" value={coverageCounts.insufficient} />
+              <Metric label="Incomplete clusters" value={coverageCounts.incomplete} />
             </Inline>
             <Box xcss={cardStyles}>
               <Stack space="space.100">
@@ -797,7 +880,7 @@ function App() {
         <Stack space="space.200">
           <Inline alignBlock="center" spread="space-between" shouldWrap>
             <Heading size="medium">{cluster.title || "Untitled problem cluster"}</Heading>
-            <CoverageLozenge status={cluster.coverageStatus} />
+            <CoverageLozenge status={displayedCoverageStatus(cluster)} />
           </Inline>
           <Text>{cluster.clusterExplanation || "No cluster explanation was supplied."}</Text>
           <Inline space="space.200" shouldWrap>
@@ -849,8 +932,13 @@ function App() {
                     </Inline>
                     <Text>{item.summary || "No engineering issue summary returned."}</Text>
                     <Text color="color.text.subtle">Shared terms: {listText(item.sharedTerms)}</Text>
-                    {item.similarity !== undefined ? (
-                      <Text color="color.text.subtle">Text similarity: {Number(item.similarity).toFixed(3)}</Text>
+                    {item.averageSimilarity !== undefined ? (
+                      <Text color="color.text.subtle">
+                        Average text similarity: {Number(item.averageSimilarity).toFixed(3)}
+                        {item.minimumSimilarity !== undefined
+                          ? ". Minimum: " + Number(item.minimumSimilarity).toFixed(3)
+                          : ""}
+                      </Text>
                     ) : null}
                   </Stack>
                 </Box>
@@ -861,11 +949,21 @@ function App() {
             </Stack>
           ) : null}
 
-          {!confirmed.length && !possible.length ? (
+          {!analysisComplete && displayedCoverageStatus(cluster) === COVERAGE_STATUS.INCOMPLETE ? (
+            <SectionMessage appearance="warning" title="Coverage is incomplete">
+              <Text>This cluster cannot be treated as uncovered because one or more selected Jira data sources were incomplete.</Text>
+            </SectionMessage>
+          ) : null}
+          {!analysisComplete && possible.length ? (
+            <SectionMessage appearance="warning" title="Possible matches may be incomplete">
+              <Text>Some selected Jira data could not be fully read, so additional engineering matches may be missing.</Text>
+            </SectionMessage>
+          ) : null}
+          {!confirmed.length && !possible.length && displayedCoverageStatus(cluster) !== COVERAGE_STATUS.INCOMPLETE ? (
             <SectionMessage
-              appearance={cluster.coverageStatus === COVERAGE_STATUS.UNCOVERED ? "warning" : "information"}
+              appearance={displayedCoverageStatus(cluster) === COVERAGE_STATUS.UNCOVERED ? "warning" : "information"}
               title={
-                cluster.coverageStatus === COVERAGE_STATUS.UNCOVERED
+                displayedCoverageStatus(cluster) === COVERAGE_STATUS.UNCOVERED
                   ? "No matching engineering work found in the analysed data"
                   : "No confirmed or possible engineering issue is available"
               }
@@ -900,6 +998,7 @@ function App() {
               <ClusterCard
                 key={cluster.id}
                 cluster={cluster}
+                coverageStatus={displayedCoverageStatus(cluster)}
                 selected={cluster.id === selectedClusterId}
                 onSelect={() => setSelectedClusterId(cluster.id)}
               />
@@ -1031,15 +1130,15 @@ function App() {
 
   function renderAllocations() {
     const uncoveredClusters = clusters.filter(
-      (cluster) => cluster.coverageStatus === COVERAGE_STATUS.UNCOVERED
+      (cluster) => displayedCoverageStatus(cluster) === COVERAGE_STATUS.UNCOVERED
     );
 
     return (
       <Stack space="space.200">
         <Heading size="medium">Review allocations</Heading>
-        {!analysis?.coverage?.analysisComplete ? (
+        {!analysisComplete ? (
           <SectionMessage appearance="warning" title="Allocation is disabled">
-            <Text>Complete analysis coverage is required before uncovered clusters can receive owner recommendations.</Text>
+            <Text>Complete analysis coverage is required before uncovered clusters can receive owner recommendations. Any raw no-match result is shown as incomplete until coverage is complete.</Text>
           </SectionMessage>
         ) : null}
         {usersError ? (
@@ -1052,6 +1151,18 @@ function App() {
             <Spinner label="Loading assignable developers" />
             <Text>Loading users assignable in {engineeringProjectKey}.</Text>
           </Inline>
+        ) : null}
+        {usersTruncated || userWarnings.length ? (
+          <SectionMessage appearance="warning" title={usersTruncated ? "Assignable developer list is incomplete" : "Assignable user lookup warning"}>
+            <Stack space="space.050">
+              {usersTruncated ? (
+                <Text>Jira reached the user lookup limit. The displayed developers are not exhaustive, so absence from this list does not mean a person is not assignable.</Text>
+              ) : null}
+              {userWarnings.map((warning, index) => (
+                <Text key={index}>{typeof warning === "string" ? warning : JSON.stringify(warning)}</Text>
+              ))}
+            </Stack>
+          </SectionMessage>
         ) : null}
         {!usersLoading && !usersError && engineeringProjectKey && !assignableUsers.length ? (
           <SectionMessage appearance="warning" title="No assignable developers found">
@@ -1067,7 +1178,7 @@ function App() {
             {uncoveredClusters.map(renderAllocationCard)}
           </Stack>
         )}
-        {selectedCluster && selectedCluster.coverageStatus === COVERAGE_STATUS.UNCOVERED
+        {selectedCluster && displayedCoverageStatus(selectedCluster) === COVERAGE_STATUS.UNCOVERED
           ? renderTeamEvidence(selectedCluster)
           : null}
         <Inline spread="space-between">
@@ -1126,8 +1237,12 @@ function App() {
               {item.issueUrl ? <Link href={item.issueUrl} openNewTab>Open {item.issueKey}</Link> : null}
               {assignmentFailed ? (
                 <Lozenge appearance="removed">Assignment failed</Lozenge>
-              ) : (
+              ) : item.assigneeAccountId ? (
                 <Text>Assigned to: {developerName(assignableUsers, item.assigneeAccountId)}</Text>
+              ) : (
+                <SectionMessage appearance="warning" title="Assignment not confirmed">
+                  <Text>The resolver returned the created issue but did not confirm its assignee.</Text>
+                </SectionMessage>
               )}
               <Text>Customer issues linked: {listText(item.linkedCustomerIssueKeys)}</Text>
               {toArray(item.failedCustomerIssueLinks).length ? (
@@ -1139,6 +1254,11 @@ function App() {
           </Box>
           );
         })}
+        {malformedCreatedResults ? (
+          <SectionMessage appearance="error" title="Incomplete issue creation result">
+            <Text>{malformedCreatedResults} created-result entr{malformedCreatedResults === 1 ? "y is" : "ies are"} missing a Jira issue key and cannot be shown as successful.</Text>
+          </SectionMessage>
+        ) : null}
         {failedResults.map((failure, index) => (
           <SectionMessage
             appearance="error"
@@ -1188,6 +1308,27 @@ function App() {
           <Stack space="space.150">
             <Heading size="small">Write configuration</Heading>
             <Text>Target project: {engineeringProjectName}</Text>
+            {engineeringProjectKey && creationMetadataLoading ? (
+              <Inline alignBlock="center" space="space.100">
+                <Spinner label="Loading Jira creation options" />
+                <Text>Loading issue types and link types for {engineeringProjectKey}.</Text>
+              </Inline>
+            ) : null}
+            {creationMetadataError ? (
+              <SectionMessage appearance="error" title="Jira creation options could not be loaded">
+                <Text>{creationMetadataError}</Text>
+              </SectionMessage>
+            ) : null}
+            {creationMetadataCurrent && !issueTypeOptions.length ? (
+              <SectionMessage appearance="warning" title="No issue types are available">
+                <Text>Jira did not return an issue type available for creation in this project. Approval is disabled.</Text>
+              </SectionMessage>
+            ) : null}
+            {creationMetadataCurrent && !linkTypeOptions.length ? (
+              <SectionMessage appearance="warning" title="No link types are configured">
+                <Text>Jira did not return a configured link type. Approval is disabled.</Text>
+              </SectionMessage>
+            ) : null}
             <Stack space="space.050">
               <Label labelFor="jira-issue-type">Jira issue type</Label>
               <Select
@@ -1196,7 +1337,7 @@ function App() {
                 value={issueTypeOptions.find((option) => option.value === issueTypeId) ?? null}
                 onChange={(option) => setIssueTypeId(option?.value ?? "")}
                 placeholder={creationMetadataLoading ? "Loading issue types" : "Select an issue type"}
-                isDisabled={creationMetadataLoading || Boolean(creationMetadataError) || creationMetadata.truncated}
+                isDisabled={!creationMetadataCurrent || !issueTypeOptions.length || approvalLoading}
                 isSearchable
               />
               <Text color="color.text.subtle">Only issue types available for creation in the selected engineering project are shown.</Text>
@@ -1209,21 +1350,11 @@ function App() {
                 value={linkTypeOptions.find((option) => option.value === linkTypeName) ?? null}
                 onChange={(option) => setLinkTypeName(option?.value ?? "")}
                 placeholder={creationMetadataLoading ? "Loading link types" : "Select a link type"}
-                isDisabled={creationMetadataLoading || Boolean(creationMetadataError)}
-                isSearchable
+                isDisabled={!creationMetadataCurrent || !linkTypeOptions.length || approvalLoading}
+                isSearchable={false}
               />
               <Text color="color.text.subtle">The selected relationship records a Jira link; it does not imply resolution.</Text>
             </Stack>
-            {creationMetadataError ? (
-              <SectionMessage appearance="error" title="Jira creation options could not be loaded">
-                <Text>{creationMetadataError}</Text>
-              </SectionMessage>
-            ) : null}
-            {creationMetadata.truncated ? (
-              <SectionMessage appearance="warning" title="Jira creation options are incomplete">
-                <Text>Refresh project metadata before approving any changes.</Text>
-              </SectionMessage>
-            ) : null}
           </Stack>
         </Box>
 
