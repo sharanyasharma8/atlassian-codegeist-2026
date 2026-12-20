@@ -472,7 +472,8 @@ export function matchEngineeringCoverage(
   assertUniqueIssueKeys(customerIssues, "customerIssues");
   assertUniqueIssueKeys(engineeringIssues, "engineeringIssues");
 
-  const options = { ...DEFAULTS, ...suppliedOptions };
+  const options = resolveOptions(suppliedOptions);
+  if (!Array.isArray(clusters)) throw new TypeError("clusters must be an array.");
   const customerByKey = new Map(customerIssues.map((issue) => [issue.key, issue]));
   const engineeringByKey = new Map(engineeringIssues.map((issue) => [issue.key, issue]));
   const textModel = createTfidfModel([...customerIssues, ...engineeringIssues]);
@@ -682,7 +683,7 @@ export function buildDeveloperSummaries({
     throw new TypeError("asOf must be a valid YYYY-MM-DD date.");
   }
 
-  const options = { ...DEFAULTS, ...suppliedOptions };
+  const options = resolveOptions(suppliedOptions);
   const developerIds = new Set();
 
   for (const developer of developers) {
@@ -906,9 +907,28 @@ export function recommendDevelopers(clusters, developerSummaries) {
 }
 
 export function analyzeEngineeringFlow(input, suppliedOptions = {}) {
-  const customerIssues = input.customerIssues ?? [];
-  const engineeringIssues = input.engineeringIssues ?? [];
-  const historicalIssues = input.historicalIssues ?? [];
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    throw new TypeError("input must be an object.");
+  }
+
+  for (const field of [
+    "customerIssues",
+    "engineeringIssues",
+    "historicalIssues",
+    "activeWorkIssues",
+    "developers"
+  ]) {
+    if (!Array.isArray(input[field])) {
+      throw new TypeError("input." + field + " must be an array.");
+    }
+  }
+  if (!validDateOnly(input.asOf)) {
+    throw new TypeError("input.asOf must be a valid YYYY-MM-DD date.");
+  }
+
+  const customerIssues = input.customerIssues;
+  const engineeringIssues = input.engineeringIssues;
+  const historicalIssues = input.historicalIssues;
 
   const clusters = clusterCustomerIssues(customerIssues, suppliedOptions);
   const coveredClusters = matchEngineeringCoverage(
@@ -918,8 +938,8 @@ export function analyzeEngineeringFlow(input, suppliedOptions = {}) {
     suppliedOptions
   );
   const developerSummaries = buildDeveloperSummaries({
-    developers: input.developers ?? [],
-    activeWorkIssues: input.activeWorkIssues ?? [],
+    developers: input.developers,
+    activeWorkIssues: input.activeWorkIssues,
     historicalIssues,
     customerIssues,
     clusters: coveredClusters,

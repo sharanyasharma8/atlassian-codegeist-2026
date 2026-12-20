@@ -576,6 +576,197 @@ test("synthetic assignment and workload fixtures return raw evidence only", asyn
   }
 });
 
+
+test("older unresolved engineering issues remain possible coverage candidates", () => {
+  const customer = [
+    makeIssue("CUST-OLD-1", "Inventory sync leaves warehouse stock stale", "Warehouse stock does not refresh after inventory synchronization."),
+    makeIssue("CUST-OLD-2", "Warehouse stock remains stale after inventory sync", "Inventory synchronization completes before stock values refresh.")
+  ];
+  const olderUnresolvedEngineeringIssue = makeIssue(
+    "ENG-OLD-1",
+    "Inventory sync does not refresh warehouse stock",
+    "Warehouse stock remains stale after the inventory connector completes.",
+    {
+      createdAt: "2024-01-10T09:00:00.000Z",
+      statusCategoryKey: "indeterminate",
+      resolution: null
+    }
+  );
+  const clusters = clusterCustomerIssues(customer);
+  const results = matchEngineeringCoverage(
+    clusters,
+    customer,
+    [olderUnresolvedEngineeringIssue]
+  );
+
+  assert.equal(results[0].coverageStatus, "possible");
+  assert.deepEqual(
+    results[0].possibleEngineeringMatches.map((item) => item.issueKey),
+    ["ENG-OLD-1"]
+  );
+  assert.deepEqual(results[0].confirmedEngineeringLinks, []);
+});
+
+test("confirmed Jira links are never conflated with separate text candidates", () => {
+  const customer = [
+    makeIssue("CUST-LINK-1", "Inventory sync leaves warehouse stock stale", "Warehouse stock does not refresh after inventory synchronization.", {
+      issueLinks: [{ issueKey: "ENG-LINKED", linkType: "relates to" }]
+    }),
+    makeIssue("CUST-LINK-2", "Warehouse stock remains stale after inventory sync", "Inventory synchronization completes before stock values refresh.")
+  ];
+  const engineering = [
+    makeIssue("ENG-LINKED", "Inventory sync does not refresh warehouse stock", "Warehouse stock remains stale after the inventory connector completes."),
+    makeIssue("ENG-TEXT", "Warehouse inventory sync leaves stock stale", "Inventory synchronization does not refresh warehouse stock values.")
+  ];
+
+  const results = matchEngineeringCoverage(
+    clusterCustomerIssues(customer),
+    customer,
+    engineering
+  );
+  const result = results[0];
+
+  assert.equal(result.coverageStatus, "confirmed");
+  assert.deepEqual(
+    result.confirmedEngineeringLinks.map((item) => item.issueKey),
+    ["ENG-LINKED"]
+  );
+  assert.deepEqual(result.possibleEngineeringMatches, []);
+  assert.equal(
+    result.confirmedEngineeringLinks.some((item) => item.issueKey === "ENG-TEXT"),
+    false
+  );
+});
+
+test("missing required analysis collections fail closed instead of implying no coverage", () => {
+  const customer = [
+    makeIssue("CUST-MISSING-1", "Payment retry creates duplicate authorization", "The payment provider records two authorizations for one order."),
+    makeIssue("CUST-MISSING-2", "Duplicate card authorization after checkout retry", "One checkout attempt produces two authorization records.")
+  ];
+  const historical = [
+    makeIssue("ENG-HIST-MISSING", "Payment retry idempotency", "Prevent duplicate payment authorization after checkout retry.", {
+      statusCategoryKey: "done",
+      resolution: "Done",
+      assignedAccountIds: ["dev-a"]
+    })
+  ];
+
+  assert.throws(() => analyzeEngineeringFlow({
+    customerIssues: customer,
+    historicalIssues: historical,
+    activeWorkIssues: [],
+    developers: [{ accountId: "dev-a", displayName: "Asha" }],
+    asOf: "2026-12-20"
+  }), /input\.engineeringIssues must be an array/u);
+
+  assert.throws(() => analyzeEngineeringFlow(null), /input must be an object/u);
+  assert.throws(() => analyzeEngineeringFlow({
+    customerIssues: customer,
+    engineeringIssues: [],
+    historicalIssues: [],
+    activeWorkIssues: null,
+    developers: [],
+    asOf: "2026-12-20"
+  }), /input\.activeWorkIssues must be an array/u);
+});
+
+test("coverage and developer-summary helpers validate all analysis thresholds", () => {
+  const customer = [
+    makeIssue("CUST-OPTIONS-1", "Inventory sync leaves warehouse stock stale", "Warehouse stock does not refresh after inventory synchronization."),
+    makeIssue("CUST-OPTIONS-2", "Warehouse stock remains stale after inventory sync", "Inventory synchronization completes before stock values refresh.")
+  ];
+  const clusters = clusterCustomerIssues(customer);
+
+  assert.throws(() => matchEngineeringCoverage(
+    clusters,
+    customer,
+    [],
+    { coverageSimilarityThreshold: -0.01 }
+  ), RangeError);
+
+  assert.throws(() => buildDeveloperSummaries({
+    developers: [],
+    activeWorkIssues: [],
+    historicalIssues: [],
+    customerIssues: [],
+    clusters: [],
+    asOf: "2026-12-20"
+  }, { historicalSimilarityThreshold: 1.01 }), RangeError);
+});
+
+test("recommendation explanations preserve evidence and workload limits", () => {
+  const customer = [
+    makeIssue("CUST-EVIDENCE-1", "Payment retry creates duplicate authorization", "Duplicate payment authorization after checkout retry."),
+    makeIssue("CUST-EVIDENCE-2", "Duplicate card authorization after retry", "Payment provider records two authorization attempts.")
+  ];
+  const clusters = matchEngineeringCoverage(
+    clusterCustomerIssues(customer),
+    customer,
+    []
+  );
+  const historical = [
+    makeIssue("ENG-EVIDENCE", "Payment retry idempotency", "Prevent duplicate payment authorization after checkout retry.", {
+      statusCategoryKey: "done",
+      resolution: "Done",
+      assignedAccountIds: ["dev-a"]
+    })
+  ];
+  const summaries = buildDeveloperSummaries({
+    developers: [{ accountId: "dev-a", displayName: "Asha" }],
+    activeWorkIssues: [
+      makeIssue("ENG-ACTIVE", "Unrelated maintenance", "Routine maintenance.", {
+        assigneeAccountId: "dev-a"
+      })
+    ],
+    historicalIssues: historical,
+    customerIssues: customer,
+    clusters,
+    asOf: "2026-12-20"
+  });
+  const recommendation = recommendDevelopers(clusters, summaries)[0];
+
+  assert.equal(recommendation.evidenceStatus, "supported");
+  assert.match(recommendation.explanation, /evidence of previous involvement, not proof of expertise/u);
+  assert.match(recommendation.explanation, /do not measure availability/u);
+  assert.equal(recommendation.workloadIndicators.openAssignedIssueCount, 1);
+  assert.equal("expertiseScore" in recommendation, false);
+  assert.equal("availabilityScore" in recommendation, false);
+});
+
+test("identical normalized inputs produce identical clusters and recommendations", () => {
+  const customerIssues = [
+    makeIssue("CUST-DETERMINISTIC-1", "Payment retry creates duplicate authorization", "Duplicate payment authorization after checkout retry."),
+    makeIssue("CUST-DETERMINISTIC-2", "Duplicate card authorization after retry", "Payment provider records two authorization attempts.")
+  ];
+  const input = {
+    customerIssues,
+    engineeringIssues: [],
+    historicalIssues: [
+      makeIssue("ENG-DETERMINISTIC", "Payment retry idempotency", "Prevent duplicate payment authorization after checkout retry.", {
+        statusCategoryKey: "done",
+        resolution: "Done",
+        assignedAccountIds: ["dev-b", "dev-a"]
+      })
+    ],
+    activeWorkIssues: [
+      makeIssue("ENG-WORK-A", "Maintenance task", "Routine maintenance.", { assigneeAccountId: "dev-a" }),
+      makeIssue("ENG-WORK-B", "Support task", "Routine support.", { assigneeAccountId: "dev-b" })
+    ],
+    developers: [
+      { accountId: "dev-b", displayName: "Ravi" },
+      { accountId: "dev-a", displayName: "Asha" }
+    ],
+    asOf: "2026-12-20"
+  };
+
+  const first = analyzeEngineeringFlow(input);
+  const second = analyzeEngineeringFlow(input);
+
+  assert.deepEqual(first.clusters, second.clusters);
+  assert.deepEqual(first.recommendations, second.recommendations);
+  assert.deepEqual(first.developerSummaries, second.developerSummaries);
+});
+
 test("the top-level analysis function returns clusters, evidence and recommendations", () => {
   const customerIssues = [
     makeIssue("CUST-1", "Payment retry creates duplicate authorization", "Duplicate payment authorization after checkout retry."),
