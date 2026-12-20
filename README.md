@@ -1,6 +1,6 @@
 # Engineering Flow Orchestrator
 
-Engineering Flow Orchestrator is a manager-facing Jira application for turning recurring customer problems into explainable engineering work.
+Engineering Flow Orchestrator is a manager-facing Forge application in development. It is designed to turn recurring customer problems into explainable engineering work.
 
 It analyzes selected customer-facing and engineering Jira projects, groups similar customer issues and checks whether each problem has a recorded engineering relationship or a possible text match.
 
