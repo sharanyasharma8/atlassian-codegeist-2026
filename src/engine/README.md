@@ -27,7 +27,7 @@ Issue records use the following fields:
 | assignmentHistory | array | Historical assignments as \`{ accountId, assignedAt }\` |
 | assignedAccountIds | string array | Alternative pre-aggregated historical assignee IDs |
 
-The Jira adapter is responsible for converting descriptions to plain text, extracting issue links, mapping status categories and supplying assignment history. The engine does not interpret Jira REST or Atlassian Document Format payloads.
+The Jira adapter is responsible for converting descriptions to plain text, extracting issue links, mapping status categories and supplying assignment history. It must also enforce the approved customer, engineering-candidate and historical-assignment time windows before calling the engine. Historical issue records should include all relevant prior assignees in `assignmentHistory`, not only the current assignee. The engine does not interpret Jira REST or Atlassian Document Format payloads.
 
 Developer records contain \`accountId\` and \`displayName\`.
 
@@ -57,7 +57,7 @@ A recorded Jira link is always kept separate from a text-similarity suggestion. 
 
 Historical evidence uses resolved issues and recorded historical assignees. It does not turn assignment history into a skill score. Workload counts are raw assigned-work indicators, not availability or capacity.
 
-The default thresholds are conservative starting values. They have been checked against the included synthetic labelled fixtures, not calibrated as general-purpose accuracy thresholds. The fixtures are synthetic and do not establish production precision or recall.
+The default thresholds are conservative starting values. Thresholds and explanation limits are validated when supplied. They have been checked against the included synthetic labelled fixtures, not calibrated as general-purpose accuracy thresholds. The fixtures are synthetic and do not establish production precision or recall.
 
 ## Known limitations
 
