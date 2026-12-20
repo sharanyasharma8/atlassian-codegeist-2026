@@ -30,7 +30,7 @@ The sole integrated workflow is .github/workflows/app-module-tests.yml. On the a
 
 Live acceptance requires the generated Forge scaffold to be integrated and verified in this repository, followed by manifest validation, deployment, Jira Cloud installation, prepared Jira data and real user permissions. It must verify live Jira reads, approval reservation storage, issue creation, assignment, linking and recovery. These checks have not been run.
 
-The Atlassian connector authorization has not completed, and the original machine-local Forge scaffold is still unavailable. The distinction between connector access, source-scaffold access, live Forge/Jira validation and independent submission gaps is tracked in [the blocked work register](BLOCKED_WORK.md).
+The original local Forge CLI scaffold and its verified root manifest, package configuration and lockfile are not integrated into the repository. This source-integration blocker is separate from live Forge/Jira acceptance and the independent submission requirements tracked in [the blocked work register](BLOCKED_WORK.md).
 
 Do not describe fixture tests or unit/CI tests as live Jira acceptance. See [the judge setup](JUDGE_SETUP.md) and [the live acceptance checklist](../tests/ACCEPTANCE.md).
 
