@@ -100,4 +100,10 @@ See [Judge setup instructions](docs/JUDGE_SETUP.md). The document contains place
 
 ## Project status
 
-The fixtures, tests and submission documentation are merged into main. The shared resolver contract, request validators and analysis engine are also available on main. A Jira adapter implementation with adapter-core tests is available in pull request #9 but is not yet integrated or verified by CI. The manager-facing frontend is under review in draft pull request #6 and is not yet integrated. Main still has no Forge manifest, package configuration or resolver implementation. Production installation and live Jira write tests remain blocked on the Forge scaffold and resolver integration.
+The shared contract, request validators, analysis engine, synthetic fixtures, Jira adapter, resolver core and manager-facing Forge UI are integrated into `main`.
+
+The Node 26 application workflow passed **60 tests with 60 passing and 0 failing**. It also passed the JSX build check for the frontend. These checks cover shared request validation, the analysis engine, fixture integrity, Jira adapter behaviour and resolver approval safeguards.
+
+The project is not yet deployable. There is no registered Forge app ID, `manifest.yml`, `package.json` or lockfile in this repository. The app must be registered once from an Atlassian Developer account before a deployable manifest can be completed. Forge lint/deploy and live Jira-site acceptance tests have not been run.
+
+Judge setup still needs a real installation link, a verified sample-data procedure and the public demo video. Synthetic repository fixtures do not automatically seed a Jira site.
