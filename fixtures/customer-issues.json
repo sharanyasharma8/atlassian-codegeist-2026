@@ -987,7 +987,10 @@
         "updated": "2026-12-15T11:30:00.000+0000",
         "duedate": null,
         "resolution": null,
-        "labels": "profile media",
+        "labels": [
+          "profile",
+          "media"
+        ],
         "components": [
           {
             "id": "207",
@@ -1049,7 +1052,10 @@
         "updated": "2026-12-16T11:30:00.000+0000",
         "duedate": null,
         "resolution": null,
-        "labels": "profile notifications",
+        "labels": [
+          "profile",
+          "notifications"
+        ],
         "components": [
           {
             "id": "207",
@@ -1060,4 +1066,4 @@
       }
     }
   ]
-}\n
+}
