@@ -2,9 +2,9 @@
 
 ## Current availability
 
-The Forge scaffold has been generated in the Codegeist 2026 developer space. The repository does not yet contain a verified root manifest.yml, package.json and lockfile integrated with the current source. Forge deployment and Jira-site installation have not been verified, and a working judge installation link is not yet available.
+The Forge app is registered and managed through the Codegeist 2026 developer space. The original Forge CLI scaffold is a local project, and its exact source directory is not available in this repository. The repository does not yet contain a verified root manifest.yml, package.json and lockfile integrated with the current source. Forge deployment and Jira-site installation have not been verified, and a working judge installation link is not yet available.
 
-This is a repository integration and verification gap. It does not imply that an app has never been registered. The steps below describe how to integrate and verify the existing scaffold without inventing or replacing its app ID.
+This is a repository integration and verification gap. It does not imply that an app has never been registered. Recover and integrate the original scaffold while preserving its app ID, dependency versions and modules. Do not register or generate a replacement app.
 
 ## Required Forge configuration
 
@@ -66,8 +66,13 @@ A successful demo must use live Jira reads and a manager-approved Jira write. A 
 
 Update this section with the actual environment, installation link and observed acceptance results after the steps above have passed. Do not replace an unverified item with an assumption.
 
+## Submission requirements
+
+The official Codegeist 2026 submission also requires a working Forge installation link for judges, a public YouTube demonstration video under five minutes, a project description, an explanation of the Forge technology requirement, a category selection and any applicable bonus-prize write-up. The submission must include detailed judge setup and configuration instructions. See [the submission checklist](SUBMISSION_CHECKLIST.md) and the [official rules](https://codegeist2026.devpost.com/rules). The repository currently has no verified installation link or public demo video.
+
 ## References
 
+- [Codegeist 2026 official rules](https://codegeist2026.devpost.com/rules)
 - [Forge manifest reference](https://developer.atlassian.com/platform/forge/manifest-reference/)
 - [Forge Custom Entity Store manifest](https://developer.atlassian.com/platform/forge/storage-reference/entities-manifest/)
 - [Custom Entity Store transactions](https://developer.atlassian.com/platform/forge/storage-reference/entities-transactions/)
