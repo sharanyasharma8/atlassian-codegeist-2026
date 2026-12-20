@@ -2,7 +2,7 @@
 
 ## Scope and method
 
-This is a request-count and control-flow audit of the Jira adapter and approval resolver in the Account 1 recovery branch. It is not a live latency benchmark: no Jira tenant, Forge invocation trace, or production request timings were available. Counts below are derived from the existing loop bounds, page limits, and endpoint calls; actual latency must be measured on the installed Forge app.
+This is a request-count and control-flow audit of the Jira adapter and approval resolver. It is not a live latency benchmark: no installed Forge app, live Jira tenant trace, or production request timings were available. Counts below are derived from the adapter's loop bounds, page limits, resolver guardrails, and endpoint calls. They are not observed durations or proof that an invocation completes within its runtime limit.
 
 ## Dashboard retrieval
 
@@ -10,7 +10,7 @@ Let:
 
 - (C) be the selected customer-project count.
 - (E) be the selected engineering-project count.
-- (C \geq 1), (E \geq 1), and (C + E \leq 4).
+- (C \\geq 1), (E \\geq 1), and (C + E \\leq 4).
 
 The adapter performs four JQL data-source passes:
 
@@ -34,21 +34,23 @@ The target-project assignable-user search adds one call. The logical upper bound
 | Assignable users | 1 |
 | **Total** | **24** |
 
-This excludes retries. Read requests may be attempted twice after one transient network failure or 5xx response; a 429 is retried only once when `Retry-After` is at most one second. In the theoretical case where all 24 logical calls need a retry, the request count can reach 48, plus retry delay.
+This excludes retries. Read requests may be attempted twice after one transient network failure or 5xx response; a 429 is retried only once when `Retry-After` is at most one second. In the theoretical case where all 24 logical calls qualify for a retry, the request count can reach 48, plus retry delay. This is a theoretical request count, not a prediction that every request will retry.
 
 ### Serial execution and latency risk
 
 The adapter currently processes each project in `searchProjects` sequentially, awaits the four data-source passes sequentially, follows each pagination token sequentially, then retrieves changelogs and assignable users. The 24-call upper-bound path is therefore predominantly serial, not 24 parallel requests.
 
-A 25-second invocation gives only about **1.04 seconds per logical Jira call** across 24 serial calls, before analysis CPU, Forge startup/serialization, KVS work, and any retry delay. Some calls will be quicker and some slower, but this leaves little headroom. The historical bulk changelog call and the JQL passes are the most likely dashboard bottlenecks: they can each return large datasets, and the changelog stage may span three sequential pages.
+The 25-second Forge invocation limit is a hard platform boundary, not an observed duration for this path. Dividing 25 seconds by 24 calls gives about 1.04 seconds per logical call as a simple budget illustration only; it is not a measured average. Calls have unequal durations, and analysis CPU, Forge startup/serialization, KVS work, and retry delay also consume the invocation budget. The historical bulk changelog call and the JQL passes are plausible dashboard bottlenecks because they can return large datasets, and the changelog stage may span three sequential pages.
 
-**Assessment:** four projects may complete inside 25 seconds on a fast Jira site and a warm invocation, but the current implementation cannot credibly guarantee it for the worst-case four-project selection. The bound is a request-count ceiling, not a latency guarantee. No retrieval behavior or concurrency was changed in this audit because there is no live trace demonstrating which call dominates in practice.
+**Assessment:** the four-project dashboard path has a known request-count ceiling, but there is no live timing evidence to show that it reliably completes within 25 seconds. Its worst-case completion time cannot be guaranteed from request counts alone. No dashboard retrieval, pagination, or concurrency behavior was changed as part of this audit.
 
 ## Approval and Jira writes
 
-Before processing clusters, the resolver validates the target project's creation metadata and assignable users. `getProjectCreationMetadata` runs issue-type lookup and link-type lookup concurrently; assignable-user lookup runs alongside it. This is 3 logical calls normally, or 4 if issue-type metadata requires its second page.
+The resolver now enforces `MAX_APPROVED_CLUSTERS_PER_INVOCATION = 1`. A request containing more than one approved cluster is rejected server-side before approval metadata lookup or approval Jira write calls. Therefore, the approval path is bounded to **zero or one approved cluster per invocation**; the earlier unbounded multi-cluster scenario no longer applies.
 
-For one newly created cluster with 25 customer issues, expected Jira calls are:
+Before processing the one permitted cluster, the resolver validates the target project's creation metadata and assignable users. `getProjectCreationMetadata` runs issue-type lookup and link-type lookup concurrently; assignable-user lookup runs alongside that metadata work. This is **3 logical Jira calls normally**, or **4** if issue-type metadata requires its second page.
+
+For one newly created cluster with 25 customer issues, the maximum-link approval request count is:
 
 | Step | Calls | Notes |
 |---|---:|---|
@@ -56,25 +58,23 @@ For one newly created cluster with 25 customer issues, expected Jira calls are:
 | Create engineering issue | 1 | Only when no marker match exists |
 | Assign issue | 1 | Separate write after issue-key persistence |
 | Read existing issue links | 1 | Fail-closed idempotency preflight |
-| Resolve link type | 1 | Currently repeated inside each cluster link call |
+| Resolve link type | 1 | Repeated after the metadata preflight |
 | Create customer links | Up to 25 | Sequential writes; bounded by `MAX_LINKED_CUSTOMER_ISSUES` |
-| **Per-cluster total** | **Up to 30** | Excludes recovery lookup |
+| **One-cluster total** | **Up to 30** | Excludes recovery lookup and retries |
 
-Add the 3–4 preflight calls and an initial approval is about **33–34 Jira calls for one maximum-link cluster**. A marker reuse skips the create POST, while recovery from an uncertain create adds a read-only marker reconciliation call on the later invocation.
+Adding the 3–4 metadata/user preflight calls gives **33–34 logical Jira calls** for one newly created maximum-link cluster. If the marker preflight reuses an existing issue, the create POST is skipped, reducing this scenario by one call. A later invocation that reconciles an uncertain create may add one read-only marker lookup; it must not issue another create merely because the marker is not found or the lookup is inconclusive.
 
-The link writes are sequential because `linkCustomerIssues` awaits each POST in its loop. They are the likely slowest stage in a maximum-link approval. Each customer link is an independent write and is deliberately not blindly retried. Assignment is also a separate sequential step so the resolver can persist the created issue key first.
+The link writes are sequential because `linkCustomerIssues` awaits each POST in its loop. They are the most clearly bounded serial write segment in a maximum-link approval: up to 25 customer-link requests, in addition to the marker, create, assignment, link-preflight, and link-type calls. Assignment is also a separate sequential step so the resolver can persist the created issue key first.
 
-The resolver loops through `approvedClusters` sequentially. The shared approval validator requires a non-empty array and rejects duplicate cluster IDs, but it currently has no maximum cluster count. Thus the four-project dashboard limit does **not** bound the number of clusters approved in one invocation. With (N) new clusters each linking 25 customers, the upper bound is approximately (4 + 30N) logical Jira calls, with sequential writes; a multi-cluster approval can exceed 25 seconds even when its dashboard analysis fit.
-
-The adapter also resolves link types once in approval metadata and then calls `listIssueLinkTypes` again from each `linkCustomerIssues` invocation. That repeated request is an avoidable cost, but changing the write interface or caching strategy should be coordinated with Account 1 and validated with a trace.
+**Assessment:** the one-cluster guardrail removes the unbounded cluster multiplier, but it does not establish that a maximum-link approval fits within 25 seconds. The 33–34 figure is a request-count estimate, not a measured latency result. No live Forge timing data is available, and sequential link writes may still consume substantial runtime on a slow Jira site or during rate limiting. The implementation must not be described as reliably fitting within the invocation limit based on this estimate.
 
 ## Recommendations
 
-1. Measure per-endpoint p50/p95 latency and total resolver duration on the installed Forge app, separating the four JQL passes, bulk changelog pages, user lookup, create, assignment, link preflight, link-type lookup, and each link write.
-2. Add an explicit maximum number of approved clusters per resolver invocation. The bound should be chosen from measured p95 latency and the customer-link cap, not guessed from the four-project analysis limit.
-3. Consider avoiding the repeated link-type lookup once the resolver has already validated the selected type, but make that a coordinated interface change.
-4. If measured dashboard time exceeds budget, consider bounded parallelism for independent project searches while retaining sequential pagination within each search. Add a concurrency cap and test rate-limit behavior before changing retrieval execution.
-5. Preserve the existing create-outcome safety rule: an ambiguous create must be reconciled with a read-only marker search and must never trigger a second create merely because the marker is not yet visible.
+1. Measure per-endpoint p50/p95 latency and total resolver duration on the installed Forge app, separating the four dashboard JQL passes, bulk changelog pages, user lookup, approval metadata, marker lookup, create, assignment, link preflight, link-type lookup, and each customer-link write.
+2. Retain the server-side one-cluster cap until measured latency and rate-limit behavior provide evidence for any change. Do not infer a higher safe cap from this request-count audit.
+3. Keep the current adapter call flow focused. Revisit the repeated link-type lookup only with a traced measurement and a coordinated interface change; this PR does not add caching or redesign retrieval.
+4. Consider bounded dashboard parallelism only if live measurements show the retrieval path is the bottleneck, and validate rate-limit behavior before changing execution order. This PR does not introduce broad parallelism.
+5. Preserve the create-outcome safety rule: an ambiguous create must be reconciled with a read-only marker search and must never trigger a second create merely because the marker is not yet visible.
 
 ## Platform constraints
 
