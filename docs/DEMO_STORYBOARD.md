@@ -18,7 +18,7 @@ The manager wants to understand the findings and distribute uncovered problem cl
 
 | Time | Demonstration | What it proves |
 |---|---|---|
-| 0:00–0:20 | State the manager's problem and show the selected Jira projects | Clear audience and use case |
+| 0:00–0:20 | State the manager's problem and open Engineering Flow Orchestrator from Jira global navigation | Clear audience and use case |
 | 0:20–0:55 | Select the customer and engineering projects, run a live Jira analysis | Real Forge and Jira integration |
 | 0:55–1:35 | Show recurring clusters and their explanations | Actual text analysis |
 | 1:35–2:05 | Compare one confirmed link, one possible match and one no-match cluster | Correct evidence classification |
