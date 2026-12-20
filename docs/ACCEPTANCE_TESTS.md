@@ -18,7 +18,7 @@ The accepted main baseline can be run with:
 
     node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs
 
-After PRs #20, #21 and #23 are integrated, run the full local suite, including the frontend regression tests, with:
+After PRs #20, #21, #23, #24 and #25 are integrated, run the full local suite, including the frontend regression tests, with:
 
     node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs src/frontend/approval-validation.test.mjs src/frontend/approval-results.test.mjs
 
