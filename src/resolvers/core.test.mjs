@@ -513,6 +513,53 @@ test("concurrent initial claims are serialized and only one manager creates the 
   assert.equal(createCalls, 1);
 });
 
+test("concurrent first approvals with different owners preserve the claim winner and conflict the loser", async () => {
+  let createCalls = 0;
+  let releaseCreate;
+  let createStarted;
+  const started = new Promise((resolve) => { createStarted = resolve; });
+  const createGate = new Promise((resolve) => { releaseCreate = resolve; });
+  const { handlers } = makeHarness({
+    async createEngineeringIssue() {
+      createCalls += 1;
+      createStarted();
+      await createGate;
+      return { key: "ENG-99", issueUrl: "https://example.atlassian.net/browse/ENG-99", reused: false };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues() {
+      return cluster.customerIssueKeys.map((customerIssueKey) => ({ customerIssueKey, success: true }));
+    }
+  });
+  const [analysis1, analysis2] = await Promise.all([
+    handlers.getDashboardData(scope, context),
+    handlers.getDashboardData(scope, secondManager)
+  ]);
+
+  const first = handlers.approveRecommendations(approvalPayload(analysis1.analysisId), context);
+  const second = handlers.approveRecommendations(
+    approvalPayload(analysis2.analysisId, { assigneeAccountId: "dev-2" }),
+    secondManager
+  );
+  await started;
+  releaseCreate();
+  const [result1, result2] = await Promise.all([first, second]);
+
+  assert.equal(createCalls, 1);
+  const results = [result1, result2];
+  const conflicts = results.filter((result) => result.conflicts.length === 1);
+  const winners = results.filter((result) => result.created.some((item) => item.issueKey === "ENG-99"));
+  assert.equal(conflicts.length, 1);
+  assert.equal(winners.length, 1);
+  assert.equal(conflicts[0].conflicts[0].code, "approval_intent_conflict");
+  assert.notEqual(
+    conflicts[0].conflicts[0].existingIntent.assigneeAccountId,
+    conflicts[0].conflicts[0].submittedIntent.assigneeAccountId
+  );
+});
+
 test("concurrent recovery attempts cannot both take over one expired reservation", async () => {
   let createCalls = 0;
   let assignmentCalls = 0;
