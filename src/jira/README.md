@@ -7,7 +7,7 @@ This directory contains the Jira Cloud REST API adapter for Engineering Flow Orc
 `adapter.js` exports the shared Jira adapter functions:
 
 - `listProjects({ query? })`
-- `listAssignableUsers({ projectKey, query? })` (returns an explicit truncation flag and warning at 100 users)
+- `listAssignableUsers({ projectKey, query? })` (bounded to Jira's first 1,000 directory users and returns a warning about the API limit)
 - `listIssueTypes({ projectKey })` (project-scoped createable issue types, excluding subtasks)
 - `listIssueLinkTypes({})`
 - `fetchDashboardIssues(scope)`
@@ -21,12 +21,12 @@ It also exports `assignIssue({ issueKey, assigneeAccountId })`. The shared contr
 ## Data retrieval limits
 
 - Customer and engineering issue searches use Jira enhanced JQL at `/rest/api/3/search/jql` with `nextPageToken`.
-- Each project and data source is capped at 100 issues per analysis.
+- Customer issue search is limited to issues created within the selected lookback period. Engineering candidate search includes all unresolved issues regardless of creation date, plus issues resolved within the selected lookback period. Each project and data source is capped at 100 issues per analysis.
 - One analysis accepts up to four selected projects in total.
 - Historical assignment data covers resolved engineering issues from the last 365 days.
 - Bulk assignment history is limited to three pages per request batch.
 - Current assigned-work data includes unresolved, non-Done issues with an assignee.
-- The assignable-user lookup is limited to 100 users per query and returns `truncated: true` with a warning when it reaches that cap. Refine the query to narrow the list.
+- Jira's assignable-user endpoint examines only the first 1,000 directory users and does not provide a total. A shorter response does not prove that every assignable user was returned. The adapter exposes this limitation in warnings and supports the endpoint's `query` filter. A response of 1,000 users is marked truncated.
 - Up to 25 customer issues are linked in one adapter call. Any remaining links are returned as explicit failures.
 
 Any search cap, failed project request, incomplete changelog retrieval or truncated active-work result marks `coverage.analysisComplete` false. The analysis must not present an uncovered result or owner recommendation as complete when this flag is false.
@@ -35,9 +35,9 @@ Search results include only issues visible to the current Jira user. Issue-level
 
 ## Writes and retries
 
-`createEngineeringIssue` checks for an existing issue carrying the cluster idempotency label before creating a new issue. The label is included on creation so a retry can find and reuse the issue. It then attempts assignment and returns the created issue even when assignment fails. The assignment result is included separately.
+`createEngineeringIssue` checks for an existing issue carrying the cluster idempotency label before creating a new issue. The label is included on creation so a retry can find and reuse the issue. It then attempts assignment and returns the created issue even when assignment fails. The assignment result is included separately. The marker reduces duplicate-creation risk, but it does not guarantee atomic exactly-once creation. Marker lookup and issue creation are separate Jira requests, so concurrent or uncertain retries can race. The resolver's approval record and a marker lookup before retry are still required.
 
-Use `assignIssue` to retry a failed assignment. `linkCustomerIssues` first reads the engineering issue's existing links and skips relationships already present, making a repeated request safe after partial failure. A link preflight failure fails closed and performs no writes.
+Use `assignIssue` to retry a failed assignment. `linkCustomerIssues` first reads the engineering issue's existing links and skips relationships already present, making a repeated request safe after partial failure. A link preflight failure, including missing or malformed `fields.issuelinks` data or a permission error, fails closed and performs no writes. Existing Jira links are detected using the single linked counterpart returned as `inwardIssue` or `outwardIssue`.
 
 The resolver must call write functions only from the explicit manager approval flow. The adapter does not expose writes to the frontend directly.
 
