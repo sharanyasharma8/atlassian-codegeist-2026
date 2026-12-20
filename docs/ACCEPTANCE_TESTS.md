@@ -2,7 +2,7 @@
 
 ## Status
 
-The proposed shared resolver and data contract is available in `docs/IMPLEMENTATION_CONTRACT.md` on the architecture workstream. The current repository still lacks the complete Forge app, Jira adapter, frontend and approval/write implementation. The cases below are acceptance requirements. They are not a report of completed end-to-end tests.
+The shared resolver and data contract is available in [docs/IMPLEMENTATION_CONTRACT.md](https://github.com/sharanyasharma8/atlassian-codegeist-2026/blob/main/docs/IMPLEMENTATION_CONTRACT.md) on main. The current repository still lacks the complete Forge app, Jira adapter, frontend and approval/write implementation. The cases below are acceptance requirements. They are not a report of completed end-to-end tests.
 
 The pure analysis engine and fixture-backed tests are available. Convert resolver and write-path cases into automated tests when those implementation files are integrated. Do not add dependencies or change the Node runtime without approval from Account 1.
 
@@ -143,7 +143,7 @@ The ground-truth file is an evaluation reference only. Do not pass its expected 
 
 ## Required automated test groups
 
-After the shared implementation contract is available, the smallest useful automated suite should cover:
+Once the resolver, Jira adapter and approval handlers are implemented, the smallest useful automated application suite should cover:
 
 1. Fixture integrity and ground-truth separation.
 2. Text normalization and ADF extraction.
