@@ -277,6 +277,107 @@ test("createEngineeringIssue reuses an existing marker issue and does not create
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 0);
 });
 
+test("reconcileEngineeringIssue returns an inconclusive result for an empty marker search", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    throw new Error("An ambiguous create must not trigger another issue write.");
+  });
+
+  const result = await adapter.reconcileEngineeringIssue({
+    projectKey: "ENG",
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.status, "inconclusive");
+  assert.equal(result.code, "jira_marker_not_visible");
+  assert.match(result.message, /eventually consistent/u);
+  assert.equal(calls.some((call) => call.path === "/rest/api/3/issue"), false);
+});
+
+test("reconcileEngineeringIssue returns a visible marker match without creating an issue", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, {
+      issues: [{
+        id: "88",
+        key: "ENG-88",
+        self: "https://example.atlassian.net/rest/api/3/issue/ENG-88"
+      }]
+    });
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.reconcileEngineeringIssue({
+    projectKey: "ENG",
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.status, "found");
+  assert.equal(result.issue.key, "ENG-88");
+  assert.equal(result.issue.reused, true);
+  assert.equal(calls.some((call) => call.path === "/rest/api/3/issue"), false);
+});
+
+test("reconcileEngineeringIssue returns inconclusive when the marker search fails", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(403, { errorMessages: ["Browse permission missing"] });
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.reconcileEngineeringIssue({
+    projectKey: "ENG",
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.status, "inconclusive");
+  assert.equal(result.code, "jira_permission_denied");
+  assert.equal(calls.some((call) => call.path === "/rest/api/3/issue"), false);
+});
+
+test("createEngineeringIssue marks a lost create response as an unknown outcome", async () => {
+  const { adapter } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    if (path === "/rest/api/3/issue") throw new Error("Socket closed after Jira accepted the request.");
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  await assert.rejects(
+    adapter.createEngineeringIssue({
+      projectKey: "ENG",
+      issueTypeId: "10020",
+      summary: "Investigate recurring issue",
+      description: { type: "doc", version: 1, content: [] },
+      idempotencyMarker: "cluster-123"
+    }),
+    (error) => {
+      assert.equal(error.code, "jira_network_error");
+      assert.equal(error.outcomeUnknown, true);
+      return true;
+    }
+  );
+});
+
+test("createEngineeringIssue does not mark a failed preflight marker search as an unknown create", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(403, { errorMessages: ["Browse permission missing"] });
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  await assert.rejects(
+    adapter.createEngineeringIssue({
+      projectKey: "ENG",
+      issueTypeId: "10020",
+      summary: "Investigate recurring issue",
+      description: { type: "doc", version: 1, content: [] },
+      idempotencyMarker: "cluster-123"
+    }),
+    (error) => {
+      assert.notEqual(error.outcomeUnknown, true);
+      return true;
+    }
+  );
+  assert.equal(calls.some((call) => call.path === "/rest/api/3/issue"), false);
+});
+
 test("linkCustomerIssues resolves relationship labels and preserves per-issue failures", async () => {
   const { adapter, calls } = makeClient((path, options) => {
     if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) return response(200, {
