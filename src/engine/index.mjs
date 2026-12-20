@@ -194,14 +194,14 @@ function normalizedLabels(issue) {
   );
 }
 
-function labelsCompatible(issueA, issueB, similarity) {
+function labelsCompatible(issueA, issueB, similarity, singleLabelThreshold = 0.25) {
   const labelsA = normalizedLabels(issueA);
   const labelsB = normalizedLabels(issueB);
 
   if (labelsA.size === 0 || labelsB.size === 0) return true;
 
   const commonLabels = sharedTokenCount(labelsA, labelsB);
-  return commonLabels >= 2 || (commonLabels === 1 && similarity >= 0.25);
+  return commonLabels >= 2 || (commonLabels === 1 && similarity >= singleLabelThreshold);
 }
 
 function stableHash(value) {
@@ -427,6 +427,14 @@ function clusterRecurringTerms(cluster, model) {
       .filter(([, count]) => count >= 2)
       .map(([token]) => token)
   );
+}
+
+function clusterAllTerms(cluster, model) {
+  const terms = new Set();
+  for (const issueKey of cluster.customerIssueKeys) {
+    for (const token of model.tokenSets.get(issueKey) ?? []) terms.add(token);
+  }
+  return terms;
 }
 
 export function matchEngineeringCoverage(
@@ -669,7 +677,7 @@ export function buildDeveloperSummaries({
       .filter(Boolean);
     if (members.length < 2) continue;
 
-    const recurringTerms = clusterRecurringTerms(cluster, textModel);
+    const clusterTerms = clusterAllTerms(cluster, textModel);
 
     for (const historicalIssue of resolvedHistory) {
       const historicalVector = textModel.vectors.get(historicalIssue.key);
@@ -679,7 +687,7 @@ export function buildDeveloperSummaries({
       ));
       const averageSimilarity = average(similarities);
       const minimumSimilarity = Math.min(...similarities);
-      const sharedTerms = [...recurringTerms]
+      const sharedTerms = [...clusterTerms]
         .filter((token) => textModel.tokenSets.get(historicalIssue.key)?.has(token))
         .sort((a, b) => {
           const idfA = textModel.inverseDocumentFrequency.get(a) ?? 0;
@@ -687,10 +695,20 @@ export function buildDeveloperSummaries({
           return idfB - idfA || a.localeCompare(b);
         });
 
+      const labelsMatch = members.every((issue, index) =>
+        labelsCompatible(
+          issue,
+          historicalIssue,
+          similarities[index],
+          options.historicalSimilarityThreshold
+        )
+      );
+
       if (
         averageSimilarity < options.historicalSimilarityThreshold ||
         minimumSimilarity < options.historicalSimilarityThreshold ||
-        sharedTerms.length < options.minimumSharedTerms
+        sharedTerms.length < options.minimumSharedTerms ||
+        !labelsMatch
       ) {
         continue;
       }
