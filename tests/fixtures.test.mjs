@@ -131,7 +131,12 @@ test("ambiguous and unrelated controls remain outside the labelled recurring clu
   for (const item of groundTruth.singletonAndAmbiguousIssues) {
     assert.equal(clustered.has(item.issueKey), false);
   }
-  assert.ok(groundTruth.ambiguousCases.length >= 2);\n\n  assert.ok(groundTruth.unrelatedControls.length >= 2);\n  for (const item of groundTruth.unrelatedControls) {\n    assert.equal(clustered.has(item.issueKey), false);\n  }
+  assert.ok(groundTruth.ambiguousCases.length >= 2);
+
+  assert.ok(groundTruth.unrelatedControls.length >= 2);
+  for (const item of groundTruth.unrelatedControls) {
+    assert.equal(clustered.has(item.issueKey), false);
+  }
 });
 
 test("historical assignment events reference known synthetic developers", async () => {
