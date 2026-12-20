@@ -5,7 +5,8 @@ const ACTIVE_LEASE_STATUSES = new Set([
   "assigning",
   "assigned",
   "linking",
-  "recovering"
+  "recovering",
+  "reconciling"
 ]);
 
 function asArray(value) {
@@ -25,9 +26,58 @@ function linkFailuresFor(item) {
   return asArray(item?.links?.results).filter((result) => result?.success !== true);
 }
 
+function deriveReconciliationRequired(createdResults, pending, failures) {
+  const byCluster = new Map();
+  const add = (entry) => {
+    if (!entry?.clusterId) return;
+    const existing = byCluster.get(entry.clusterId) ?? {};
+    byCluster.set(entry.clusterId, { ...existing, ...entry });
+  };
+
+  for (const item of createdResults) {
+    if (item.creation?.status === "needs_reconciliation") {
+      add({
+        clusterId: item.clusterId,
+        status: item.status,
+        issueKey: item.issueKey,
+        code: item.creation.code,
+        message: item.creation.message,
+        outcomeUnknown: item.creation.outcomeUnknown === true
+      });
+    }
+  }
+
+  for (const item of pending) {
+    if (item?.status === "needs_reconciliation") {
+      add({
+        clusterId: item.clusterId,
+        status: item.status,
+        issueKey: item.issueKey,
+        leaseExpiresAt: item.leaseExpiresAt,
+        note: item.note,
+        outcomeUnknown: true
+      });
+    }
+  }
+
+  for (const failure of failures) {
+    if (failure?.stage === "reconcile") {
+      add({
+        clusterId: failure.clusterId,
+        stage: failure.stage,
+        code: failure.code,
+        message: failure.message,
+        outcomeUnknown: true
+      });
+    }
+  }
+
+  return [...byCluster.values()];
+}
+
 /**
- * Convert Account 1's approveRecommendations response into conservative UI
- * state. A non-completed operation can appear in both created and pending;
+ * Map the Account 1 approveRecommendations response into conservative UI
+ * state. Incomplete issue operations can appear in both created and pending;
  * those entries describe one operation, not two.
  */
 export function deriveApprovalResultView(response, nowMs = Date.now()) {
@@ -37,6 +87,9 @@ export function deriveApprovalResultView(response, nowMs = Date.now()) {
   );
   const failures = asArray(response?.failures);
   const pending = asArray(response?.pending);
+  const conflicts = asArray(response?.conflicts);
+  const reconciliationRequired = deriveReconciliationRequired(createdResults, pending, failures);
+
   const operations = createdResults.map((item) => {
     const pendingEntry = pending.find((entry) => entry?.clusterId === item.clusterId) ?? null;
     const active = hasActiveLease(pendingEntry, nowMs);
@@ -48,10 +101,14 @@ export function deriveApprovalResultView(response, nowMs = Date.now()) {
         ? "already_processed"
         : completed
           ? "completed"
-          : "incomplete";
+          : item.creation?.status === "needs_reconciliation"
+            ? "reconciliation_required"
+            : "incomplete";
     const creation = item.creation?.status === "succeeded"
       ? (item.creation.reused === true ? "reused" : "created")
-      : "unknown";
+      : item.creation?.status === "needs_reconciliation"
+        ? "reconciliation_required"
+        : "unknown";
 
     return {
       item,
@@ -70,9 +127,6 @@ export function deriveApprovalResultView(response, nowMs = Date.now()) {
     !createdResults.some((item) => item.clusterId === entry?.clusterId)
   );
   const activePending = pending.filter((entry) => hasActiveLease(entry, nowMs));
-
-  // Retrying without a confirmed issue key can repeat an ambiguous create.
-  // Recovery-stage failures are also withheld from the ordinary retry action.
   const hasUnconfirmedCreateFailure = failures.some((failure) =>
     failure?.stage === "create" &&
     !createdResults.some((item) => item.clusterId === failure.clusterId)
@@ -86,12 +140,16 @@ export function deriveApprovalResultView(response, nowMs = Date.now()) {
     operations,
     failures,
     pending,
+    conflicts,
+    reconciliationRequired,
     pendingWithoutIssue,
     activePending,
     malformedCreatedResults: createdEntries.length - createdResults.length,
     hasRetryableOperation,
     canRetry: hasRetryableOperation &&
       activePending.length === 0 &&
+      conflicts.length === 0 &&
+      reconciliationRequired.length === 0 &&
       !hasUnconfirmedCreateFailure &&
       !hasRecoveryFailure
   };
