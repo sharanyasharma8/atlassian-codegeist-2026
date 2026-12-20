@@ -1266,7 +1266,7 @@ function App() {
     const reconciliationFailures = failedResults.filter((failure) => failure.stage === "reconcile");
 
     return (
-      <Stack space="space.150">
+      <Stack key={"approval-result-" + runIndex} space="space.150">
         <Heading size="medium">Jira operation results · approval {runIndex + 1}</Heading>
         {approvalView.activePending.length ? (
           <SectionMessage appearance="warning" title="Another approval is already processing">
