@@ -29,18 +29,19 @@ Issue linking must be enabled in Jira.
 3. Select the Jira product and site shown on the installation screen.
 4. Review the permissions requested by the app.
 5. Install the app as a site administrator.
-6. Open Jira and navigate to a project.
-7. Open Engineering Flow Orchestrator from the project navigation.
+6. Open Jira.
+7. Open Engineering Flow Orchestrator from Jira global navigation.
 
 The production app must be deployed and sharing enabled in Atlassian Developer Console before the installation link is generated.
 
 ## Project access
 
-Select one customer-facing Jira project and one engineering project.
+Select one or more customer-facing Jira projects and one or more engineering projects. Select one of the engineering projects as the target for new work.
 
 For the selected user, verify:
 
-- Browse Projects access in both projects.
+- Browse Projects access in every selected customer and engineering project.
+- Assignable-user access for the selected target engineering project.
 - Issue-level security permits access to the records being analyzed.
 - Create Issues permission in the engineering project.
 - Assign Issues permission in the engineering project.
@@ -95,9 +96,13 @@ Expected limitations include:
 
 ## Troubleshooting
 
-### The app does not appear in project navigation
+### The app does not appear in Jira global navigation
 
-Confirm that the app installed successfully and that the installed Jira product matches the product selected during Forge distribution setup.
+Confirm that the app installed successfully, the Jira product was selected during Forge distribution setup and the app is available in the site's global navigation.
+
+### Analysis is marked incomplete
+
+Check the coverage warnings for failed projects, retrieval caps, permission errors or incomplete changelog history. Incomplete analysis must not be interpreted as proof that no matching engineering work exists.
 
 ### No issues are returned
 
