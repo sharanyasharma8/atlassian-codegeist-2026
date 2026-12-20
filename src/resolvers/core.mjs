@@ -477,15 +477,16 @@ export function createResolverHandlers({
           }
         } catch (error) {
           const outcomeUnknown = error?.outcomeUnknown === true;
-          const reconciliationRequired = outcomeUnknown || error?.reconciliationRequired === true;
+          const reconciliationRequired = error?.reconciliationRequired === true;
+          const requiresReconciliation = outcomeUnknown || reconciliationRequired;
           const message = error.message || "Jira issue creation did not complete.";
           await persist({
-            status: reconciliationRequired ? "needs_reconciliation" : "partial",
+            status: requiresReconciliation ? "needs_reconciliation" : "partial",
             creation: {
-              status: reconciliationRequired ? "needs_reconciliation" : "failed",
+              status: requiresReconciliation ? "needs_reconciliation" : "failed",
               outcomeUnknown,
               reconciliationRequired,
-              code: error.code ?? (reconciliationRequired ? "jira_create_reconciliation_required" : "jira_create_failed"),
+              code: error.code ?? (requiresReconciliation ? "jira_create_reconciliation_required" : "jira_create_failed"),
               message
             },
             lastError: message
