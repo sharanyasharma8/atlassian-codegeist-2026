@@ -24,7 +24,7 @@ The latest accepted source baseline is commit 0032b9b, which includes PR #25. Th
 
 This is the current accepted-main baseline. It includes the independent-ground-truth fixture analysis added by PR #25. It is not a combined count for the remaining changes under review. Record a new final count only from a successful workflow run on main after those changes have been integrated.
 
-A Forge scaffold has been generated in the Codegeist 2026 developer space. The repository does not yet contain a verified root manifest.yml, package.json and lockfile integrated with the current source. Forge lint, deployment, installation and live Jira-site acceptance have not been verified. This is a repository integration and verification gap, not a claim that no app has been registered. Do not treat the CI result as evidence of a deployed app.
+A Forge app is registered and managed through the Codegeist 2026 developer space. The original Forge CLI scaffold is a local project, and its source directory is not available in this repository. No verified root manifest.yml, package.json and lockfile are integrated with the current source. Forge lint, deployment, installation and live Jira-site acceptance have not been verified. This is a repository integration and verification gap, not a claim that no app has been registered. Preserve the existing app ID and scaffold. Do not create another app or treat CI results as evidence of a deployed app.
 
 ## Testing
 
@@ -46,9 +46,9 @@ After PRs #20, #21, #23 and #24 are integrated, run the complete suite including
 
 PR #20 adds frontend approval validation and its regression tests. PR #21 adds approval reservation, intent-conflict handling and recovery. PR #23 adds approval-result rendering, reconciliation states and their regression tests. PR #24 extends Jira adapter handling and tests for duplicate markers and uncertain create outcomes, and includes a request-count audit. PR #25 has merged to main and strengthens fixture testing by running the analysis entry point against independent ground truth. The full command above is for the integrated state after PRs #20, #21, #23 and #24 are present; the fixture-ground-truth check from PR #25 is already included in main.
 
-The single integrated workflow is .github/workflows/app-module-tests.yml. It uses Node 26, checks backend module syntax, runs the contract, engine, fixture, resolver, Jira adapter and available frontend regression tests, and bundle-checks the frontend JSX when present. The workflow runs for relevant application changes. Do not add a second workflow for these modules.
+The sole integrated workflow is .github/workflows/app-module-tests.yml. It uses Node 26, checks frontend and backend syntax, bundle-checks the frontend JSX, and runs the shared contract, engine, fixture, resolver and Jira adapter tests. This branch removes the older contract-tests.yml and engine-tests.yml workflows because they reran test files already covered by the integrated workflow. Frontend approval lint and regression tests are being added to this same workflow through PRs #20 and #23. They become part of the accepted main baseline only after those changes merge. Keep module checks in this workflow rather than creating parallel workflows.
 
-The 73-test figure in Project status is the last recorded baseline before PR #25 was integrated. PR #25 is now on main and its post-merge workflow passed. The final combined count must come from a successful main workflow after PRs #20, #21, #23 and #24 are also integrated. Do not add the counts from separate pull request runs.
+The accepted main baseline remains 74 tests passed and 0 failed on commit 0032b9b. A temporary combined integration branch containing the pending approval and adapter changes passed 124 application module tests in run 50659829885. Its separate contract workflow also ran the same 9 contract tests that were already included in the 124, so the result is 124 unique passing tests, not 133. This temporary run is not a main-branch result. Record the final combined count only after the feature PRs are merged and the integrated workflow passes on main. Do not add counts from separate runs or branches.
 
 ### Live Forge and Jira acceptance
 
@@ -72,6 +72,7 @@ The fixture ground truth is for evaluation only. It must not be loaded as applic
 
 ## Judge materials
 
+- [Codegeist submission checklist](docs/SUBMISSION_CHECKLIST.md)
 - [Judge setup](docs/JUDGE_SETUP.md)
 - [Live acceptance plan](docs/ACCEPTANCE_TESTS.md)
 - [Acceptance checklist](tests/ACCEPTANCE.md)
