@@ -528,6 +528,7 @@ test("multiple issues with the same idempotency marker stop duplicate creation",
   }), (error) => {
     assert.equal(error.code, "jira_duplicate_marker");
     assert.equal(error.reconciliationRequired, true);
+    assert.notEqual(error.outcomeUnknown, true);
     assert.match(error.message, /Manual duplicate reconciliation is required/u);
     return true;
   });
