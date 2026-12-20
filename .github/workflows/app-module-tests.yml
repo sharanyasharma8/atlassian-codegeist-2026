@@ -17,6 +17,7 @@ on:
   pull_request:
     branches:
       - main
+      - work/account-5-resolver-trigger-base
     paths:
       - .github/workflows/app-module-tests.yml
       - src/shared/**
