@@ -420,18 +420,26 @@ export function createResolverHandlers({
           reconciliation = {
             status: "inconclusive",
             code: error.code ?? "jira_marker_search_inconclusive",
-            message: error.message
+            message: error.message,
+            outcomeUnknown: error.outcomeUnknown === true,
+            reconciliationRequired: error.reconciliationRequired === true
           };
         }
 
         if (reconciliation?.status !== "found" || !reconciliation.issue?.key) {
           const message = reconciliation?.message ??
             "No matching Jira issue is visible yet. Marker search is eventually consistent, so a new issue will not be created automatically.";
+          const reconciliationRequired = record.creation?.reconciliationRequired === true ||
+            reconciliation?.reconciliationRequired === true ||
+            reconciliation?.code === "jira_duplicate_marker";
+          const outcomeUnknown = record.creation?.outcomeUnknown === true ||
+            reconciliation?.outcomeUnknown === true;
           await persist({
             status: "needs_reconciliation",
             creation: {
               status: "needs_reconciliation",
-              outcomeUnknown: true,
+              outcomeUnknown,
+              reconciliationRequired,
               code: reconciliation?.code ?? "jira_marker_not_visible",
               message
             },
