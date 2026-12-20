@@ -26,7 +26,6 @@ export const COVERAGE_STATUS = Object.freeze({
 export const DEFAULT_LOOKBACK_DAYS = 90;
 export const MAX_LOOKBACK_DAYS = 365;
 export const MAX_PROJECTS_PER_RUN = 4;
-export const MAX_APPROVED_CLUSTERS_PER_INVOCATION = 1;
 
 /**
  * @typedef {object} DashboardRequest
