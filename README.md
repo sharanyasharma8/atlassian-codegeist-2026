@@ -56,7 +56,7 @@ The frontend invokes the shared resolver. Jira REST operations execute in the cu
 
 The implementation contract is in [docs/IMPLEMENTATION_CONTRACT.md](docs/IMPLEMENTATION_CONTRACT.md). The data flow and evidence rules are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Approval operations use a site, target-project and cluster-scoped reservation in Forge Custom Entity Store. The created issue key and each subsequent operation outcome are persisted separately. Retries resume unfinished work and check existing Jira links. This reduces duplicate writes, but it is not an exactly-once guarantee. See [the approval reservation design](docs/APPROVAL_STORAGE.md).
+The approval reservation model and its Forge storage configuration are documented in [the approval reservation design](docs/APPROVAL_STORAGE.md). The corresponding resolver recovery changes are still under review and are not part of the accepted main baseline at this point. Treat the described reservation and retry behavior as integrated only after those source changes merge and the combined workflow passes. Live Forge storage behavior still requires a test-site acceptance run.
 
 ## Synthetic data
 
