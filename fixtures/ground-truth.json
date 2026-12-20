@@ -141,5 +141,15 @@
       "unresolvedAssigned": 1,
       "overdueAssigned": 0
     }
-  }
-}
+  },
+  "unrelatedControls": [
+    {
+      "issueKey": "CUST-115",
+      "note": "Profile avatar display issue. It has no related current engineering candidate in this fixture set."
+    },
+    {
+      "issueKey": "CUST-116",
+      "note": "Notification preference persistence issue. It has no related current engineering candidate in this fixture set."
+    }
+  ]
+}\n
