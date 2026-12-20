@@ -14,6 +14,7 @@ export const {
   listIssueTypes,
   listIssueLinkTypes,
   fetchDashboardIssues,
+  reconcileEngineeringIssue,
   findEngineeringIssueByMarker,
   createEngineeringIssue,
   assignIssue,
