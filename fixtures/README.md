@@ -38,7 +38,11 @@ Do not return the expected clusters or classifications directly from the fixture
 
 The labels in `ground-truth.json` are intended for comparison with actual application output. They are not measured model results.
 
-## Assignment history\n\nThe changelog fixtures include assignee field transitions with both `from` and `to` account IDs. The adapter should retain both previous and new assignees with the transition timestamp. The changelog author is not a substitute for the assignee value.\n\n## Jira data shape
+## Assignment history
+
+The changelog fixtures include assignee field transitions with both `from` and `to` account IDs. The adapter should retain both previous and new assignees with the transition timestamp. The changelog author is not a substitute for the assignee value.
+
+## Jira data shape
 
 The issue files use the Jira REST v3 search envelope with an `issues` array. Issue descriptions use Atlassian Document Format. Issue relationship examples use the `issuelinks` field.
 
