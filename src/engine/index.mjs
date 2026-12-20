@@ -553,7 +553,8 @@ export function matchEngineeringCoverage(
           cosineSimilarity(
             textModel.vectors.get(issue.key),
             candidateVector
-          )
+          ),
+          options.coverageSimilarityThreshold
         )
       );
 
