@@ -301,6 +301,7 @@ function App() {
     };
   }, []);
 
+  // Only show issue and link types exposed by the selected Jira target project/site.
   // Keep creation choices tied to the currently selected target project.
   useEffect(() => {
     let active = true;
