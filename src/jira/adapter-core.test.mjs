@@ -277,6 +277,206 @@ test("createEngineeringIssue reuses an existing marker issue and does not create
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 0);
 });
 
+test("findEngineeringIssueByMarker is read-only and distinguishes no match", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.findEngineeringIssueByMarker({
+    projectKey: "ENG",
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.deepEqual(result, {
+    status: "not_found",
+    idempotencyMarker: "efo-cluster-123"
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls.some((call) => call.path === "/rest/api/3/issue"), false);
+  const search = JSON.parse(calls[0].options.body);
+  assert.match(search.jql, /project = ENG AND labels = "efo-cluster-123"/u);
+  assert.equal(search.maxResults, 2);
+});
+
+test("findEngineeringIssueByMarker stops when more than one marker match exists", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, {
+      issues: [
+        { id: "88", key: "ENG-88" },
+        { id: "89", key: "ENG-89" }
+      ]
+    });
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.findEngineeringIssueByMarker({
+    projectKey: "ENG",
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.status, "duplicate");
+  assert.equal(result.code, "jira_duplicate_marker");
+  assert.equal(result.matchCount, 2);
+  assert.deepEqual(result.matchingIssueKeys, ["ENG-88", "ENG-89"]);
+  assert.equal(calls.length, 1);
+});
+
+test("createEngineeringIssue verifies a lost create response and reuses exactly one match", async () => {
+  let created = false;
+  let createCalls = 0;
+  let searchCalls = 0;
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) {
+      searchCalls += 1;
+      return response(200, {
+        issues: created
+          ? [{ id: "99", key: "ENG-99", self: "https://example.atlassian.net/rest/api/3/issue/ENG-99" }]
+          : []
+      });
+    }
+    if (path === "/rest/api/3/issue") {
+      createCalls += 1;
+      created = true;
+      throw new Error("Socket closed after Jira accepted the create.");
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.createEngineeringIssue({
+    projectKey: "ENG",
+    issueTypeId: "10020",
+    summary: "Investigate recurring issue",
+    description: { type: "doc", version: 1, content: [] },
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.outcome, "recovered");
+  assert.equal(result.key, "ENG-99");
+  assert.equal(result.reused, true);
+  assert.equal(result.recoveredAfterUncertainCreate, true);
+  assert.equal(result.causeCode, "jira_network_error");
+  assert.equal(createCalls, 1);
+  assert.equal(searchCalls, 2);
+  assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 1);
+});
+
+test("createEngineeringIssue returns uncertain when marker verification finds no match", async () => {
+  let createCalls = 0;
+  let searchCalls = 0;
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) {
+      searchCalls += 1;
+      return response(200, { issues: [] });
+    }
+    if (path === "/rest/api/3/issue") {
+      createCalls += 1;
+      throw new Error("Socket timed out while awaiting Jira.");
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.createEngineeringIssue({
+    projectKey: "ENG",
+    issueTypeId: "10020",
+    summary: "Investigate recurring issue",
+    description: { type: "doc", version: 1, content: [] },
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.outcome, "uncertain");
+  assert.equal(result.status, "uncertain");
+  assert.equal(result.code, "jira_create_outcome_uncertain");
+  assert.match(result.message, /Do not submit another create request automatically/u);
+  assert.equal(createCalls, 1);
+  assert.equal(searchCalls, 2);
+  assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 1);
+});
+
+test("createEngineeringIssue returns uncertain when post-create marker verification fails", async () => {
+  let searchCalls = 0;
+  const { adapter } = makeClient((path) => {
+    if (path.includes("/search/jql")) {
+      searchCalls += 1;
+      return searchCalls === 1
+        ? response(200, { issues: [] })
+        : response(403, { errorMessages: ["Browse permission missing"] });
+    }
+    if (path === "/rest/api/3/issue") throw new Error("Connection reset.");
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.createEngineeringIssue({
+    projectKey: "ENG",
+    issueTypeId: "10020",
+    summary: "Investigate recurring issue",
+    description: { type: "doc", version: 1, content: [] },
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.outcome, "uncertain");
+  assert.equal(result.code, "jira_create_outcome_uncertain");
+  assert.match(result.message, /Marker verification also failed/u);
+  assert.equal(searchCalls, 2);
+});
+
+test("createEngineeringIssue returns duplicate outcome rather than choosing a marker match", async () => {
+  let createCalls = 0;
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, {
+      issues: [
+        { id: "88", key: "ENG-88" },
+        { id: "89", key: "ENG-89" }
+      ]
+    });
+    if (path === "/rest/api/3/issue") createCalls += 1;
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.createEngineeringIssue({
+    projectKey: "ENG",
+    issueTypeId: "10020",
+    summary: "Investigate recurring issue",
+    description: { type: "doc", version: 1, content: [] },
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.outcome, "duplicate");
+  assert.equal(result.code, "jira_duplicate_marker");
+  assert.deepEqual(result.matchingIssueKeys, ["ENG-88", "ENG-89"]);
+  assert.equal(createCalls, 0);
+  assert.equal(calls.length, 1);
+});
+
+test("createEngineeringIssue keeps a received permission rejection definitive", async () => {
+  let searchCalls = 0;
+  let createCalls = 0;
+  const { adapter } = makeClient((path) => {
+    if (path.includes("/search/jql")) {
+      searchCalls += 1;
+      return response(200, { issues: [] });
+    }
+    if (path === "/rest/api/3/issue") {
+      createCalls += 1;
+      return response(403, { errorMessages: ["Create permission missing"] });
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  await assert.rejects(
+    adapter.createEngineeringIssue({
+      projectKey: "ENG",
+      issueTypeId: "10020",
+      summary: "Investigate recurring issue",
+      description: { type: "doc", version: 1, content: [] },
+      idempotencyMarker: "cluster-123"
+    }),
+    (error) => error.code === "jira_permission_denied" && error.status === 403
+  );
+  assert.equal(createCalls, 1);
+  assert.equal(searchCalls, 1);
+});
+
 test("linkCustomerIssues resolves relationship labels and preserves per-issue failures", async () => {
   const { adapter, calls } = makeClient((path, options) => {
     if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) return response(200, {
