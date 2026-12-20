@@ -4,7 +4,7 @@
 
 The latest accepted main baseline is commit b2838d7. Its integrated Node 26 workflow run passed 73 tests with 73 passing and 0 failing. The run also passed the frontend JSX bundle check and backend syntax checks. See [workflow run 50643854040](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50643854040).
 
-This is a verified baseline count for accepted main, not the final combined count for changes still under review. Update the count only after PRs #20, #21, #23, #24 and #25 have been integrated and a new combined run on main has passed. These changes cover frontend approval validation, approval reservation and recovery, approval-result and reconciliation rendering, Jira adapter duplicate/uncertain-create handling, and independent fixture-ground-truth validation. Do not add counts from separate PR runs.
+This is a verified baseline count for accepted main, not the final combined count for changes still under review. PR #25 has now merged and its independent-ground-truth fixture check is present on main. Keep 73 tests as the last recorded baseline until the remaining PRs #20, #21, #23 and #24 are integrated and a new combined workflow run on main passes. These remaining changes cover frontend approval validation, approval reservation and recovery, approval-result and reconciliation rendering, and Jira adapter duplicate/uncertain-create handling. Do not add counts from separate PR runs.
 
 ## Test categories
 
@@ -18,13 +18,13 @@ The accepted main baseline can be run with:
 
     node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs
 
-After PRs #20, #21, #23, #24 and #25 are integrated, run the full local suite, including the frontend regression tests, with:
+After PRs #20, #21, #23 and #24 are integrated, run the full local suite, including the frontend regression tests, with:
 
     node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs src/frontend/approval-validation.test.mjs src/frontend/approval-results.test.mjs
 
-PR #20 adds frontend approval validation tests. PR #21 adds reservation, concurrency and recovery tests. PR #23 adds approval-result and manual-reconciliation UI tests. PR #24 extends the Jira adapter tests for duplicate-marker and ambiguous-create outcomes. PR #25 extends fixture tests to run the analysis through the application entry point and compare it with separate ground truth. The full command is for the integrated state after all these files are present.
+PR #20 adds frontend approval validation tests. PR #21 adds reservation, concurrency and recovery tests. PR #23 adds approval-result and manual-reconciliation UI tests. PR #24 extends the Jira adapter tests for duplicate-marker and ambiguous-create outcomes. PR #25 has merged and its fixture test is now part of main. It runs the analysis through the application entry point and compares calculated outputs with separate ground truth. The full command is for the remaining integrated state after PRs #20, #21, #23 and #24 are present.
 
-The single integrated workflow is .github/workflows/app-module-tests.yml. It uses Node 26, checks module syntax, runs the shared contract, engine, fixture, resolver and Jira adapter test files, and includes the frontend approval-validation and approval-results regression tests when present. The fixture suite includes the independent-ground-truth check from PR #25, and the adapter suite includes the duplicate-marker and ambiguous-create checks from PR #24. It also checks the frontend JSX bundle. The workflow is the CI source of truth for the combined test count. Unit tests use controlled inputs and stubbed Jira requests; they do not prove live Forge storage behavior or a Jira installation.
+The single integrated workflow is .github/workflows/app-module-tests.yml. It uses Node 26, checks module syntax, runs the shared contract, engine, fixture, resolver and Jira adapter test files, and includes the frontend approval-validation and approval-results regression tests when present. The fixture suite includes the independent-ground-truth check merged in PR #25, and the adapter suite will include the duplicate-marker and ambiguous-create checks from PR #24 when that branch is integrated. It also checks the frontend JSX bundle. The workflow is the CI source of truth for the combined test count. Unit tests use controlled inputs and stubbed Jira requests; they do not prove live Forge storage behavior or a Jira installation.
 
 ### Live Forge and Jira acceptance
 
