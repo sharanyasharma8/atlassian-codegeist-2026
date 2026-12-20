@@ -4,7 +4,7 @@
 
 The latest accepted main baseline is commit 0032b9b, which includes PR #25. Its integrated Node 26 workflow run passed **74 tests, 74 passed and 0 failed**. The run also passed the frontend JSX bundle check and backend syntax checks. See [workflow run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752).
 
-This is the current accepted-main baseline, including the independent-ground-truth fixture check merged in PR #25. It is not the final combined count for changes still under review. The remaining PRs #20, #21, #23 and #24 cover frontend approval validation, approval reservation and recovery, approval-result and reconciliation rendering, and Jira adapter duplicate/uncertain-create handling. Update the count only after these changes are integrated and a new combined workflow run on main passes. Do not add counts from separate PR branches.
+This is the current accepted-main baseline, including the independent-ground-truth fixture check merged in PR #25. It is not the final combined count for changes still under review. The remaining PRs #20, #21, #23 and #28 cover frontend approval validation, approval reservation and recovery, approval-result and reconciliation rendering, and Jira adapter duplicate/uncertain-create handling. Update the count only after these changes are integrated and a new combined workflow run on main passes. Do not add counts from separate PR branches.
 
 ## Test categories
 
@@ -18,17 +18,19 @@ The accepted main baseline can be run with:
 
     node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs
 
-After PRs #20, #21, #23 and #24 are integrated, run the full local suite, including the frontend regression tests, with:
+After PRs #20, #21, #23 and #28 are integrated, run the full local suite, including the frontend regression tests, with:
 
-    node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs src/frontend/approval-validation.test.mjs src/frontend/approval-results.test.mjs
+    node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs src/frontend/approval-validation.test.mjs src/frontend/approval-results.test.mjs src/frontend/execution-pack.test.mjs
 
-PR #20 adds frontend approval validation tests. PR #21 adds reservation, concurrency and recovery tests. PR #23 adds approval-result and manual-reconciliation UI tests. PR #24 extends the Jira adapter tests for duplicate-marker and ambiguous-create outcomes. PR #25 has merged and its fixture test is now part of main. It runs the analysis through the application entry point and compares calculated outputs with separate ground truth. The full command is for the remaining integrated state after PRs #20, #21, #23 and #24 are present.
+PR #20 adds frontend approval validation tests. PR #21 adds reservation, concurrency and recovery tests. PR #23 adds approval-result and manual-reconciliation UI tests. PR #28 extends the Jira adapter tests for duplicate-marker and ambiguous-create outcomes. PR #25 has merged and its fixture test is now part of main. It runs the analysis through the application entry point and compares calculated outputs with separate ground truth. The full command is for the remaining integrated state after PRs #20, #21, #23 and #28 are present.
 
 The sole integrated workflow is .github/workflows/app-module-tests.yml. On the accepted main baseline it uses Node 26, checks module syntax, runs the shared contract, engine, fixture, resolver and Jira adapter test files, and bundle-checks the frontend JSX. This branch removes contract-tests.yml and engine-tests.yml because they reran test files already covered by the integrated workflow. PRs #20 and #23 extend the same application workflow with frontend lint and approval regression tests. Those checks become part of main only after the feature changes merge. The integrated workflow is the source of truth for the combined test count. Unit tests use controlled inputs and stubbed Jira requests; they do not prove live Forge storage behavior or a Jira installation.
 
 ### Live Forge and Jira acceptance
 
 Live acceptance requires the generated Forge scaffold to be integrated and verified in this repository, followed by manifest validation, deployment, Jira Cloud installation, prepared Jira data and real user permissions. It must verify live Jira reads, approval reservation storage, issue creation, assignment, linking and recovery. These checks have not been run.
+
+The Atlassian connector authorization has not completed, and the original machine-local Forge scaffold is still unavailable. The distinction between connector access, source-scaffold access, live Forge/Jira validation and independent submission gaps is tracked in [the blocked work register](BLOCKED_WORK.md).
 
 Do not describe fixture tests or unit/CI tests as live Jira acceptance. See [the judge setup](JUDGE_SETUP.md) and [the live acceptance checklist](../tests/ACCEPTANCE.md).
 
