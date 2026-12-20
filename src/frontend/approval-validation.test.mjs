@@ -3,7 +3,9 @@ import test from "node:test";
 import { MAX_APPROVED_CLUSTERS_PER_INVOCATION } from "../shared/contracts.mjs";
 
 import {
+  getPreviouslySubmittedClusterIds,
   invokeApprovalOnce,
+  toggleSingleApprovalSelection,
   validateApprovalReview
 } from "./approval-validation.mjs";
 
@@ -70,6 +72,76 @@ test("approval review rejects more than one cluster per invocation", () => {
   });
 
   assert.match(validateApprovalReview(review), /one cluster per invocation/i);
+});
+
+test("a later distinct cluster can be approved from the same completed analysis", async () => {
+  const priorResult = {
+    created: [{ clusterId: "cluster-1", issueKey: "ENG-42", status: "completed" }],
+    pending: [],
+    failures: [],
+    conflicts: []
+  };
+  const review = validReview({
+    approvalResult: priorResult,
+    selectedApprovalClusters: [{
+      id: "cluster-2",
+      title: "Recurring billing failure",
+      coverageStatus: "uncovered"
+    }],
+    recommendationsByCluster: {
+      "cluster-2": {
+        evidenceStatus: "supported",
+        chosenDeveloper: { accountId: "account-123" }
+      }
+    }
+  });
+
+  assert.equal(review.analysis.analysisId, "analysis-123");
+  assert.equal(validateApprovalReview(review), "");
+  const calls = [];
+  const dispatched = await invokeApprovalOnce({
+    validate: () => validateApprovalReview(review),
+    invoke: async (...args) => {
+      calls.push(args);
+      return { created: [{ clusterId: "cluster-2", issueKey: "ENG-43" }], pending: [], failures: [], conflicts: [] };
+    },
+    payload: {
+      analysisId: review.analysis.analysisId,
+      targetProjectKey: review.engineeringProjectKey,
+      approvedClusters: [{ clusterId: "cluster-2", assigneeAccountId: "account-123", summary: "Recurring billing failure" }]
+    },
+    inFlightRef: { current: false }
+  });
+
+  assert.equal(dispatched.status, "success");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][1].analysisId, "analysis-123");
+  assert.equal(calls[0][1].approvedClusters[0].clusterId, "cluster-2");
+});
+
+test("allocation selection allows only one cluster at a time", () => {
+  assert.deepEqual(toggleSingleApprovalSelection([], "cluster-1"), ["cluster-1"]);
+  assert.deepEqual(toggleSingleApprovalSelection(["cluster-1"], "cluster-1"), []);
+  assert.deepEqual(toggleSingleApprovalSelection(["cluster-1"], "cluster-2"), ["cluster-2"]);
+  assert.deepEqual(toggleSingleApprovalSelection(["cluster-1", "cluster-2"], "cluster-3"), ["cluster-3"]);
+});
+
+test("clusters with prior operation responses cannot be selected for a second create", () => {
+  const submitted = getPreviouslySubmittedClusterIds([
+    {
+      result: {
+        created: [{ clusterId: "cluster-1", issueKey: "ENG-42" }],
+        pending: [{ clusterId: "cluster-2", status: "needs_reconciliation" }],
+        conflicts: [{ clusterId: "cluster-3", code: "approval_intent_conflict" }],
+        failures: [
+          { clusterId: "cluster-4", stage: "create", code: "jira_validation_rejected" },
+          { clusterId: "cluster-5", stage: "validation", code: "cluster_not_approvable" }
+        ]
+      }
+    }
+  ]);
+
+  assert.deepEqual([...submitted].sort(), ["cluster-1", "cluster-2", "cluster-3", "cluster-4"]);
 });
 
 test("approval dispatch invokes approveRecommendations exactly once for a valid review", async () => {
