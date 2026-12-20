@@ -210,7 +210,7 @@ function ClusterCard({ cluster, selected, onSelect }) {
   );
 }
 
-function EvidenceRow({ developer, clusterId }) {
+function EvidenceRow({ developer, clusterId, scopeLabel }) {
   const keys = relatedIssueKeys(developer, clusterId);
   return (
     <Box xcss={subtleCardStyles}>
@@ -937,7 +937,12 @@ function App() {
           </Text>
           {developers.length ? (
             developers.map((developer) => (
-              <EvidenceRow key={developer.accountId} developer={developer} clusterId={cluster.id} />
+              <EvidenceRow
+                key={developer.accountId}
+                developer={developer}
+                clusterId={cluster.id}
+                scopeLabel={engineeringProjectKey}
+              />
             ))
           ) : (
             <Text>No developer history was returned for this analysis.</Text>
