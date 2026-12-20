@@ -1,0 +1,35 @@
+name: Engine and fixture tests
+
+on:
+  push:
+    branches:
+      - work/account-1-integrate-engine
+    paths:
+      - .github/workflows/engine-tests.yml
+      - src/engine/**
+      - fixtures/**
+      - tests/fixtures.test.mjs
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/engine-tests.yml
+      - src/engine/**
+      - fixtures/**
+      - tests/fixtures.test.mjs
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Check engine syntax
+        run: node --check src/engine/index.mjs
+      - name: Run engine and fixture tests
+        run: node --test src/engine/analysis.test.mjs tests/fixtures.test.mjs
