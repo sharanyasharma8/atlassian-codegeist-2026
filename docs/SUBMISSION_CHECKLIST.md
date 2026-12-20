@@ -26,7 +26,7 @@ Submission material must be in English, or include English translations. The vid
 
 | Requirement | Current evidence |
 |---|---|
-| Forge app registration | Reported as registered in the Codegeist 2026 developer space. The authenticated Developer Console was not available for independent inspection in this session. |
+| Forge app registration | Reported as registered in the Codegeist 2026 developer space. Verify the app identity in the Developer Console before publishing it as confirmed. |
 | Forge source scaffold | Original Forge CLI directory and generated app ID are not present in this repository. Recover the existing scaffold rather than creating a replacement app. |
 | Root manifest and package configuration | A verified root manifest.yml, package.json and lockfile are not integrated with the current source. |
 | Forge lint and deployment | Not verified. |
