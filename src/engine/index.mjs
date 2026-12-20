@@ -44,6 +44,33 @@ const DEFAULTS = Object.freeze({
   maximumExplanationTerms: 8
 });
 
+function resolveOptions(suppliedOptions = {}) {
+  if (!suppliedOptions || typeof suppliedOptions !== "object" || Array.isArray(suppliedOptions)) {
+    throw new TypeError("Analysis options must be an object.");
+  }
+
+  const options = resolveOptions(suppliedOptions);
+  for (const name of [
+    "clusterSimilarityThreshold",
+    "coverageSimilarityThreshold",
+    "historicalSimilarityThreshold"
+  ]) {
+    const value = options[name];
+    if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1) {
+      throw new RangeError(name + " must be a finite number between 0 and 1.");
+    }
+  }
+
+  if (!Number.isInteger(options.minimumSharedTerms) || options.minimumSharedTerms < 1) {
+    throw new RangeError("minimumSharedTerms must be a positive integer.");
+  }
+  if (!Number.isInteger(options.maximumExplanationTerms) || options.maximumExplanationTerms < 1) {
+    throw new RangeError("maximumExplanationTerms must be a positive integer.");
+  }
+
+  return options;
+}
+
 function uniqueSorted(values) {
   return [...new Set(values.filter(Boolean))].sort((a, b) => String(a).localeCompare(String(b)));
 }
@@ -624,8 +651,13 @@ function assignedAccountIds(issue) {
 }
 
 function validDateOnly(value) {
-  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/u.test(value) &&
-    !Number.isNaN(Date.parse(value + "T00:00:00Z"));
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) return false;
+
+  const [year, month, day] = value.split("-").map(Number);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day;
 }
 
 function issueAssigneeId(issue) {
