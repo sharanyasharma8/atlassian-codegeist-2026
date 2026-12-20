@@ -496,7 +496,12 @@ test("multiple issues with the same idempotency marker stop duplicate creation",
     description: { type: "doc", version: 1, content: [] },
     assigneeAccountId: "dev-a",
     idempotencyMarker: "cluster-123"
-  }), /More than one Jira issue carries the idempotency marker/u);
+  }), (error) => {
+    assert.equal(error.code, "jira_duplicate_marker");
+    assert.equal(error.reconciliationRequired, true);
+    assert.match(error.message, /Manual duplicate reconciliation is required/u);
+    return true;
+  });
 
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 0);
 });
