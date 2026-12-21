@@ -82,6 +82,37 @@ for (const file of ["src/index.js", "src/resolvers/index.js", "src/resolvers/cor
   requireValue(existsSync(file), "required application file is missing: " + file);
 }
 
+const ignoreFile = readFileSync(".gitignore", "utf8");
+requireValue(ignoreFile.split(/\r?\n/u).includes(".forge/"), ".gitignore must exclude Forge local state");
+requireValue(ignoreFile.split(/\r?\n/u).includes("node_modules/"), ".gitignore must exclude node_modules");
+
+const deployWorkflowPath = ".github/workflows/forge-dev-deploy.yml";
+requireValue(existsSync(deployWorkflowPath), "manual development deployment workflow is required");
+if (existsSync(deployWorkflowPath)) {
+  const deployWorkflow = parse(readFileSync(deployWorkflowPath, "utf8"));
+  const trigger = deployWorkflow.on;
+  requireValue(
+    trigger && Object.keys(trigger).length === 1 && Boolean(trigger.workflow_dispatch),
+    "Forge deployment workflow must be manually triggered only"
+  );
+  requireValue(
+    deployWorkflow.on?.workflow_dispatch?.inputs?.jira_site?.required === true,
+    "manual deployment must require an explicit Jira development site"
+  );
+  const deploySteps = Object.values(deployWorkflow.jobs ?? {})
+    .flatMap((job) => job.steps ?? [])
+    .map((step) => step.run ?? "")
+    .join("\n");
+  requireValue(deploySteps.includes("FORGE_EMAIL") && deploySteps.includes("FORGE_API_TOKEN"),
+    "development deployment must use protected Forge credential secrets");
+  requireValue(deploySteps.includes("--environment development"),
+    "deployment and installation must explicitly target the development environment");
+  requireValue(deploySteps.includes("--site \"$JIRA_SITE\""),
+    "installation must target the supplied Jira site");
+  requireValue(!/--environment\\s+(staging|production)|-e\\s+(staging|production)/iu.test(deploySteps),
+    "deployment workflow must not target staging or production");
+}
+
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
 for (const dependency of ["@forge/api", "@forge/bridge", "@forge/kvs", "@forge/react", "@forge/resolver", "react"]) {
   requireValue(Boolean(packageJson.dependencies?.[dependency]), "package.json is missing dependency " + dependency);
