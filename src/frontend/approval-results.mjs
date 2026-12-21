@@ -140,12 +140,6 @@ export function deriveApprovalResultView(response, nowMs = Date.now()) {
     malformedCreatedResults += 1;
     return [];
   });
-  const redactedClusterIds = new Set(
-    createdResults
-      .filter((item) => item.redacted === true)
-      .map((item) => item.clusterId)
-      .filter(Boolean)
-  );
   // A redacted replay is a cluster-level acknowledgement only. Do not allow
   // other response arrays for the same cluster to reintroduce hidden details.
   const failures = asArray(response?.failures).filter(
