@@ -12,6 +12,10 @@ app:
         attributes:
           schemaVersion:
             type: integer
+          recordType:
+            type: string
+          operationHash:
+            type: string
           cloudId:
             type: string
           clusterId:
@@ -71,6 +75,7 @@ modules:
   function:
     - key: approval-retention
       handler: src/resolvers/index.runApprovalRetention
+      timeoutSeconds: 900
 ```
 
 The repository currently has no root `manifest.yml`, so the scheduled trigger cannot be activated or Forge-validated from this branch alone.
@@ -91,7 +96,7 @@ The repository currently has no root `manifest.yml`, so the scheduled trigger ca
 - Recovery resumes the saved manager-approved intent. It skips completed stages, retries assignment when necessary, and retries link checks. The Jira adapter checks existing links before creating missing ones.
 - Before returning any saved issue-specific result, the resolver calls `checkEngineeringIssueVisibility({ issueKey })` in the requesting manager's current Jira user context. The adapter returns `{ visible: true }` for a visible issue and `{ visible: false, status: 403 | 404 }` for denied/hidden issues. The resolver fails closed on denied, unavailable, or malformed checks and returns only a redacted `already_processed` state. This gate runs before completed-result, pending-recovery and intent-conflict paths can expose stored issue data. The site/project/cluster reservation key remains global and account-independent.
 - **Retention policy:** retain the full approval record for 90 days after `completedAt`. After that window, conditionally replace it with a durable version-3 deduplication tombstone containing only `schemaVersion`, `recordType`, the SHA-256 operation hash, terminal `status`, and `completedAt`. The tombstone contains no Jira account IDs, cluster or analysis identifiers, saved intent, issue key/URL, assignment or link results. Keep the existing operation key unchanged; a tombstone always blocks creation, even when a later submission's intent differs, because detailed intent has expired and duplicate prevention takes precedence.
-- Compaction queries the `by-schema-status-completed-at` index for schema-version-2 completed records older than the cutoff, and conditionally writes each tombstone only while the row is still completed and its `completedAt` value still matches the value read. Since index queries are eventually consistent, the resolver also compacts an expired completed record directly before replaying it if an index query missed it. A daily scheduled trigger calls `runApprovalRetention` from `src/resolvers/index.js`; `getDashboardData` and `approveRecommendations` also compact a bounded batch opportunistically. No short TTL is applied to approval records.
+- Compaction queries the `by-schema-status-completed-at` index for schema-version-2 completed records older than the cutoff, and conditionally writes each tombstone only while the row is still completed and its `completedAt` value still matches the value read. The daily trigger continues through indexed query cursors. Since index queries are eventually consistent, the resolver also compacts an expired completed record directly before replaying it if an index query missed it. A daily scheduled trigger calls `runApprovalRetention` from `src/resolvers/index.js`; `getDashboardData` and `approveRecommendations` also compact a bounded batch opportunistically. No short TTL is applied to approval records.
 
 ## Approval response contract
 

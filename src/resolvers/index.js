@@ -72,14 +72,15 @@ const store = {
   getApproval: (key) => approvalEntity.get(key),
   compactApprovalRecord: (key, record) =>
     compactApprovalRecord(key, record.completedAt, record.before),
-  async compactExpiredApprovals({ before, limit = APPROVAL_RETENTION_BATCH_SIZE }) {
-    const page = await approvalEntity.query()
+  async compactExpiredApprovals({ before, limit = APPROVAL_RETENTION_BATCH_SIZE, cursor }) {
+    let query = approvalEntity.query()
       .index("by-schema-status-completed-at", {
         partition: [APPROVAL_SCHEMA_VERSION, "completed"]
       })
       .where(WhereConditions.lessThan(before))
-      .limit(Math.min(Math.max(limit, 1), APPROVAL_RETENTION_BATCH_SIZE))
-      .getMany();
+      .limit(Math.min(Math.max(limit, 1), APPROVAL_RETENTION_BATCH_SIZE));
+    if (cursor) query = query.cursor(cursor);
+    const page = await query.getMany();
 
     let compacted = 0;
     for (const item of page.results) {
@@ -93,7 +94,11 @@ const store = {
       const result = await compactApprovalRecord(item.key, record.completedAt, before);
       if (result.compacted) compacted += 1;
     }
-    return { examined: page.results.length, compacted };
+    return {
+      examined: page.results.length,
+      compacted,
+      nextCursor: page.nextCursor
+    };
   },
   async claimApproval(key, value, { now }) {
     try {
@@ -166,15 +171,17 @@ export async function runApprovalRetention() {
   const before = new Date(Date.now() - APPROVAL_RETENTION_MS).toISOString();
   let examined = 0;
   let compacted = 0;
-  while (true) {
+  let cursor;
+  do {
     const batch = await store.compactExpiredApprovals({
       before,
-      limit: APPROVAL_RETENTION_BATCH_SIZE
+      limit: APPROVAL_RETENTION_BATCH_SIZE,
+      cursor
     });
     examined += batch.examined;
     compacted += batch.compacted;
-    if (batch.examined < APPROVAL_RETENTION_BATCH_SIZE || batch.compacted === 0) break;
-  }
+    cursor = batch.nextCursor;
+  } while (cursor);
   return { examined, compacted };
 }
 
