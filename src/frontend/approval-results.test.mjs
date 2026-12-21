@@ -82,6 +82,86 @@ test("a completed operation returned on a later approval is marked already proce
   assert.equal(view.canRetry, false);
 });
 
+test("a redacted already-processed replay keeps only generic approval status", () => {
+  const view = deriveApprovalResultView(response({
+    created: [{
+      clusterId: "cluster-1",
+      status: "completed",
+      alreadyProcessed: true,
+      redacted: true,
+      issueKey: "ENG-SECRET",
+      issueUrl: "https://example.atlassian.net/browse/ENG-SECRET",
+      assigneeAccountId: "hidden-account",
+      creation: { status: "succeeded", issueKey: "ENG-SECRET" },
+      assignment: { issueKey: "ENG-SECRET", assigneeAccountId: "hidden-account", success: true },
+      links: { status: "succeeded", results: [{ customerIssueKey: "SUP-SECRET", success: true }] },
+      linkedCustomerIssueKeys: ["SUP-SECRET"],
+      failedCustomerIssueLinks: [{ customerIssueKey: "SUP-SECRET", message: "hidden link detail" }]
+    }],
+    failures: [{
+      clusterId: "cluster-1",
+      stage: "link",
+      customerIssueKey: "SUP-SECRET",
+      message: "hidden failure detail"
+    }],
+    pending: [{
+      clusterId: "cluster-1",
+      status: "completed",
+      issueKey: "ENG-SECRET"
+    }],
+    conflicts: [{
+      clusterId: "cluster-1",
+      existingIssueKey: "ENG-SECRET",
+      existingIntent: { summary: "hidden saved summary" }
+    }]
+  }), NOW);
+
+  assert.equal(view.operations.length, 1);
+  assert.equal(view.operations[0].redacted, true);
+  assert.equal(view.operations[0].state, "already_processed");
+  assert.equal(view.operations[0].alreadyProcessed, true);
+  assert.equal(view.operations[0].creation, "unknown");
+  assert.equal(view.operations[0].pending, null);
+  assert.deepEqual(view.operations[0].item, {
+    clusterId: "cluster-1",
+    status: "completed",
+    alreadyProcessed: true,
+    redacted: true
+  });
+  assert.deepEqual(view.operations[0].failures, []);
+  assert.deepEqual(view.operations[0].linkFailures, []);
+  assert.deepEqual(view.failures, []);
+  assert.deepEqual(view.pending, []);
+  assert.deepEqual(view.pendingWithoutIssue, []);
+  assert.deepEqual(view.conflicts, []);
+  assert.equal(view.malformedCreatedResults, 0);
+  assert.equal(view.canRetry, false);
+  assert.doesNotMatch(JSON.stringify(view), /ENG-SECRET|SUP-SECRET|hidden-account|hidden saved summary|hidden failure detail/u);
+});
+
+test("an already-processed result with an omitted issue key is treated as redacted", () => {
+  const view = deriveApprovalResultView(response({
+    created: [{
+      clusterId: "cluster-1",
+      status: "completed",
+      alreadyProcessed: true,
+      issueUrl: "https://example.atlassian.net/browse/ENG-SECRET",
+      assignment: { success: true, assigneeAccountId: "hidden-account" }
+    }]
+  }), NOW);
+
+  assert.equal(view.operations.length, 1);
+  assert.equal(view.operations[0].redacted, true);
+  assert.deepEqual(view.operations[0].item, {
+    clusterId: "cluster-1",
+    status: "completed",
+    alreadyProcessed: true,
+    redacted: true
+  });
+  assert.doesNotMatch(JSON.stringify(view), /ENG-SECRET|hidden-account/u);
+  assert.equal(view.canRetry, false);
+});
+
 test("an active pending operation is shown as processing and blocks retry", () => {
   const view = deriveApprovalResultView(response({
     pending: [{
