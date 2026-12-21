@@ -2,7 +2,7 @@
 
 The resolver stores analysis snapshots in ordinary KVS and approval operations in a Custom Entity Store entity named `efo-approval`.
 
-The approval entity is required by `src/resolvers/index.js`. Add this entity under the existing root `app.storage.entities` section when integrating the existing Forge scaffold. Preserve the scaffold's actual app ID, dependency versions, modules, and permissions.
+The approval entity is required by `src/resolvers/index.js` and is declared under the existing root `app.storage.entities` section in the integrated manifest. PR #34 restored the original registered Forge scaffold without changing its app ID, package identity, modules or permissions. Preserve that existing app identity and platform wiring.
 
 ```yaml
 app:
@@ -64,9 +64,9 @@ app:
               - completedAt
 ```
 
-The existing Forge manifest must also declare the `storage:app` scope required by `@forge/kvs`. Do not create a new app ID or replace the generated manifest to apply this excerpt.
+The integrated manifest declares the `storage:app` scope required by `@forge/kvs`. Do not create a new app ID or replace the generated manifest; the existing registered app identity and scope set are preserved.
 
-The manifest scaffold must also register the daily compaction function. Merge this fragment into the existing `modules` section when the original manifest is restored; preserve its existing app identity and modules:
+The integrated manifest registers the daily compaction function and maps it to the existing `runApprovalRetention` handler. The following excerpt documents the relevant trigger/function mapping; the merged root manifest remains authoritative:
 
 ```yaml
 modules:
@@ -80,7 +80,7 @@ modules:
       timeoutSeconds: 900
 ```
 
-The repository currently has no root `manifest.yml`, so the scheduled trigger cannot be activated or Forge-validated from this branch alone.
+The root `manifest.yml` is now integrated on `main` by PR #34 merge `c2ca230100d20c3764d8c9af7702e07b717b85c5`. Exact-head Forge platform runs [50817848598](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817848598) and [50817858950](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817858950) passed structural manifest validation and 140/140 tests each. Authenticated Forge CLI lint, deployment, live index activation and scheduled execution remain unverified.
 
 ## Reservation and recovery
 
@@ -316,6 +316,9 @@ Use synthetic clusters, synthetic Jira issues and two dedicated non-production t
 - A separate repeated replay against an already-persisted hosted tombstone still requires Forge execution.
 
 ### Hosted storage acceptance boundary
+
+**Integrated platform evidence:** PR #34 merged to `main` at `c2ca230100d20c3764d8c9af7702e07b717b85c5` from exact head `8c44ef2393f782d7ff38a704a6a437939435bea7`. Account 5 recorded an exact-head source-review PASS in [comment 6442439627](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/34#issuecomment-6442439627). Its two Forge platform runs [50817848598](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817848598) and [50817858950](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817858950) each passed 140/140 and structural manifest validation. Authenticated Forge CLI lint was skipped; no hosted index activation, deployment or live Custom Entity Store acceptance is claimed.
+
 
 **Mocks and unit tests do not establish actual Custom Entity Store transaction or persistence behavior.** They cannot prove that `originatingAccountId` survives a real write/read cycle, that `FAIL_IF_EXISTS` and conditional transactions serialize hosted concurrent invocations, that a stale reservation token is rejected by the hosted store, or that real index pagination and scheduled compaction operate as expected.
 
