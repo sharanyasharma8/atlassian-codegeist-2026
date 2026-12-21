@@ -106,7 +106,7 @@ The frontend checks are conditional while their files are absent from the main-b
 
 ## Final QA dependency
 
-Account 5 has supplied the P1 and P2 findings above but has not issued a final QA approval verdict for the integrated candidate. The final verdict must identify the exact integrated main commit, the tests and live acceptance coverage, pass/fail result, known limitations and whether QA approves judge readiness.
+Account 5 has supplied one P1 and four P2 findings above but has not issued a final QA approval verdict for the integrated candidate. The final verdict must identify the exact integrated main commit, the tests and live acceptance coverage, pass/fail result, known limitations and whether QA approves judge readiness.
 
 Do not publish a completed QA or release status until the P1 and both P2 findings have been resolved and retested, the live Jira security and adapter acceptance checks have passed, and Account 5 signs off on the exact integrated main head.
 
