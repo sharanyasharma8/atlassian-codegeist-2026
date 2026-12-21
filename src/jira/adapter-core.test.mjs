@@ -440,6 +440,109 @@ test("fetchDashboardIssues treats malformed assignable-user responses as incompl
   assert.ok(result.coverage.history.warnings.some(warning => /assignable-user search returned an invalid response/u.test(warning)));
 });
 
+test("checkEngineeringIssueVisibility requests only the issue key and validates an exact HTTP 200", async () => {
+  let request;
+  const { adapter, calls } = makeClient((path, options) => {
+    request = { path, options };
+    return response(200, {
+      id: "99",
+      key: "ENG-99",
+      fields: { summary: "Must not be returned", description: "Private issue content" }
+    });
+  });
+
+  const result = await adapter.checkEngineeringIssueVisibility({ issueKey: "ENG-99" });
+
+  assert.deepEqual(result, { visible: true });
+  assert.equal(request.path, "/rest/api/3/issue/ENG-99?fields=key");
+  assert.equal(request.options.method, "GET");
+  assert.equal(request.options.body, undefined);
+  assert.equal(calls.length, 1);
+});
+
+test("checkEngineeringIssueVisibility returns only a denied status for HTTP 403 and 404", async () => {
+  for (const status of [403, 404]) {
+    const { adapter, calls } = makeClient(() =>
+      response(status, { errorMessages: ["Sensitive Jira issue details must not escape."] })
+    );
+
+    assert.deepEqual(
+      await adapter.checkEngineeringIssueVisibility({ issueKey: "ENG-99" }),
+      { visible: false, status }
+    );
+    assert.equal(calls.length, 1);
+  }
+});
+
+test("checkEngineeringIssueVisibility throws a sanitized typed error on network failure", async () => {
+  const { adapter } = makeClient(() => {
+    throw new Error("private transport diagnostic");
+  });
+
+  await assert.rejects(
+    adapter.checkEngineeringIssueVisibility({ issueKey: "ENG-99" }),
+    (error) => {
+      assert.equal(error.name, "JiraVisibilityCheckError");
+      assert.equal(error.code, "jira_network_error");
+      assert.match(error.message, /could not be verified/u);
+      assert.doesNotMatch(error.message, /private transport diagnostic/u);
+      return true;
+    }
+  );
+});
+
+test("checkEngineeringIssueVisibility throws a sanitized typed error on HTTP 5xx", async () => {
+  const { adapter } = makeClient(() =>
+    response(503, { errorMessages: ["Sensitive Jira gateway details."] })
+  );
+
+  await assert.rejects(
+    adapter.checkEngineeringIssueVisibility({ issueKey: "ENG-99" }),
+    (error) => {
+      assert.equal(error.name, "JiraVisibilityCheckError");
+      assert.equal(error.status, 503);
+      assert.equal(error.code, "jira_service_error");
+      assert.match(error.message, /could not be verified/u);
+      assert.doesNotMatch(error.message, /Sensitive Jira gateway details/u);
+      return true;
+    }
+  );
+});
+
+test("checkEngineeringIssueVisibility rejects malformed and mismatched HTTP 200 bodies", async () => {
+  const invalidBodies = [
+    { id: "99", fields: { key: "ENG-99" } },
+    { id: "99", key: "ENG-100", fields: {} }
+  ];
+
+  for (const body of invalidBodies) {
+    const { adapter } = makeClient(() => response(200, body));
+    await assert.rejects(
+      adapter.checkEngineeringIssueVisibility({ issueKey: "ENG-99" }),
+      (error) => {
+        assert.equal(error.name, "JiraVisibilityCheckError");
+        assert.equal(error.status, 502);
+        assert.equal(error.code, "jira_visibility_invalid_response");
+        return true;
+      }
+    );
+  }
+});
+
+test("checkEngineeringIssueVisibility rejects unexpected successful statuses", async () => {
+  const { adapter } = makeClient(() => response(201, { key: "ENG-99" }));
+
+  await assert.rejects(
+    adapter.checkEngineeringIssueVisibility({ issueKey: "ENG-99" }),
+    (error) => {
+      assert.equal(error.name, "JiraVisibilityCheckError");
+      assert.equal(error.status, 201);
+      assert.equal(error.code, "jira_visibility_unexpected_status");
+      return true;
+    }
+  );
+});
+
 test("listProjects and assignable-user lookup use current-user search resources", async () => {
   const { adapter, calls } = makeClient((path) => {
     if (path.includes("/project/search")) return response(200, {
@@ -729,14 +832,14 @@ test("linkCustomerIssues skips relationships that already exist on retry", async
         key: "ENG-5",
         fields: {
           issuelinks: [{
-            type: { id: "1", name: "Relates" },
+            type: { id: "100", name: "Blocks" },
             inwardIssue: { key: "SUP-1" }
           }]
         }
       });
     }
     if (path === "/rest/api/3/issueLinkType") return response(200, {
-      issueLinkTypes: [{ id: "1", name: "Relates", inward: "relates to", outward: "relates to" }]
+      issueLinkTypes: [{ id: "100", name: "Blocks", inward: "is blocked by", outward: "blocks" }]
     });
     throw new Error(`Unexpected write for existing link: ${path}`);
   });
@@ -744,7 +847,7 @@ test("linkCustomerIssues skips relationships that already exist on retry", async
   const result = await adapter.linkCustomerIssues({
     engineeringIssueKey: "ENG-5",
     customerIssueKeys: ["SUP-1"],
-    linkTypeName: "relates to"
+    linkTypeName: "blocks"
   });
 
   assert.deepEqual(result, [{
@@ -763,7 +866,7 @@ test("linkCustomerIssues does not treat a reverse-direction relationship as alre
         key: "ENG-5",
         fields: {
           issuelinks: [{
-            type: { id: "1", name: "Relates" },
+            type: { id: "100", name: "Blocks" },
             // This is the reverse of the requested relationship:
             // the customer issue is outward and engineering is inward.
             outwardIssue: { key: "SUP-1" },
@@ -773,7 +876,7 @@ test("linkCustomerIssues does not treat a reverse-direction relationship as alre
       });
     }
     if (path === "/rest/api/3/issueLinkType") return response(200, {
-      issueLinkTypes: [{ id: "1", name: "Relates", inward: "relates to", outward: "relates to" }]
+      issueLinkTypes: [{ id: "100", name: "Blocks", inward: "is blocked by", outward: "blocks" }]
     });
     if (path === "/rest/api/3/issueLink") {
       writeBodies.push(JSON.parse(options.body));
@@ -785,11 +888,12 @@ test("linkCustomerIssues does not treat a reverse-direction relationship as alre
   const result = await adapter.linkCustomerIssues({
     engineeringIssueKey: "ENG-5",
     customerIssueKeys: ["SUP-1"],
-    linkTypeName: "relates to"
+    linkTypeName: "blocks"
   });
 
   assert.deepEqual(result, [{ customerIssueKey: "SUP-1", success: true }]);
   assert.equal(writeBodies.length, 1, "the reverse relationship must not satisfy the requested link");
+  assert.equal(writeBodies[0].type.name, "Blocks");
   assert.deepEqual(writeBodies[0].outwardIssue, { key: "ENG-5" });
   assert.deepEqual(writeBodies[0].inwardIssue, { key: "SUP-1" });
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issueLink").length, 1);
