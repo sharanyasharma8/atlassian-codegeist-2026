@@ -1,5 +1,7 @@
 # Approval reservation storage
 
+**Current QA state:** Account 5's final verdict on temporary integrated candidate 407aab5e85d92404c98f6201872aa07f8748e541 is **FAIL**. Its combined workflow passed 150/150 tests, 0 failed and 0 skipped, but the completed-result authorization and retention findings remain open. This document records the current design and a proposed retention policy. It does not claim either finding is fixed.
+
 ## Manifest requirement
 
 The resolver source requires a Forge Custom Entity Store entity named `efo-approval`. Add the entity to the existing root `app.storage.entities` section when integrating the original Forge scaffold. Preserve that scaffold's actual app ID, dependency versions, modules and permissions.
@@ -63,8 +65,10 @@ The exact attribute and index declaration must be checked against the latest sou
 - Analysis snapshots are scoped to the current Jira account and site.
 - A snapshot expires after 30 minutes.
 - Approval operations are keyed by Jira site, target project and cluster ID. The operation key uses a SHA-256 digest of that tuple.
-- A repeated approval for a completed cluster returns the saved result. The current completed-record replay path has an open P1 QA finding: it does not yet re-authorize the target issue in the requesting manager's Jira context before returning stored issue-specific details. Keep the global reservation key for duplicate prevention, but redact the saved result when the replaying manager cannot browse the target issue. See the release blocker register.
-- **Open P2 retention finding:** the MVP currently retains full completed records indefinitely, including saved intent, account identifiers, issue key/URL and assignment/link details. There is no TTL or automatic compaction. Before release, a product/data owner must approve a retention period for detailed fields. Completed operations should then be compacted to a durable deduplication tombstone that preserves operation identity and terminal state long enough to prevent another Jira create. Do not put a short TTL on the entire approval record.
+- A repeated approval for a completed cluster currently returns the saved result without re-authorizing the target issue in the requesting manager's Jira context. This is the open P1 replay finding. Keep the global site/project/cluster reservation key for duplicate prevention, but read/check the target issue as the current requesting user before returning issue-specific details. On 403 or 404, return a redacted already-processed response with no issue key, URL, assignment/link data or other issue-specific details. Fail closed on other visibility-check errors. Add the cross-manager regression and retest.
+- **Open P2 retention finding:** the MVP currently retains full completed records indefinitely, including saved intent, account identifiers, issue key/URL, assignment/link results and execution-pack details. There is no TTL or automatic compaction.
+- **Proposed policy, pending project and data-owner approval:** retain detailed saved intent and issue-specific fields for up to **90 days after a completed terminal state**. After that period, compact the record to a durable deduplication tombstone holding the minimum operation identity and terminal state needed to reject another create for the same site/project/cluster operation. Keep the tombstone durable and without a short TTL. Do not delete the tombstone merely because detailed fields reach their retention date. Add a regression proving that a compacted tombstone still prevents duplicate creation.
+- The 90-day detail period and the tombstone's final lifetime are proposals, not approved policy or implemented behavior. Do not claim that current storage automatically compacts or expires these records.
 - Different clusters from the same valid snapshot may be approved in separate invocations.
 - The MVP accepts at most one approved cluster per invocation. The shared contract and frontend use the same one-cluster limit.
 - Active approval reservations use a five-minute logical lease.
