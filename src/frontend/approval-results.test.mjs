@@ -234,9 +234,9 @@ test("every created result for a redacted cluster is sanitized to one acknowledg
     assert.equal(view.operations[0].state, "existing_approval");
     assert.equal(view.operations[0].alreadyProcessed, false);
     assert.deepEqual(view.operations[0].item, {
-    clusterId: "cluster-redacted",
-    redacted: true
-  });
+      clusterId: "cluster-redacted",
+      redacted: true
+    });
     assert.equal(view.malformedCreatedResults, 0);
     assert.equal(view.canRetry, false);
     assert.doesNotMatch(
