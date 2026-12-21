@@ -80,7 +80,7 @@ modules:
       timeoutSeconds: 900
 ```
 
-The root `manifest.yml`, Forge entry point and storage declarations are integrated on current `main` `${mainSha}` through merged PR #34 and the later integrated PR #32/#23 work. PR #23's exact-head Forge platform run [50830610054](${platform}) passed 140/140 and structural manifest validation. Authenticated Forge CLI lint, authorized deployment, observation of both indexes in ACTIVE state, hosted transaction/persistence checks and scheduled execution remain unverified.
+The root `manifest.yml`, Forge entry point and storage declarations are integrated on current `main` `0ff10f8e40983577faaabc104d51749fdb573457` through merged PR #34 and the later integrated PR #32/#23 work. PR #23's exact-head Forge platform run [50830610054](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50830610054) passed 140/140 and structural manifest validation. Authenticated Forge CLI lint, authorized deployment, observation of both indexes in ACTIVE state, hosted transaction/persistence checks and scheduled execution remain unverified.
 
 ## Reservation and recovery
 
