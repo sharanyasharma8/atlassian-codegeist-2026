@@ -60,7 +60,7 @@ The created Jira issue key is persisted immediately after creation and before as
 
 The Jira issue label is a best-effort marker for recovering an uncertain create response. Marker search and issue creation are separate Jira requests, not one atomic operation. Search indexing can be delayed and a network failure can leave the outcome ambiguous. The reservation flow is not an exactly-once guarantee. If multiple Jira issues carry the same marker, automated creation stops and an operator must inspect and reconcile the duplicates manually.
 
-The unit tests for this flow use a controlled storage harness and stubbed Jira operations. They do not prove the deployed Forge Custom Entity Store transaction behavior. A live test site is still required. The current resolver also limits each approval invocation to one cluster until live Forge timing is measured. Account 2's request-count and control-flow findings are tracked in [PR #28](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/28). See [Approval reservation storage](APPROVAL_STORAGE.md) for the entity schema, Forge scope and recovery details.
+The unit tests for this flow use a controlled storage harness and stubbed Jira operations. They do not prove the deployed Forge Custom Entity Store transaction behavior. A live test site is still required. The current resolver also limits each approval invocation to one cluster until live Forge timing is measured. The Jira adapter request-count and control-flow audit is documented in [PR #28](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/28). See [Approval reservation storage](APPROVAL_STORAGE.md) for the entity schema, Forge scope and recovery details.
 
 ## Test data path
 
