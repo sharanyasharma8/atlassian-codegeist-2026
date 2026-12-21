@@ -77,7 +77,7 @@ The common `.github/workflows/app-module-tests.yml` workflow in PR #32 retains t
 4. Shared contract, engine, fixture, resolver and Jira adapter syntax/test checks.
 5. Conditional inclusion of all three frontend regression tests: `approval-validation.test.mjs`, `approval-results.test.mjs` and `execution-pack.test.mjs`.
 
-The frontend lint and test entries are conditional while the source files are absent from the current main-based documentation branch. They execute after PR #23's frontend source is integrated. The refreshed PR #32 docs-only head `2e7664ddbcb9cca1f294117bd11ac38eee1d6b2d` passed **74/74 tests, 0 failed, 0 skipped** in [run 50789736996](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50789736996). That run validates the docs-only checkout with the accepted-main feature set; it is not the future combined application result. The final integrated count must come from the common workflow after all feature branches are integrated on main.
+The frontend lint and test entries remain conditional in ordinary development mode. PR #32 now provides manual `workflow_dispatch` input `validation_mode: integrated-release`. It fails if any required frontend entry/helper/test, ESLint configuration or backend suite file is absent, then runs JSX bundling, ESLint/no-undef and a fixed mandatory list containing approval validation, approval results, execution pack, contract, engine, fixture, resolver and adapter tests. Strict mode has been added but has not yet been executed on an integrated candidate.
 
 Unit tests use controlled inputs and storage/Jira request harnesses. They do not prove live Forge storage behavior or a Jira installation.
 
