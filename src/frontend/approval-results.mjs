@@ -26,6 +26,20 @@ function linkFailuresFor(item) {
   return asArray(item?.links?.results).filter((result) => result?.success !== true);
 }
 
+function isRedactedReplay(item) {
+  const hasIssueKey = typeof item?.issueKey === "string" && item.issueKey.trim().length > 0;
+  return item?.redacted === true || (item?.alreadyProcessed === true && !hasIssueKey);
+}
+
+function sanitizeRedactedReplay(item) {
+  return {
+    clusterId: item?.clusterId,
+    status: "completed",
+    alreadyProcessed: true,
+    redacted: true
+  };
+}
+
 function deriveReconciliationRequired(createdResults, pending, failures) {
   const byCluster = new Map();
   const add = (entry) => {
@@ -95,18 +109,38 @@ function deriveReconciliationRequired(createdResults, pending, failures) {
  */
 export function deriveApprovalResultView(response, nowMs = Date.now()) {
   const createdEntries = asArray(response?.created);
-  const createdResults = createdEntries.filter(
-    (item) => item && typeof item.issueKey === "string" && item.issueKey.trim()
+  const createdResults = createdEntries.flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    if (isRedactedReplay(item)) return [sanitizeRedactedReplay(item)];
+    if (typeof item.issueKey === "string" && item.issueKey.trim()) return [item];
+    return [];
+  });
+  const redactedClusterIds = new Set(
+    createdResults
+      .filter((item) => item.redacted === true)
+      .map((item) => item.clusterId)
+      .filter(Boolean)
   );
-  const failures = asArray(response?.failures);
-  const pending = asArray(response?.pending);
-  const conflicts = asArray(response?.conflicts);
+  // A redacted replay is a cluster-level acknowledgement only. Do not allow
+  // other response arrays for the same cluster to reintroduce hidden details.
+  const failures = asArray(response?.failures).filter(
+    (failure) => !redactedClusterIds.has(failure?.clusterId)
+  );
+  const pending = asArray(response?.pending).filter(
+    (entry) => !redactedClusterIds.has(entry?.clusterId)
+  );
+  const conflicts = asArray(response?.conflicts).filter(
+    (conflict) => !redactedClusterIds.has(conflict?.clusterId)
+  );
   const reconciliationRequired = deriveReconciliationRequired(createdResults, pending, failures);
 
   const operations = createdResults.map((item) => {
-    const pendingEntry = pending.find((entry) => entry?.clusterId === item.clusterId) ?? null;
-    const active = hasActiveLease(pendingEntry, nowMs);
-    const alreadyProcessed = item.alreadyProcessed === true;
+    const redacted = item.redacted === true;
+    const pendingEntry = redacted
+      ? null
+      : pending.find((entry) => entry?.clusterId === item.clusterId) ?? null;
+    const active = !redacted && hasActiveLease(pendingEntry, nowMs);
+    const alreadyProcessed = redacted || item.alreadyProcessed === true;
     const completed = item.status === "completed";
     const state = active
       ? "processing"
@@ -131,8 +165,9 @@ export function deriveApprovalResultView(response, nowMs = Date.now()) {
       completed,
       state,
       creation,
-      failures: failures.filter((failure) => failure?.clusterId === item.clusterId),
-      linkFailures: linkFailuresFor(item)
+      redacted,
+      failures: redacted ? [] : failures.filter((failure) => failure?.clusterId === item.clusterId),
+      linkFailures: redacted ? [] : linkFailuresFor(item)
     };
   });
 
