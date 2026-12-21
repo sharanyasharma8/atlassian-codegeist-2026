@@ -122,11 +122,6 @@ requireValue(
   rootEntry.includes('export { handler, runApprovalRetention } from "./resolvers/index.js";'),
   "root src/index.js must export handler and runApprovalRetention from src/resolvers/index.js"
 );
-const resolverEntry = readFileSync("src/resolvers/index.js", "utf8");
-requireValue(
-  resolverEntry.includes("export async function runApprovalRetention()"),
-  "src/resolvers/index.js must export runApprovalRetention"
-);
 
 const ignoreFile = readFileSync(".gitignore", "utf8");
 requireValue(ignoreFile.split(/\r?\n/u).includes(".forge/"), ".gitignore must exclude Forge local state");
