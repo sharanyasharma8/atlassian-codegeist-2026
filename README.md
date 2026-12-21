@@ -30,7 +30,7 @@ The current feature branches have separate CI evidence:
 
 These are independent branch results, not one integrated total. PR #32 common-workflow run [50776662993](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776662993) on source head `38b1205196293a8e4e70c5e6088a7f53c3d411fd` passed **74/74 tests, 0 failed**. It validated the common workflow against the accepted-main source baseline. The frontend lint and regression tests were present but conditionally skipped because their feature files were not on that main-based documentation checkout. It is not combined application CI.
 
-Account 5 has now supplied source-review findings but has not issued a final QA approval verdict. The findings include one P1 security issue on PR #21 and two P2 adapter issues on PR #28. All branch counts remain separate; there is no final combined workflow result on main.
+Account 5 has now supplied source-review findings but has not issued a final QA approval verdict. The findings include one P1 security issue, three P2 adapter issues and one P2 completed-record retention issue. All branch counts remain separate; there is no final combined workflow result on main.
 
 The team reports that the Forge app is registered in the Codegeist developer space. The original generated Forge CLI scaffold, verified root `manifest.yml`, `package.json` and package lockfile are not integrated in this repository. Production deployment, external sharing, judge installation, live Jira reads and live Jira writes have not been verified. Account 5's final QA verdict for the integrated candidate is also outstanding. Do not create a replacement app or invent an app ID.
 
