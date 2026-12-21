@@ -1325,6 +1325,16 @@ function App() {
         })}
         {createdResults.map((operation) => {
           const item = operation.item;
+          if (operation.redacted) {
+            return (
+              <Box xcss={cardStyles} key={item.clusterId}>
+                <Stack space="space.100">
+                  <Lozenge appearance="success">Already processed</Lozenge>
+                  <Text>This approval was already processed. Issue details are unavailable for the current request.</Text>
+                </Stack>
+              </Box>
+            );
+          }
           const assignmentFailure = operation.failures.find((failure) => failure.stage === "assign");
           const assignment = item.assignment?.result ?? item.assignment;
           const assignmentFailed = Boolean(assignmentFailure) || assignment?.success === false;
