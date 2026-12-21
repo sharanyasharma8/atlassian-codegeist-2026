@@ -82,4 +82,4 @@ A verified production Forge installation link has not been issued. The app owner
 
 ## Submission state
 
-The project description and technical explanation are drafted. The submission is not ready to submit until the integrated application is verified, Account 5's P1 replay-authorization and two P2 adapter findings are resolved and retested, a final QA verdict is recorded, the production app is shared, the installation link works on an independent Jira site, the live workflow passes and the public video is available.
+The project description and technical explanation are drafted. The submission is not ready to submit until the integrated application is verified, Account 5's P1 replay-authorization and four P2 findings are resolved and retested or explicitly accepted by the product/data owner where applicable, a final QA verdict is recorded, the production app is shared, the installation link works on an independent Jira site, the live workflow passes and the public video is available.
