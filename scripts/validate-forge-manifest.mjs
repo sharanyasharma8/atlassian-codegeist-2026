@@ -109,7 +109,7 @@ if (existsSync(deployWorkflowPath)) {
     "deployment and installation must explicitly target the development environment");
   requireValue(deploySteps.includes("--site \"$JIRA_SITE\""),
     "installation must target the supplied Jira site");
-  requireValue(!/--environment\\s+(staging|production)|-e\\s+(staging|production)/iu.test(deploySteps),
+  requireValue(!/--environment\s+(staging|production)|-e\s+(staging|production)/iu.test(deploySteps),
     "deployment workflow must not target staging or production");
 }
 
