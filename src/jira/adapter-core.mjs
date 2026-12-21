@@ -245,6 +245,7 @@ export function createJiraAdapter(requestJira, options = {}) {
         const error = new Error(`Jira request failed before a response was received: ${cause?.message ?? String(cause)}`);
         error.name = "JiraAdapterNetworkError";
         error.code = "jira_network_error";
+        error.outcomeUnknown = requestOptions.method === "POST" && path === "/rest/api/3/issue";
         throw error;
       }
 
@@ -254,13 +255,17 @@ export function createJiraAdapter(requestJira, options = {}) {
         try {
           bodyText = await response.text();
         } catch {
-          throw createJiraError(response.status, "Jira response body could not be read.");
+          const error = createJiraError(response.status, "Jira response body could not be read.");
+          error.outcomeUnknown = requestOptions.method === "POST" && path === "/rest/api/3/issue";
+          throw error;
         }
         if (!bodyText.trim()) return null;
         try {
           return JSON.parse(bodyText);
         } catch {
-          throw createJiraError(response.status, "Jira returned an invalid JSON response.");
+          const error = createJiraError(response.status, "Jira returned an invalid JSON response.");
+          error.outcomeUnknown = requestOptions.method === "POST" && path === "/rest/api/3/issue";
+          throw error;
         }
       }
 
@@ -284,7 +289,10 @@ export function createJiraAdapter(requestJira, options = {}) {
       }
 
       const fallback = response.statusText || rawText.slice(0, 300) || "Jira request failed.";
-      throw createJiraError(status, readErrorMessage(payload, fallback), retryAfterSeconds);
+      const error = createJiraError(status, readErrorMessage(payload, fallback), retryAfterSeconds);
+      error.outcomeUnknown = requestOptions.method === "POST" &&
+        path === "/rest/api/3/issue" && status >= 500;
+      throw error;
     }
   }
 
@@ -750,6 +758,57 @@ export function createJiraAdapter(requestJira, options = {}) {
     return result.issues;
   }
 
+  async function reconcileEngineeringIssue({ projectKey, idempotencyMarker } = {}) {
+    const key = requireProjectKey(projectKey);
+    const markerLabel = makeMarkerLabel(idempotencyMarker);
+    let matches;
+    try {
+      matches = await findIssueByMarker(key, markerLabel);
+    } catch (error) {
+      return {
+        status: "inconclusive",
+        code: error.code ?? "jira_marker_search_inconclusive",
+        message: "Jira's idempotency marker could not be checked: " + error.message
+      };
+    }
+
+    if (matches.length > 1) {
+      return {
+        status: "inconclusive",
+        code: "jira_duplicate_marker",
+        message: "Multiple Jira issues carry the same idempotency marker. Manual duplicate reconciliation is required."
+      };
+    }
+    if (matches.length === 0) {
+      return {
+        status: "inconclusive",
+        code: "jira_marker_not_visible",
+        message: "No issue with the marker is visible yet. Jira JQL search is eventually consistent; an empty search does not prove that the original create failed. No new issue was created."
+      };
+    }
+
+    const issue = matches[0];
+    if (typeof issue?.key !== "string" || !issue.key) {
+      return {
+        status: "inconclusive",
+        code: "jira_marker_result_invalid",
+        message: "Jira returned a marker match without a valid issue key. Manual reconciliation is required."
+      };
+    }
+
+    return {
+      status: "found",
+      issue: {
+        id: issue.id == null ? null : String(issue.id),
+        key: issue.key,
+        self: issue.self ?? null,
+        issueUrl: formatBrowseUrl(issue.self, issue.key),
+        idempotencyMarker: markerLabel,
+        reused: true
+      }
+    };
+  }
+
   async function assignIssue({ issueKey, assigneeAccountId } = {}) {
     const key = requireIssueKey(issueKey);
     const accountId = requireString(assigneeAccountId, "assigneeAccountId");
@@ -769,13 +828,11 @@ export function createJiraAdapter(requestJira, options = {}) {
     issueTypeId,
     summary,
     description,
-    assigneeAccountId,
     idempotencyMarker
   } = {}) {
     const key = requireProjectKey(projectKey);
     const typeId = requireString(issueTypeId, "issueTypeId");
     const issueSummary = requireString(summary, "summary");
-    const accountId = requireString(assigneeAccountId, "assigneeAccountId");
     requireObject(description, "description");
     if (description.type !== "doc" || description.version !== 1 || !Array.isArray(description.content)) {
       throw new TypeError("description must be an Atlassian Document Format document.");
@@ -786,18 +843,20 @@ export function createJiraAdapter(requestJira, options = {}) {
     try {
       existing = await findIssueByMarker(key, markerLabel);
     } catch (error) {
-      throw new Error(`Could not check the issue idempotency marker before creation: ${error.message}`);
+      throw new Error("Could not check the issue idempotency marker before creation: " + error.message);
     }
 
     let issue;
     let reused = false;
+    let createAttempted = false;
     if (existing.length > 1) {
-      throw new Error(`More than one Jira issue carries the idempotency marker ${markerLabel}. Resolve the duplicate before retrying.`);
+      throw new Error("More than one Jira issue carries the idempotency marker " + markerLabel + ". Resolve the duplicate before retrying.");
     }
     if (existing.length === 1) {
       issue = existing[0];
       reused = true;
     } else {
+      createAttempted = true;
       issue = await requestJson("/rest/api/3/issue", {
         method: "POST",
         headers: {
@@ -817,20 +876,10 @@ export function createJiraAdapter(requestJira, options = {}) {
     }
 
     if (!issue?.key) {
-      throw new Error("Jira did not return an issue key after issue creation or marker lookup.");
-    }
-
-    let assignment;
-    try {
-      assignment = await assignIssue({ issueKey: issue.key, assigneeAccountId: accountId });
-    } catch (error) {
-      assignment = {
-        issueKey: issue.key,
-        assigneeAccountId: accountId,
-        success: false,
-        code: error.code ?? "jira_assignment_failed",
-        message: error.message
-      };
+      const error = new Error("Jira did not return an issue key after issue creation or marker lookup.");
+      error.outcomeUnknown = createAttempted;
+      error.code = "jira_create_response_missing_key";
+      throw error;
     }
 
     return {
@@ -838,10 +887,8 @@ export function createJiraAdapter(requestJira, options = {}) {
       key: issue.key,
       self: issue.self ?? null,
       issueUrl: formatBrowseUrl(issue.self, issue.key),
-      assigneeAccountId: accountId,
       idempotencyMarker: markerLabel,
-      reused,
-      assignment
+      reused
     };
   }
 
@@ -990,6 +1037,7 @@ export function createJiraAdapter(requestJira, options = {}) {
     listIssueTypes,
     listIssueLinkTypes,
     fetchDashboardIssues,
+    reconcileEngineeringIssue,
     createEngineeringIssue,
     assignIssue,
     linkCustomerIssues

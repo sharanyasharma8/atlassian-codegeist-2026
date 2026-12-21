@@ -222,7 +222,7 @@ test("listProjects and assignable-user lookup use current-user search resources"
   assert.ok(calls[1].path.includes("projectKeys=ENG"));
 });
 
-test("createEngineeringIssue checks marker before create and reports assignment failure without losing issue", async () => {
+test("createEngineeringIssue persists the issue before the resolver attempts assignment", async () => {
   const { adapter, calls } = makeClient((path, options) => {
     if (path.includes("/search/jql")) return response(200, { issues: [] });
     if (path === "/rest/api/3/issue") return response(201, {
@@ -245,8 +245,8 @@ test("createEngineeringIssue checks marker before create and reports assignment 
 
   assert.equal(result.key, "ENG-99");
   assert.equal(result.issueUrl, "https://example.atlassian.net/browse/ENG-99");
-  assert.equal(result.assignment.success, false);
-  assert.equal(result.assignment.code, "jira_permission_denied");
+  assert.equal(result.assignment, undefined);
+  assert.equal(calls.some((call) => call.path.endsWith("/assignee")), false);
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 1);
   const createPayload = JSON.parse(calls.find((call) => call.path === "/rest/api/3/issue").options.body);
   assert.deepEqual(createPayload.fields.labels, ["efo-cluster-123"]);
@@ -272,8 +272,110 @@ test("createEngineeringIssue reuses an existing marker issue and does not create
 
   assert.equal(result.key, "ENG-88");
   assert.equal(result.reused, true);
-  assert.equal(result.assignment.success, true);
+  assert.equal(result.assignment, undefined);
+  assert.equal(calls.some((call) => call.path.endsWith("/assignee")), false);
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 0);
+});
+
+test("reconcileEngineeringIssue returns an inconclusive result for an empty marker search", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    throw new Error("An ambiguous create must not trigger another issue write.");
+  });
+
+  const result = await adapter.reconcileEngineeringIssue({
+    projectKey: "ENG",
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.status, "inconclusive");
+  assert.equal(result.code, "jira_marker_not_visible");
+  assert.match(result.message, /eventually consistent/u);
+  assert.equal(calls.some((call) => call.path === "/rest/api/3/issue"), false);
+});
+
+test("reconcileEngineeringIssue returns a visible marker match without creating an issue", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, {
+      issues: [{
+        id: "88",
+        key: "ENG-88",
+        self: "https://example.atlassian.net/rest/api/3/issue/ENG-88"
+      }]
+    });
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.reconcileEngineeringIssue({
+    projectKey: "ENG",
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.status, "found");
+  assert.equal(result.issue.key, "ENG-88");
+  assert.equal(result.issue.reused, true);
+  assert.equal(calls.some((call) => call.path === "/rest/api/3/issue"), false);
+});
+
+test("reconcileEngineeringIssue returns inconclusive when the marker search fails", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(403, { errorMessages: ["Browse permission missing"] });
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.reconcileEngineeringIssue({
+    projectKey: "ENG",
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.status, "inconclusive");
+  assert.equal(result.code, "jira_permission_denied");
+  assert.equal(calls.some((call) => call.path === "/rest/api/3/issue"), false);
+});
+
+test("createEngineeringIssue marks a lost create response as an unknown outcome", async () => {
+  const { adapter } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    if (path === "/rest/api/3/issue") throw new Error("Socket closed after Jira accepted the request.");
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  await assert.rejects(
+    adapter.createEngineeringIssue({
+      projectKey: "ENG",
+      issueTypeId: "10020",
+      summary: "Investigate recurring issue",
+      description: { type: "doc", version: 1, content: [] },
+      idempotencyMarker: "cluster-123"
+    }),
+    (error) => {
+      assert.equal(error.code, "jira_network_error");
+      assert.equal(error.outcomeUnknown, true);
+      return true;
+    }
+  );
+});
+
+test("createEngineeringIssue does not mark a failed preflight marker search as an unknown create", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(403, { errorMessages: ["Browse permission missing"] });
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  await assert.rejects(
+    adapter.createEngineeringIssue({
+      projectKey: "ENG",
+      issueTypeId: "10020",
+      summary: "Investigate recurring issue",
+      description: { type: "doc", version: 1, content: [] },
+      idempotencyMarker: "cluster-123"
+    }),
+    (error) => {
+      assert.notEqual(error.outcomeUnknown, true);
+      return true;
+    }
+  );
+  assert.equal(calls.some((call) => call.path === "/rest/api/3/issue"), false);
 });
 
 test("linkCustomerIssues resolves relationship labels and preserves per-issue failures", async () => {
@@ -592,7 +694,11 @@ test("failed assignment can be retried without creating another engineering issu
     idempotencyMarker: "cluster-retry"
   });
   assert.equal(created.key, "ENG-99");
-  assert.equal(created.assignment.success, false);
+  assert.equal(created.assignment, undefined);
+  await assert.rejects(adapter.assignIssue({
+    issueKey: created.key,
+    assigneeAccountId: "dev-a"
+  }), /Assign permission missing/u);
 
   const retried = await adapter.assignIssue({
     issueKey: created.key,
