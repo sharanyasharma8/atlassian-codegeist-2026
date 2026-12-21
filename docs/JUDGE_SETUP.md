@@ -134,6 +134,7 @@ No deployment, external installation, live Jira read, approved Jira write, or li
 
 - [Codegeist 2026 official rules](https://codegeist2026.devpost.com/rules)
 - [Forge app distribution and installation links](https://developer.atlassian.com/platform/forge/distribute-your-apps/)
+- [Promote an existing Forge app to staging or production](https://developer.atlassian.com/platform/forge/staging-and-production-apps/)
 - [Forge CLI install command](https://developer.atlassian.com/platform/forge/cli-reference/install/)
 - [Forge scopes](https://developer.atlassian.com/platform/forge/manifest-reference/scopes-forge/)
 - [Jira product scopes](https://developer.atlassian.com/platform/forge/manifest-reference/scopes-product-jira/)
