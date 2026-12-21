@@ -150,10 +150,22 @@ export const MAX_APPROVED_CLUSTERS_PER_INVOCATION = 1;
  */
 
 /**
+ * Minimal acknowledgement returned when saved approval details are not
+ * visible to the requesting manager. This intentionally contains no Jira
+ * issue, assignment, customer issue, creation, or saved-intent details.
+ *
+ * @typedef {object} ApprovalRedactedResult
+ * @property {string} clusterId
+ * @property {"completed"} status
+ * @property {true} alreadyProcessed
+ * @property {true} redacted
+ */
+
+/**
  * Stable response returned by approveRecommendations.
  *
  * @typedef {object} ApprovalResponse
- * @property {ApprovalOperationResult[]} created
+ * @property {Array<ApprovalOperationResult|ApprovalRedactedResult>} created
  * @property {ApprovalFailure[]} failures
  * @property {PendingApprovalOperation[]} pending
  * @property {ApprovalIntentConflict[]} conflicts
