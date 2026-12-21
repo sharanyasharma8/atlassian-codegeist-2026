@@ -1,0 +1,98 @@
+import { existsSync, readFileSync } from "node:fs";
+import { parse } from "yaml";
+
+const fail = [];
+const manifest = parse(readFileSync("manifest.yml", "utf8"));
+
+function requireValue(condition, message) {
+  if (!condition) fail.push(message);
+}
+
+const expectedAppId = "ari:cloud:ecosystem::app/ed3a0350-dd58-41c3-83cc-bcb94700a564";
+const expectedScopes = [
+  "read:jira-work",
+  "write:jira-work",
+  "read:jira-user",
+  "storage:app"
+];
+
+requireValue(manifest.app?.id === expectedAppId, "manifest must preserve the registered Codegeist App ID");
+requireValue(manifest.app?.runtime?.name === "nodejs26.x", "app runtime must be nodejs26.x");
+requireValue(manifest.app?.runtime?.architecture === "arm64", "app runtime architecture must preserve arm64");
+requireValue(manifest.app?.runtime?.memoryMB === 256, "app runtime memory must preserve 256 MB");
+
+const pages = manifest.modules?.["jira:globalPage"] ?? [];
+requireValue(Array.isArray(pages) && pages.length === 1, "exactly one jira:globalPage module is required");
+const page = pages[0] ?? {};
+requireValue(page.key === "engineering-flow-orchestrator-global-page", "Jira global page key is missing or incorrect");
+requireValue(page.title === "Engineering Flow Orchestrator", "Jira global page title is missing or incorrect");
+requireValue(page.render === "native", "Jira global page must use native UI Kit rendering");
+requireValue(page.resource === "main", "Jira global page must reference the main frontend resource");
+
+const resolverFunction = manifest.modules?.function?.find((item) => item.key === page.resolver?.function);
+requireValue(Boolean(resolverFunction), "global page resolver must reference a declared function module");
+requireValue(resolverFunction?.handler === "index.handler", "resolver function must point to index.handler");
+
+const resource = manifest.resources?.find((item) => item.key === page.resource);
+requireValue(resource?.path === "src/frontend/index.jsx", "main resource must point to src/frontend/index.jsx");
+requireValue(Boolean(resource?.path && existsSync(resource.path)), "frontend resource file must exist");
+
+const scopes = manifest.permissions?.scopes ?? [];
+for (const scope of expectedScopes) {
+  requireValue(scopes.includes(scope), "required permission scope is missing: " + scope);
+}
+
+const approvalEntity = manifest.app?.storage?.entities?.find((entity) => entity.name === "efo-approval");
+requireValue(Boolean(approvalEntity), "Custom Entity Store entity efo-approval is required");
+
+const requiredAttributes = {
+  schemaVersion: "integer",
+  cloudId: "string",
+  clusterId: "string",
+  analysisId: "string",
+  targetProjectKey: "string",
+  status: "string",
+  reservationToken: "string",
+  reservedByAccountId: "string",
+  leaseExpiresAt: "float",
+  createdAt: "string",
+  updatedAt: "string",
+  completedAt: "string",
+  issueKey: "string",
+  issueUrl: "string",
+  intent: "any",
+  creation: "any",
+  assignment: "any",
+  links: "any",
+  lastError: "string"
+};
+
+for (const [attribute, type] of Object.entries(requiredAttributes)) {
+  requireValue(
+    approvalEntity?.attributes?.[attribute]?.type === type,
+    "efo-approval attribute " + attribute + " must have type " + type
+  );
+}
+requireValue(
+  approvalEntity?.indexes?.includes("leaseExpiresAt"),
+  "efo-approval must index leaseExpiresAt for conditional lease recovery"
+);
+
+for (const file of ["src/index.js", "src/resolvers/index.js", "src/resolvers/core.mjs", "src/jira/adapter.js", "src/frontend/index.jsx"]) {
+  requireValue(existsSync(file), "required application file is missing: " + file);
+}
+
+const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
+for (const dependency of ["@forge/api", "@forge/bridge", "@forge/kvs", "@forge/react", "@forge/resolver", "react"]) {
+  requireValue(Boolean(packageJson.dependencies?.[dependency]), "package.json is missing dependency " + dependency);
+}
+
+if (fail.length) {
+  console.error("Forge manifest validation failed:");
+  for (const message of fail) console.error("- " + message);
+  process.exit(1);
+}
+
+console.log("Forge manifest structure is valid.");
+console.log("Verified original App ID, Jira global page, resolver, frontend resource, Node 26 runtime, required scopes, approval entity schema and application source files.");
+console.log("This structural check does not replace authenticated Forge CLI lint or deployment validation.");
