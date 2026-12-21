@@ -44,7 +44,7 @@ The analysis engine normalizes issue text, builds TF-IDF vectors and uses cosine
 
 The approval path stores an analysis snapshot scoped to the Jira user and site, validates the approved cluster against that snapshot, and uses a per-site, target-project and cluster reservation. The approval record uses the Custom Entity Store entity name `efo-approval`. Creation state is persisted separately from assignment and link outcomes. A created issue key is saved before assignment and linking continue. Retries resume incomplete stages. Unknown create outcomes and duplicate marker matches require reconciliation rather than a blind second create.
 
-The repository does not currently contain the original Forge scaffold, root `manifest.yml`, `package.json` or lockfile. The Forge app has been reported as registered in the Codegeist developer space, but the production build, manifest, deployment, permission grant and live Jira behavior have not been verified. The implementation details above describe the current reviewed source branches, not an independently installed production app.
+Draft PR #34 now contains the candidate Forge scaffold, root manifest.yml, package.json and package lockfile while preserving the registered App ID. These files are not integrated into accepted main. The draft efo-approval entity is missing the originatingAccountId: string attribute required by the frozen backend resolver, and PR #34 still needs rebasing. The production build, authenticated Forge validation, deployment, permission grant and live Jira behavior have not been verified. The implementation details above describe reviewed source branches, not an independently installed production app.
 
 ## What makes it useful
 
@@ -66,7 +66,7 @@ The workflow brings problem clustering, engineering coverage and assignment evid
 
 The reviewed source is structured as a Forge Jira app. It uses a Jira global-page frontend pattern with Forge UI Kit, Forge resolver functions, the Forge bridge, the Forge Jira API in the current user's context, and Forge KVS/Custom Entity Store code for analysis snapshots and approval reservations.
 
-The final generated manifest is not available in the repository, so the actual deployed Forge module declaration, runtime, scopes and entity registration must be checked against the original scaffold. No live installation or production behavior is claimed.
+PR #34 carries a draft manifest with a Jira global page, resolver, Node.js 26 runtime, retention trigger, entity indexes and the existing registered App ID. It is not yet integrated or authenticated against Forge, and the efo-approval schema still needs originatingAccountId. No live installation or production behavior is claimed.
 
 ## Public source repository
 
@@ -82,4 +82,6 @@ A verified production Forge installation link has not been issued. The app owner
 
 ## Submission state
 
-The project description and technical explanation are drafted. The submission is not ready to submit until the integrated application is verified, the PR #21 completed-replay and retention changes receive a fresh Account 5 review, Account 2 reproduces and corrects the pre-creation reservation privacy scenario, PR #28 adds the missing duplicate-page, active-work-field and asymmetric directional-link regressions and implements the agreed visibility adapter method, PR #34 passes authenticated Forge lint, strict integrated-release CI passes on the exact candidate, a final QA verdict is recorded, the production app is shared, the installation link works on an independent Jira site, live Jira acceptance passes and the public video is available.
+This is a description draft, not a release approval. PR #21's backend resolver/security logic has passed Account 5's independent review at head d5d529c7e231ae370d8d61675a953f3f9722a747; PR #28's direct visibility adapter contract and P2 regressions have passed review at head 686e2694c30672fa7a31dc7240ceb11b77a563c0; and PR #23's redacted-result presentation has passed review at head b420d590279d9f5d9e8b23a63b02530491577fac. These are branch-level results. The real adapter-to-resolver visibility-denial test, adapter rebase, platform rebase, originatingAccountId manifest field, strict integrated-release run, and final independent review of the combined candidate remain outstanding. The historical FAIL verdict on candidate 407aab5 applies only to that older candidate.
+
+The submission is not ready until the backend, adapter, frontend and corrected platform files are integrated; strict workflow_dispatch validation passes on the exact combined SHA; Account 5 reviews that candidate; authenticated Forge lint and deployment succeed; an independent Jira installation and live acceptance pass; external sharing and a verified installation link are available; and the public demonstration video is recorded and published.
