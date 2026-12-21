@@ -108,6 +108,8 @@ The ground-truth file is an evaluation reference only. Do not pass its expected 
 | B06 | A possible match is displayed | It is never shown as a confirmed Jira link |
 | B07 | A cluster has a confirmed link | The UI does not claim the linked issue resolved the customer problem |
 | B08 | The analysis window excludes old engineering issues | Old history does not silently become a current possible match |
+| B09 | Jira returns the same issue key on overlapping search pages | Duplicate source records are deduplicated before analysis; conflicting material fields produce an incomplete-source warning and cannot create a false uncovered result |
+| B10 | A reverse directional Jira link already exists for an engineering/customer pair | The adapter does not treat the reverse orientation as the requested relationship and creates the exact requested direction |
 
 ## Explanation and evidence
 
