@@ -28,7 +28,7 @@ The 150-test run is not the accepted-main 74-test baseline, not the sum of indep
 
 ### PR #32 docs-only and PR #34 platform validation
 
-PR #32 docs-only head 853a62133f70bab57096d76c041ed01039f3dc74 passed **74/74 tests, 0 failed, 0 skipped** in [run 50790336434](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50790336434). The frontend entry point, ESLint configuration, three helper modules and three frontend regression files are absent from that checkout. This run does not verify JSX bundling, ESLint or frontend regression suites.
+PR #32 docs-only head 707e8a32c68ad4191aaa31369d1c5432378d9ba3 passed **74/74 tests, 0 failed, 0 skipped** in [run 50792919244](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50792919244). The existing `src/frontend/index.jsx` was present and its JSX bundle check passed. The ESLint config, three frontend helper modules and three frontend regression files were absent; ESLint was skipped and the test command did not include frontend regression suites.
 
 PR #34 remains draft at head 3e1b5aad4fd786bed34330de29ac5af07e417358, based on old PR #21 head ba022a557e3a947a53a2f13a774e2c7eaab0e404, not current e473f909.... Its successful [platform workflow run 50786240549](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50786240549) passed structural manifest validation and 105/105 application tests. The authenticated Forge CLI lint step and enforcement step were **skipped** because FORGE_EMAIL and FORGE_API_TOKEN were not configured. Authenticated lint, Forge deployment, independent Jira installation and live Jira acceptance remain unverified.
 
