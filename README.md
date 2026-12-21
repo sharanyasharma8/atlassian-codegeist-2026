@@ -42,7 +42,13 @@ The complete local suite for the reviewed feature branches, once integrated, is:
 
     node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs src/frontend/approval-validation.test.mjs src/frontend/approval-results.test.mjs src/frontend/execution-pack.test.mjs
 
-The application workflow uses Node 26, bundle-checks the frontend JSX when present, checks shared and backend syntax and runs the configured module tests. The branch workflow changes also include frontend lint and regression checks. Re-run the complete workflow on the final integrated main after PRs #20, #21, #28 and #23 are rebased and integrated in the agreed order.
+The common `.github/workflows/app-module-tests.yml` workflow in PR #32 retains the PR #23 frontend checks and adds the README and docs path filters from the documentation work. It uses Node 26, bundle-checks the Forge UI JSX, runs ESLint 10.17.0 for undefined-variable checks when the frontend files are present, syntax-checks the three frontend helper modules, and conditionally includes all three frontend regression tests:
+
+- `src/frontend/approval-validation.test.mjs`
+- `src/frontend/approval-results.test.mjs`
+- `src/frontend/execution-pack.test.mjs`
+
+The same application workflow runs the shared contract, engine, fixture, resolver and Jira adapter tests. The three frontend tests and ESLint step are conditional until their source and configuration files are present on the branch. After integration, the complete workflow must be rerun on main. The intended integration order is PR #21, PR #28, then PR #23 (which already includes PR #20), followed by the PR #32 documentation and common-workflow update.
 
 Fixture tests use Jira-shaped synthetic records and separate expected labels from analysis inputs. Fixtures are not automatically imported into Jira and do not prove live behavior.
 
