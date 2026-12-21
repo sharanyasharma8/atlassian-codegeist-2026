@@ -6,6 +6,8 @@ on:
       - work/account-1-forge-platform
     paths:
       - .github/workflows/forge-platform-check.yml
+      - .github/workflows/forge-dev-deploy.yml
+      - .gitignore
       - manifest.yml
       - package.json
       - package-lock.json
@@ -18,6 +20,8 @@ on:
       - "**"
     paths:
       - .github/workflows/forge-platform-check.yml
+      - .github/workflows/forge-dev-deploy.yml
+      - .gitignore
       - manifest.yml
       - package.json
       - package-lock.json
