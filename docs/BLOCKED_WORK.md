@@ -11,7 +11,7 @@ This register separates repository implementation, branch CI, independent QA, Fo
 - Current `main`: `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5`.
 - Accepted-main application run: [50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752), **74/74 tests passed, 0 failed**.
 - This is the accepted main baseline, including PR #25's fixture analysis against independent ground truth. It does not include the open approval, adapter and frontend result changes.
-- PR #32's current head `1ad1eeb2a777ab2b54527865b0e8e91019b15b0c` passed **74/74 tests, 0 failed**, in [run 50776340425](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776340425). This validates the common workflow on the accepted-main source baseline. The frontend lint and regression tests were conditionally skipped because their feature files are not present on this main-based documentation branch. It is not a combined feature-branch integration run.
+- The latest completed PR #32 common-workflow run was [50776505885](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776505885) on source head `b7667acb33f07a6a565881504396f132ae6aa0dd`: **74/74 tests, 0 failed**. This validates the common workflow on the accepted-main source baseline. The frontend lint and regression tests were conditionally skipped because their feature files are not present on this main-based documentation branch. It is not a combined feature-branch integration run.
 
 ## Current feature pull requests
 
