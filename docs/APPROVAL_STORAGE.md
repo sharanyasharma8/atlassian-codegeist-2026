@@ -61,7 +61,7 @@ The existing Forge manifest must also declare the `storage:app` scope required b
 - Active reservations have a five-minute logical lease. The lease is stored as a float epoch timestamp in milliseconds.
 - A stale reservation is reclaimed using a Custom Entity Store transaction whose conditions require the stored lease to be expired and the operation not to be completed. Concurrent reclaimers cannot both satisfy the condition after the first transaction replaces the lease.
 - Every progress update is a conditional transaction requiring the caller's reservation token. A stale invocation cannot overwrite a newer reservation's state.
-- The analysis snapshot key also uses a SHA-256 digest over the kind, site ID, Jira account ID, and snapshot ID. This avoids percent-encoded account IDs (for example, IDs containing colons) in Forge keys.
+- The analysis snapshot key also uses a SHA-256 digest over the kind, site ID, Jira account ID, and snapshot ID. This avoids percent-encoded account IDs (for example, IDs containing colons) in Forge keys. Approval verifies the stored snapshot ID, account, site, schema version, finite expiry timestamp, target project and complete-analysis flag before any Jira write.
 - Before the Jira create request, the resolver durably writes a `creating` / `in_progress` state. The returned Jira issue key is then saved immediately, before assignment or linking. Creation, assignment, and issue-link outcomes are stored separately.
 - If the create request may have reached Jira but no definitive response/key was persisted, the operation moves to `needs_reconciliation`. Recovery calls the read-only `reconcileEngineeringIssue` adapter method. A single visible marker match resumes from that issue; empty, failed, malformed, or duplicate marker searches remain inconclusive and never trigger another automatic create.
 - An approval reservation freezes the original manager-approved write intent. A request from another snapshot must match target project, issue type, summary, owner, link type, and customer issue keys. An `approval_intent_conflict` returns every changed field with saved and submitted values; the existing intent is never silently replaced.
@@ -69,10 +69,39 @@ The existing Forge manifest must also declare the `storage:app` scope required b
 - Recovery resumes the saved manager-approved intent. It skips completed stages, retries assignment when necessary, and retries link checks. The Jira adapter checks existing links before creating missing ones.
 - Completed records are retained to make repeated approvals return the existing issue rather than create a second one.
 
+## Approval response contract
+
+Every valid `approveRecommendations` invocation returns the same top-level shape:
+
+```js
+{
+  created: [],
+  failures: [],
+  pending: [],
+  conflicts: []
+}
+```
+
+- `created[]` contains an operation only after its Jira issue key has been persisted. Assignment and linking failures do not remove that issue from `created[]`.
+- `pending[]` contains incomplete or active operations. An operation with a persisted issue key can appear in both `created[]` and `pending[]`; those entries refer to one operation, not two creates. A create failure without an issue key appears in `pending[]` with its saved creation outcome.
+- Every `pending[].creation` has exactly these contract fields: `status`, `outcomeUnknown`, `reconciliationRequired`, `code`, and `message`. The resolver normalizes the two flags to booleans and absent code/message values to `null`.
+- `failures[]` reports a stage-specific failure. `conflicts[]` reports an intent conflict with the complete saved and submitted intent plus `changedFields[]` entries shaped as `{ field, savedValue, submittedValue }`.
+
+Creation outcome flags have separate meanings:
+
+- `outcomeUnknown: true` means the create request may have reached Jira, but its result cannot be confirmed. Network loss and HTTP 5xx create responses use this state.
+- `reconciliationRequired: true` means the adapter explicitly requires reconciliation. Multiple existing issues with the same marker use this state while `outcomeUnknown` remains false.
+- The flags are not interchangeable. A duplicate marker can have `outcomeUnknown: false` and `reconciliationRequired: true`; an ambiguous HTTP 503 can have `outcomeUnknown: true` and `reconciliationRequired: false`.
+- Neither `needs_reconciliation` nor either true flag allows an ordinary create retry. Recovery performs read-only marker reconciliation. An empty marker search remains inconclusive and never triggers another create.
+- A create retry is allowed only after a definitive failure when `pending[].creation.status === "failed"`, both outcome flags are explicitly false, and the matching failure is at `stage: "create"` with no `jira_duplicate_marker` code.
+- Once an issue key is saved, recovery never calls create again. It retries unfinished assignment and link work using the saved approved intent.
+
+The one-cluster limit is `MAX_APPROVED_CLUSTERS_PER_INVOCATION` in `src/shared/contracts.mjs`. The resolver and frontend approval validator import that same constant. Additional eligible clusters are submitted in separate calls using the same unexpired analysis ID.
+
 ## Delivery guarantee
 
 This is not an exactly-once guarantee. The Forge reservation serializes application invocations while the logical lease is active, and the Jira label is used for best-effort recovery if a create request may have succeeded before the response was lost. Jira's marker search and issue-creation request are separate operations, not one atomic Jira transaction. A delayed search-index result or an ambiguous network failure can still require duplicate inspection and manual reconciliation.
 
 ## Verification required
 
-The resolver tests cover simultaneous managers, completed retries, lost create responses, assignment failure, and partial link recovery. The actual Forge deployment must still verify the `efo-approval` entity registration, KVS transaction behavior, and Jira permissions on a test site.
+The resolver tests cover account and site snapshot isolation, stale and malformed snapshots, simultaneous managers, completed retries, known and ambiguous create failures, duplicate markers, interrupted creates, stale-token protection, assignment failure, partial link recovery, and sequential approvals from one analysis. The actual Forge deployment must still verify the `efo-approval` entity registration, KVS transaction behavior, and Jira permissions on a test site.
