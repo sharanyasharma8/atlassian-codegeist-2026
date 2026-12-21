@@ -50,29 +50,15 @@ The recommendation may consider relevant assignment history, similarity and assi
 
 ## Approval reservation and write recovery
 
-The approval implementation is present in the open PR #21 branch and the Jira adapter hardening is in stacked PR #28. These changes are not yet integrated into the accepted main baseline.
+The approval implementation is on open PR #21 and is not yet part of the accepted main baseline. It uses a site/project/cluster reservation key, a five-minute lease, conditional claims, reservation-token-guarded progress updates and separate creation, assignment and link recovery states.
 
-The frontend calls `approveRecommendations` only after explicit manager confirmation. The resolver validates the analysis snapshot, user and Jira site, target project, cluster eligibility, issue type, link type and assignable owner before writing.
+PR #21 head e473f9093499dc9fbf11b01abafcbe17e32b090b adds current-user target-issue visibility checks before returning saved issue-specific details and fails closed with a minimal redacted acknowledgement. It also implements 90-day completed-record detail retention and durable tombstone compaction. The branch passes 109/109 application tests and 9/9 contract tests. Account 5 has not issued a fresh independent verdict. The real adapter method checkEngineeringIssueVisibility({ issueKey }) is missing from PR #28, so this visibility boundary is not verified end-to-end.
 
-The analysis snapshot is scoped to the current Jira account and site and expires after 30 minutes. Approval operations are reserved by Jira site, target project and cluster ID. The operation key is a SHA-256 digest of that tuple. The manager identity and analysis ID are not part of the key, so managers contend for the same reservation when they approve the same cluster in the same site and target project.
+A new pre-creation reservation privacy scenario has been identified. A reservation without an issue key cannot be checked by the target-issue visibility adapter. Pending/conflict response helpers may still expose reservation state, creation details or saved intent. This is under investigation pending reproduction and correction by Account 2. Do not treat the backend security gate as cleared.
 
-The resolver stores approval records in the Forge Custom Entity Store entity `efo-approval`. The initial reservation uses `FAIL_IF_EXISTS`. Active reservations use a five-minute logical lease. An expired, incomplete reservation can be reclaimed with a conditional transaction. Progress updates are conditional on the reservation token, preventing an older invocation from overwriting a newer reservation.
+The 90-day detail period and durable tombstone lifetime require project/data-owner approval. The scheduled trigger still depends on integration of the original Forge manifest, and live Custom Entity Store transaction/compaction behavior has not been verified.
 
-**Open P2 retention finding:** completed approval records currently retain full intent, account identifiers, issue key/URL and assignment/link details indefinitely. A product/data owner must approve the detailed-field retention period. The intended minimization design is to compact completed operations to a durable tombstone that preserves site/project/cluster identity and terminal state for duplicate prevention. A short TTL on the whole approval record would weaken that guarantee.
-
-The shared contract and frontend limit approval to one cluster per invocation. A manager can submit a different cluster in another invocation using the same unexpired analysis snapshot. A repeated completed cluster returns its saved result.
-
-**Open P1 security finding:** the current completed-record replay path does not re-authorize visibility of the saved target issue in the requesting manager's Jira context before returning the issue key, browse URL and assignment/link details. Account 5 identified this as a potential issue-level-security disclosure when a second manager can see the source cluster but cannot browse the created issue. Do not release until the resolver performs a current-user target-issue read, returns a redacted already-processed response on 403, and passes the cross-manager regression. The live Jira issue-security acceptance test is also required.
-
-The created Jira issue key is persisted immediately after creation and before assignment or linking begins. Creation, assignment and per-customer-link outcomes are stored separately. A retry resumes the saved manager-approved intent, skips completed stages and retries only unfinished work.
-
-Each pending result exposes the persisted creation state: `status`, `outcomeUnknown`, `reconciliationRequired`, `code` and `message`. A create retry is offered only for a known failed outcome when both outcome flags are explicitly false. Ambiguous create outcomes and duplicate idempotency-marker matches require manual reconciliation, not an ordinary retry.
-
-The Jira issue label is a best-effort marker for recovering an uncertain create response. Marker search and issue creation are separate Jira requests, not one atomic Jira transaction.
-
-**Open P2 adapter findings:** search pagination must deduplicate repeated issue keys (or fail closed on conflicting records); active-work searches should omit descriptions unused by workload counts; and link retry preflight must compare both endpoints and inward/outward direction rather than treating a reverse directional relationship as already linked. These cases require adapter regressions before integration. Jira search indexing can be delayed, and a network failure can leave the outcome ambiguous. The reservation flow is not an exactly-once guarantee. If multiple Jira issues carry the same marker, automated creation stops and an operator must inspect and reconcile the duplicates manually.
-
-The unit tests use a controlled storage harness and Jira request stubs. They do not prove deployed Forge Custom Entity Store transaction behavior. A live test site is still required.
+The latest PR #28 adapter source contains duplicate-key deduplication, active-work field minimization and endpoint-direction matching. Account 5 found required page-overlap/conflicting-record tests and active-work request-field assertions missing. Its reverse-link regression uses symmetric Relates, not an asymmetric type. Treat these as implementation present, QA coverage incomplete. PR #28 also lacks the visibility adapter method and remains based on an older backend head.
 
 ## Test data path
 
@@ -99,13 +85,11 @@ The current code bounds project selection, issue retrieval and link operations. 
 ## Known limitations
 
 - Text similarity can produce false positives and false negatives.
-- Similar issue descriptions do not establish a common root cause.
-- Jira links establish a recorded relationship, not resolution.
-- Assignment history does not establish expertise.
-- Assigned issue counts do not establish capacity or availability.
-- Restricted issues may be absent from search results.
-- Results apply only to selected projects, accessible issues and the selected analysis period.
-- A no-match result does not prove that no related work exists outside the selected scope.
-- The MVP approves one cluster per invocation.
-- Approval reservations and marker recovery reduce duplicate risk but cannot guarantee exactly-once Jira writes.
-- Live Forge storage, deployment, installation and Jira acceptance remain unverified.
+- A Jira issue link proves a recorded relationship, not resolution.
+- Assignment history is evidence of previous involvement, not expertise.
+- Assigned-work counts are recorded workload indicators, not capacity or availability.
+- Results are limited to issues visible to the current user in selected projects and periods.
+- The adapter source contains duplicate-key deduplication, active-work field minimization and endpoint-direction implementation, but required regression coverage is incomplete. Overlapping duplicate-page tests and an active-work fields assertion are missing. Reverse-direction coverage uses symmetric Relates rather than an asymmetric link type.
+- The completed-replay resolver and 90-day retention code pass PR #21 branch tests, but Account 5 has not issued a fresh verdict. The real visibility adapter method and the new pre-creation reservation privacy correction are outstanding.
+- Unit tests use a controlled storage harness and Jira request stubs. They do not prove deployed Forge Custom Entity Store behavior.
+
