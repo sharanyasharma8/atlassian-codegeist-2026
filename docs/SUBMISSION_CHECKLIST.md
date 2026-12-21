@@ -38,12 +38,12 @@ Do not select the Best Agents bonus because the reviewed source does not include
 | Forge source scaffold | Original local Forge CLI project still needs to be provided and integrated. |
 | Root manifest and package configuration | No verified root `manifest.yml`, `package.json` or package lockfile is present in the repository tree. |
 | Integrated application CI on main | Main commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5` passed 74/74 tests. This is the accepted-main baseline, not the final integrated feature count. |
-| PR #21 approval backend CI | Head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02` passed 103/103 application and 9/9 contract tests. |
-| PR #28 adapter CI | Rebased head `b540b9473f7715d7bec47665643f5571a37f1ec1` passed 115/115 application tests and 9/9 contract tests. It is based on PR #21 and is currently mergeable. |
-| PR #23 frontend CI | Head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` passed 106/106 application and 9/9 contract tests. It includes all seven PR #20 commits and should be integrated instead of merging #20 separately. |
+| PR #21 approval backend CI | Current head `ba022a557e3a947a53a2f13a774e2c7eaab0e404` passed 106/106 application and 9/9 contract tests. Account 5 has identified an open P1 completed-approval replay authorization finding on this head. |
+| PR #28 adapter CI | Head `b540b9473f7715d7bec47665643f5571a37f1ec1` passed 115/115 application tests and 9/9 contract tests on its exact head. It is based on the older PR #21 head `dd9c1da4...`; the current PR #21 head is `ba022a557...`, so PR #28 is dirty and must be rebased. Account 5 has identified two P2 adapter findings not covered by these tests. |
+| PR #23 frontend CI | Head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` passed 106/106 application and 9/9 contract tests. It includes all seven PR #20 commits and should be integrated instead of merging #20 separately. It still needs rebasing after the backend and adapter work is cleared. |
 | PR #32 common-workflow CI | Run [50776662993](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776662993) on source head `38b1205196293a8e4e70c5e6088a7f53c3d411fd` passed 74/74. Frontend lint and tests are in the workflow but were conditionally skipped because their feature files are not present on this main-based documentation branch. This is not combined application CI. |
 | Common workflow coverage | PR #32 retains ESLint 10.17.0, the three frontend regression tests, JSX bundling, and the shared contract, engine, fixture, resolver and adapter checks. Frontend checks are conditional until the corresponding files are present. A final main run is still required after integration. |
-| Account 5 final QA verdict | Not supplied in the reviewed PR discussion. |
+| Account 5 final QA verdict | Not issued. Account 5 has reported one P1 security finding on PR #21 and two P2 adapter findings on PR #28; all remain release blockers pending correction and retest. |
 | Forge lint and production deployment | Not verified. |
 | External sharing configuration | Not verified. |
 | Judge installation link | Not available or tested. |
@@ -61,7 +61,9 @@ Branch-specific test counts are separate and must not be added together. None is
 
 Do not mark the project ready for judging until:
 
-- PR #21, PR #28 and PR #23 are integrated in the agreed order. PR #23 includes PR #20, so do not integrate both branches separately.
+- PR #21's completed-approval replay is re-authorized for the requesting user and the P1 regression passes.
+- PR #28 is rebased onto the cleared PR #21 head, both P2 adapter findings are fixed and its application/contract workflows pass on the exact new head.
+- PR #23 is rebased and integrated after backend/adapter work. It includes PR #20, so do not integrate both branches separately.
 - The final common application workflow passes on main with frontend ESLint and all three frontend regression tests.
 - Account 5 supplies the final QA verdict and known limitations for the exact integrated candidate.
 - The original Forge scaffold and verified manifest/package files are integrated.
