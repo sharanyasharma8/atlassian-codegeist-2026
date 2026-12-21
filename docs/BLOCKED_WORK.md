@@ -65,6 +65,30 @@ Required correction:
 
 The current PR #28 115/115 and 9/9 runs predate these findings and do not cover them.
 
+### P2 — directional link retry preflight can accept a reverse link
+
+On PR #28 head `b540b947...`, the `linkCustomerIssues` already-linked predicate compares the linked counterpart key and link type name but ignores inward/outward direction. With a directional link type, an existing reverse relationship can be reported as success and suppress the intended engineering-outward/customer-inward link creation.
+
+Required correction:
+
+- Compare both issue endpoints and orientation to the exact write request.
+- A reverse directional relationship must not be treated as the requested link.
+- Add a regression with the reverse relationship present and prove the intended direction is still created.
+- Keep the existing idempotent retry test for an exact-orientation match.
+
+### P2 — completed approval records retain full details indefinitely
+
+On PR #21, completed Custom Entity Store records retain the full saved intent, account identifiers, issue key/URL, assignment/link results and execution-pack details indefinitely. This exceeds the data needed for permanent duplicate prevention.
+
+Required correction and decision:
+
+- Define a retention period for detailed fields.
+- Compact completed operations to a durable deduplication tombstone containing the operation identity and terminal state.
+- Keep the tombstone long enough to guarantee a repeated approval cannot create another Jira issue.
+- Do not solve this by adding a short TTL to the entire approval record.
+- Add a regression proving that a compacted tombstone still prevents duplicate creation.
+- Obtain an explicit product/data-owner decision on the detailed-field retention period before release.
+
 ## Common CI workflow
 
 PR #32 updates `.github/workflows/app-module-tests.yml` to preserve the frontend checks from PR #23 and retain README/docs path filters.
