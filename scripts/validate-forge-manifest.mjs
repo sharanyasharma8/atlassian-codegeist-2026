@@ -33,6 +33,26 @@ const resolverFunction = manifest.modules?.function?.find((item) => item.key ===
 requireValue(Boolean(resolverFunction), "global page resolver must reference a declared function module");
 requireValue(resolverFunction?.handler === "index.handler", "resolver function must point to index.handler");
 
+const retentionFunction = manifest.modules?.function?.find((item) => item.key === "approval-retention");
+requireValue(Boolean(retentionFunction), "approval retention function module is required");
+requireValue(
+  retentionFunction?.handler === "index.runApprovalRetention",
+  "approval retention function must point to index.runApprovalRetention"
+);
+requireValue(
+  retentionFunction?.timeoutSeconds === 900,
+  "approval retention function timeoutSeconds must be 900"
+);
+
+const retentionTrigger = manifest.modules?.scheduledTrigger?.find(
+  (item) => item.key === "approval-retention-daily"
+);
+requireValue(Boolean(retentionTrigger), "daily approval retention scheduled trigger is required");
+requireValue(
+  retentionTrigger?.function === "approval-retention" && retentionTrigger?.interval === "day",
+  "daily approval retention trigger must map to approval-retention with interval day"
+);
+
 const resource = manifest.resources?.find((item) => item.key === page.resource);
 requireValue(resource?.path === "src/frontend/index.jsx", "main resource must point to src/frontend/index.jsx");
 requireValue(Boolean(resource?.path && existsSync(resource.path)), "frontend resource file must exist");
@@ -47,6 +67,8 @@ requireValue(Boolean(approvalEntity), "Custom Entity Store entity efo-approval i
 
 const requiredAttributes = {
   schemaVersion: "integer",
+  recordType: "string",
+  operationHash: "string",
   cloudId: "string",
   clusterId: "string",
   analysisId: "string",
@@ -78,9 +100,33 @@ requireValue(
   "efo-approval must index leaseExpiresAt for conditional lease recovery"
 );
 
+const retentionIndex = approvalEntity?.indexes?.find(
+  (index) => typeof index === "object" && index.name === "by-schema-status-completed-at"
+);
+requireValue(Boolean(retentionIndex), "efo-approval named retention index is required");
+requireValue(
+  JSON.stringify(retentionIndex?.partition) === JSON.stringify(["schemaVersion", "status"]),
+  "by-schema-status-completed-at partition must be [schemaVersion, status]"
+);
+requireValue(
+  JSON.stringify(retentionIndex?.range) === JSON.stringify(["completedAt"]),
+  "by-schema-status-completed-at range must be [completedAt]"
+);
+
 for (const file of ["src/index.js", "src/resolvers/index.js", "src/resolvers/core.mjs", "src/jira/adapter.js", "src/frontend/index.jsx"]) {
   requireValue(existsSync(file), "required application file is missing: " + file);
 }
+
+const rootEntry = readFileSync("src/index.js", "utf8");
+requireValue(
+  /export\\s*\\{\\s*handler\\s*,\\s*runApprovalRetention\\s*\\}\\s*from\\s*["']\\.\\/resolvers\\/index\\.js["'];/u.test(rootEntry),
+  "root src/index.js must export handler and runApprovalRetention from src/resolvers/index.js"
+);
+const resolverEntry = readFileSync("src/resolvers/index.js", "utf8");
+requireValue(
+  /export\\s+async\\s+function\\s+runApprovalRetention\\s*\\(/u.test(resolverEntry),
+  "src/resolvers/index.js must export runApprovalRetention"
+);
 
 const ignoreFile = readFileSync(".gitignore", "utf8");
 requireValue(ignoreFile.split(/\r?\n/u).includes(".forge/"), ".gitignore must exclude Forge local state");
@@ -147,10 +193,10 @@ if (existsSync(deployWorkflowPath)) {
     "deployment workflow must verify Custom Entity Store index registration in development"
   );
   requireValue(
-    deploySteps.includes("efo-approval") &&
-      deploySteps.includes("leaseExpiresAt") &&
-      deploySteps.includes("ACTIVE"),
-    "deployment workflow must wait for the efo-approval leaseExpiresAt index to become ACTIVE"
+    deploySteps.includes("/efo-approval/ && /leaseExpiresAt/ && /ACTIVE/ { lease = 1 }") &&
+      deploySteps.includes("/efo-approval/ && /by-schema-status-completed-at/ && /ACTIVE/ { retention = 1 }") &&
+      deploySteps.includes("END { exit !(lease && retention) }"),
+    "deployment workflow must wait until both efo-approval leaseExpiresAt and by-schema-status-completed-at indexes are ACTIVE"
   );
   requireValue(
     deploySteps.includes("--confirm-scopes"),
@@ -191,5 +237,5 @@ if (fail.length) {
 }
 
 console.log("Forge manifest structure is valid.");
-console.log("Verified original App ID, Jira global page, resolver, frontend resource, Node 26 runtime, required scopes, approval entity schema and application source files.");
+console.log("Verified original App ID, Jira global page, resolver, frontend resource, Node 26 runtime, required scopes, approval entity attributes and indexes, daily retention trigger, and application source files.");
 console.log("This structural check does not replace authenticated Forge CLI lint or deployment validation.");
