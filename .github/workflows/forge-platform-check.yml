@@ -1,0 +1,86 @@
+name: Forge platform validation
+
+on:
+  push:
+    branches:
+      - work/account-1-forge-platform
+    paths:
+      - .github/workflows/forge-platform-check.yml
+      - .github/workflows/forge-dev-deploy.yml
+      - .gitignore
+      - manifest.yml
+      - package.json
+      - package-lock.json
+      - scripts/validate-forge-manifest.mjs
+      - src/index.js
+      - src/frontend/**
+      - src/resolvers/**
+  pull_request:
+    branches:
+      - "**"
+    paths:
+      - .github/workflows/forge-platform-check.yml
+      - .github/workflows/forge-dev-deploy.yml
+      - .gitignore
+      - manifest.yml
+      - package.json
+      - package-lock.json
+      - scripts/validate-forge-manifest.mjs
+      - src/index.js
+      - src/frontend/**
+      - src/resolvers/**
+
+permissions:
+  contents: read
+
+jobs:
+  forge-platform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - name: Install locked Forge dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Validate Forge manifest structure
+        run: npm run validate:manifest
+      - name: Detect Atlassian CLI credentials
+        id: forge-auth
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+        run: |
+          if [ -n "$FORGE_EMAIL" ] && [ -n "$FORGE_API_TOKEN" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Validate manifest with authenticated Forge CLI
+        id: forge-lint
+        if: steps.forge-auth.outputs.available == 'true'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+          FORGE_NON_INTERACTIVE: "on"
+        run: |
+          npx --yes @forge/cli@16.2.0 settings set usage-analytics false
+          npx --yes @forge/cli@16.2.0 lint --non-interactive --verbose
+      - name: Record authenticated lint limitation
+        if: steps.forge-auth.outputs.available != 'true'
+        run: |
+          {
+            echo "## Authenticated Forge CLI lint"
+            echo "Skipped: repository secrets FORGE_EMAIL and FORGE_API_TOKEN are not configured."
+            echo "The independent structural manifest validation and application tests still run."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Run application tests
+        run: npm test
+      - name: Enforce authenticated Forge lint result
+        if: steps.forge-auth.outputs.available == 'true' && steps.forge-lint.outcome == 'failure'
+        run: |
+          echo "Authenticated Forge CLI lint failed. Review the preceding step logs."
+          exit 1
