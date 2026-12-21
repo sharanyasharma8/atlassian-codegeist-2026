@@ -9,6 +9,7 @@ const adapter = createJiraAdapter((path, options) =>
 );
 
 export const {
+  checkEngineeringIssueVisibility,
   listProjects,
   listAssignableUsers,
   listIssueTypes,
