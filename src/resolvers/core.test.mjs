@@ -1555,7 +1555,11 @@ test("visibility checks that throw or return malformed success data fail closed"
       visible: true,
       status: 503,
       issueKey: "ENG-OTHER"
-    })]
+    })],
+    ["non-plain positive visibility response", async () => Object.assign(
+      Object.create({ adapterResponse: true }),
+      { visible: true }
+    )]
   ];
 
   for (const [name, visibilityCheck] of failureModes) {

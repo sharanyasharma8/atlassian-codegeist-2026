@@ -745,6 +745,7 @@ export function createResolverHandlers({
         const validVisibleResult = result &&
           typeof result === "object" &&
           !Array.isArray(result) &&
+          Object.getPrototypeOf(result) === Object.prototype &&
           result.visible === true &&
           Object.keys(result).length === 1;
         if (validVisibleResult) return true;
