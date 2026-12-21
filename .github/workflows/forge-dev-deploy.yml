@@ -1,0 +1,72 @@
+name: Deploy Forge app to development
+
+on:
+  workflow_dispatch:
+    inputs:
+      jira_site:
+        description: "Jira Cloud site (hostname or https URL, e.g. example.atlassian.net)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-development:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - name: Validate deployment credentials and Jira site
+        id: inputs
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+          RAW_JIRA_SITE: ${{ inputs.jira_site }}
+        shell: bash
+        run: |
+          if [ -z "$FORGE_EMAIL" ] || [ -z "$FORGE_API_TOKEN" ]; then
+            echo "::error::Configure FORGE_EMAIL and FORGE_API_TOKEN as GitHub Actions secrets before deploying."
+            exit 1
+          fi
+
+          site="$RAW_JIRA_SITE"
+          site="${site#https://}"
+          site="${site#http://}"
+          site="${site%%/*}"
+          site="${site,,}"
+
+          if [[ ! "$site" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.atlassian\.net$ ]]; then
+            echo "::error::Enter a Jira Cloud hostname such as example.atlassian.net."
+            exit 1
+          fi
+
+          echo "jira_site=$site" >> "$GITHUB_OUTPUT"
+      - name: Install locked application dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Validate app manifest
+        run: npm run validate:manifest
+      - name: Deploy to the existing development environment
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+          FORGE_NON_INTERACTIVE: "on"
+        run: |
+          npx --yes @forge/cli@16.2.0 settings set usage-analytics false
+          npx --yes @forge/cli@16.2.0 lint --non-interactive
+          npx --yes @forge/cli@16.2.0 deploy --non-interactive --environment development
+      - name: Install or update the app on the selected Jira site
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+          FORGE_NON_INTERACTIVE: "on"
+          JIRA_SITE: ${{ steps.inputs.outputs.jira_site }}
+        run: |
+          npx --yes @forge/cli@16.2.0 install \
+            --non-interactive \
+            --site "$JIRA_SITE" \
+            --product jira \
+            --environment development
