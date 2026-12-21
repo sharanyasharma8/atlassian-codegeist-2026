@@ -44,7 +44,7 @@ The analysis engine normalizes issue text, builds TF-IDF vectors and uses cosine
 
 The approval path stores an analysis snapshot scoped to the Jira user and site, validates the approved cluster against that snapshot, and uses a per-site, target-project and cluster reservation. The approval record uses the Custom Entity Store entity name `efo-approval`. Creation state is persisted separately from assignment and link outcomes. A created issue key is saved before assignment and linking continue. Retries resume incomplete stages. Unknown create outcomes and duplicate marker matches require reconciliation rather than a blind second create.
 
-PRs #21, #28, #34, #32 and #23 are now merged. Current main is `${mainSha}`. PR #23 merged from exact frontend head `${frontendSha}` after Account 5's exact-head independent source/security PASS ([review](${review})). The strict PR-head run passed 176/176, and a normal post-merge main Application run passed 176/176; neither is live deployment or hosted Jira acceptance.
+PRs #21, #28, #34, #32 and #23 are now merged. Current main is `0ff10f8e40983577faaabc104d51749fdb573457`. PR #23 merged from exact frontend head `a66aa5aca3c44b3502326bb37f415339f60e79d7` after Account 5's exact-head independent source/security PASS ([review](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/23#pullrequestreview-6443841173)). The strict PR-head run passed 176/176, and a normal post-merge main Application run passed 176/176; neither is live deployment or hosted Jira acceptance.
 
 ## What makes it useful
 
