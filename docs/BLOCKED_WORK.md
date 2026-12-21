@@ -64,7 +64,7 @@ The submission checklist records the published deadline and requirements. Do not
 ## Integration order
 
 1. Review and integrate PR #20 and PR #21 into `main` according to the normal review process.
-2. Rebase PR #28 onto the updated `main`, confirm its diff contains exactly the four Account 2 Jira adapter/documentation files, and rerun CI.
+2. Rebase PR #28 onto the updated `main`, confirm its diff contains exactly the five adapter, adapter-documentation, request-audit and adapter-to-resolver regression files, and rerun CI.
 3. Rebase PR #23 onto the integrated backend and adapter `main`. Confirm the full application workflow includes backend, adapter, frontend validation, approval-result and execution-pack tests, then rerun CI.
 4. After PRs #20, #21, #28 and #23 are integrated, rebase the documentation branch onto the latest `main`. Keep the accepted-main baseline at 74 until the integrated application workflow passes on `main`.
 5. Perform Forge deployment, Jira test-site acceptance and live performance checks.
