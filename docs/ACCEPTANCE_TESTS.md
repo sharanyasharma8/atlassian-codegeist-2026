@@ -2,9 +2,16 @@
 
 ## Verification status
 
-The latest accepted main baseline is commit 0032b9b, which includes PR #25. Its integrated Node 26 workflow run passed **74 tests, 74 passed and 0 failed**. The run also passed the frontend JSX bundle check and backend syntax checks. See [workflow run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752).
+The accepted main baseline is commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5`. Its Node 26 application workflow passed **74 tests, 74 passed and 0 failed** in [run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752). It includes PR #25's fixture analysis against independent ground truth.
 
-This is the current accepted-main baseline, including the independent-ground-truth fixture check merged in PR #25. It is not the final combined count for changes still under review. The remaining PRs #20, #21, #23 and #28 cover frontend approval validation, approval reservation and recovery, approval-result and reconciliation rendering, and Jira adapter duplicate/uncertain-create handling. Update the count only after these changes are integrated and a new combined workflow run on main passes. Do not add counts from separate PR branches.
+The current feature branches have separate CI evidence:
+
+- PR #20 frontend approval validation: **77/77** application tests, [run 50645900171](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50645900171).
+- PR #21 current head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`: **103/103** application tests and **9/9** contract tests, [runs 50771613697](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613697) and [50771613724](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613724).
+- PR #23 current head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0`: **106/106** application tests and **9/9** contract tests, [runs 50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433) and [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409).
+- PR #28 head `7394487f09d393b25f52db375a79372234362401`: **103/103** application tests and **9/9** contract tests, [runs 50663324802](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324802) and [50663324689](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324689). These runs target an older PR #21 base; GitHub reports PR #28 as unmergeable. Rebase and rerun are required.
+
+These are independent branch results, not one integrated count. None is a final combined application result on `main`. Account 5's explicit final QA verdict has not been found in the reviewed PR #22 discussion. Do not describe the application as fully integrated or judge-ready until the feature PRs are rebased and integrated, a combined main workflow passes, QA approves the exact integrated candidate, and deployment and live Jira acceptance are verified.
 
 ## Test categories
 
