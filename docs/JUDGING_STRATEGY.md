@@ -100,7 +100,7 @@ Do not substitute fixture output, screenshots or slides for the working applicat
 
 ## Release evidence still required
 
-The current repository has passing branch-specific CI but no final integrated main result. Account 5 has reported an unresolved P1 authorization issue on completed approval replay and two P2 adapter findings covering duplicate issue keys across pages and unnecessary active-work descriptions. No final QA approval verdict has been issued. The original Forge scaffold is not integrated, production deployment and external sharing have not been verified, and no live Jira acceptance or public demo is recorded.
+The current repository has passing branch-specific CI but no final integrated main result. Account 5 has reported an unresolved P1 authorization issue on completed approval replay, three P2 adapter findings covering duplicate issue keys across pages, unnecessary active-work descriptions and directional link matching, plus a P2 finding on indefinite retention of completed approval details. No final QA approval verdict has been issued. The original Forge scaffold is not integrated, production deployment and external sharing have not been verified, and no live Jira acceptance or public demo is recorded.
 
 The application should not be described as judge-ready until those release gates pass.
 
