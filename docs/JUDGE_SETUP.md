@@ -2,63 +2,85 @@
 
 ## Release status
 
-**Current status: BLOCKED / NOT READY.** PR #34 has merged at `c2ca230100d20c3764d8c9af7702e07b717b85c5` after Account 5's exact-head PASS. PR #32 is now rebuilt at `a836ed0c348e1c8c6a110a10fe1fdba9b3e3d316` with 13 paths and exact-head normal CI [50828276016](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50828276016) passing 139/139. Frontend JSX/ESLint steps await PR #23 integration; strict integrated-release validation, authenticated Forge CLI lint, live deployment/Jira acceptance and explicit 90-day retention-policy approval remain outstanding.
+**Current source baseline:** `main` is `0ff10f8e40983577faaabc104d51749fdb573457`. PRs #21, #28, #34, #32 and #23 are merged. PR #23 source head was `a66aa5aca3c44b3502326bb37f415339f60e79d7`; Account 5 recorded **PASS — independent source/security review** on that exact head ([review](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/23#pullrequestreview-6443841173)).
 
-### Latest branch-level evidence
+### Integrated automated evidence
 
-- **Backend PR #21:** current head `d58919327770bd7eda354067f1eb55c7add1f207`; JSDoc-only type correction `27d9994116b61c76cd16a9e8b0f86e0aafa0eb36` and docs-only hosted storage procedure follow. Resolver runtime/security review remains anchored to `d5d529c7e231ae370d8d61675a953f3f9722a747`. Current-head CI: [50804246902](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50804246902), 115/115 app; [50804246821](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50804246821), 9/9 contracts.
-- **Adapter PR #28:** merged to main at `1010aa95d7beadd2e29c0cc17c52dfc21bdeb7c7` from exact source head `265e53e97afd612f7c3d3b96099cb5658dddb5e0`; exact-head Application runs [50808404879](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50808404879), [50808540798](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50808540798), and post-merge run [50817745386](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817745386) each passed 139/139. Account 5 recorded a source-review PASS on this exact head.
-- **Frontend PR #23:** frozen head `596f95f0e8dcab1f005152127724096b97d09bad`; Account 5 privacy PASS and branch checks 111/111 app, 9/9 contracts.
-- **Forge platform PR #34:** merged to main at `c2ca230100d20c3764d8c9af7702e07b717b85c5` from exact head `8c44ef2393f782d7ff38a704a6a437939435bea7`; Account 5 exact-head PASS in [comment 6442439627](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/34#issuecomment-6442439627). Exact-head Forge runs [50817848598](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817848598) and [50817858950](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817858950) each passed 140/140 and structural manifest validation. Authenticated Forge CLI lint was skipped; no deployment or live Jira acceptance is claimed.
-- **PR #32:** exact head `a836ed0c348e1c8c6a110a10fe1fdba9b3e3d316`, direct parent `c2ca230100d20c3764d8c9af7702e07b717b85c5`, exactly 13 files. Normal Application run [50828276016](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50828276016) passed 139/139 across the five suites available pre-PR23. JSX/ESLint are skipped until PR #23 is integrated; strict mode requires them.
+- Application PR run [50830609951](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50830609951) on `a66aa5aca3c44b3502326bb37f415339f60e79d7`: **176/176**, zero failures and zero skips.
+- Strict PR-head integrated-release dispatch [50831283165](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50831283165) on `a66aa5aca3c44b3502326bb37f415339f60e79d7`: **176/176**, zero failures and zero skips. `validation_mode=integrated-release` completed required-file preflight, structural manifest validation, JSX build, ESLint/no-undef, syntax checks and all eight fixed test groups.
+- Forge platform validation [50830610054](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50830610054) on `a66aa5aca3c44b3502326bb37f415339f60e79d7`: **140/140**, zero failures and zero skips; structural manifest validation passed. Authenticated Forge CLI lint was skipped.
+- Post-merge main Application run [50841256170](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50841256170) on `0ff10f8e40983577faaabc104d51749fdb573457`: **176/176**, zero failures and zero skips. This is a normal main Application run, not a strict integrated-release dispatch.
 
-### Integrated candidates
+The strict PR-head pass is not a strict final-main pass. A new strict dispatch on the main SHA created after this documentation PR merges remains required. The project is **BLOCKED / NOT READY** until the release gates below have evidence.
 
-- **Newer PR #49 candidate:** disposable draft branch `qa/account3-combined-6436939`, exact head `8505ef63c8849644f3176f8aabba78e9054fada6`. Application workflow [50808355862](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50808355862) and Forge platform workflow [50808356127](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50808356127) both completed successfully. Account 5 recorded **PASS — independent source review** on this exact SHA ([comment 6441613733](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/49#issuecomment-6441613733)). This PASS is limited to the candidate's source/integration review, not final main, deployment or release approval. The checks were automated PR-event workflows, not PR #32's manual strict dispatch; authenticated Forge CLI lint was skipped.
+### Release gates not yet satisfied
 
-- **PR #44 PASS:** pinned inputs were backend runtime `d5d529c...`, adapter production `bc42fed...`, platform `9f61602...`, frontend `596f95f...`, and docs `d98b1c...`. Candidate strict PR-event run [50801872777](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50801872777) passed 175/175 plus 1/1 manifest regression. Separate platform run [50801872767](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50801872767) passed 139/139. Account 5's final review comment [7912215634](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/44#issuecomment-7912215634) is **PASS** on this exact candidate only. It was a `pull_request` strict override, not a manual dispatch.
-- **PR #46/#47 older refreshed candidates:** #46 `a381dfab10aac6ee8f0826c21c296dac9586b6cd` and #47 `07e04a6846f873c15614fa83619ec2c40b8eebc3` each recorded one test-fixture failure involving `Blocks` versus stubbed `Relates` in `src/resolvers/core.test.mjs:2513`. These are earlier candidate results; PR #49 is the newer automated-check snapshot. The earlier failures do not create an Account 5 verdict for PR #49.
-- **Historical PR #36 FAIL:** `407aab5e85d92404c98f6201872aa07f8748e541` passed 150/150 in [50778520876](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778520876), but Account 5's verdict for that older candidate was FAIL. Preserve it only for that SHA.
-
-PR #32's normal Application run [50828276016](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50828276016) passed 139/139 across the five suites present before PR #23 integration. The manual strict `workflow_dispatch` with `validation_mode=integrated-release` remains outstanding until PR #23 is merged last.
+Authenticated Forge CLI lint; final-main strict dispatch after this docs PR merges; authorized non-production deployment; both Custom Entity Store indexes observed ACTIVE; hosted storage and transaction verification; live two-manager Jira acceptance; scheduled retention execution; explicit 90-day retention-policy approval; independent judge installation link; public demo; and completed Devpost submission are outstanding. No live Forge installation or Jira acceptance is claimed.
 
 ## Local runtime and validation setup
 
-The Forge manifest declares the Node.js 26 runtime (`nodejs26.x`). Use Node.js **26.x** for local validation and CI parity. These commands must be run from the root of a complete integrated application checkout containing `manifest.yml`, `package.json`, `package-lock.json`, application source and the validation scripts. Before the clean rebase, PR #32 was a documentation/workflow branch without the platform manifest/package files. Its rebuilt branch is based on integrated main and therefore carries those platform files.
+Use a complete checkout of the integrated `main` source. The Forge manifest specifies Node.js 26 (`nodejs26.x`); use Node.js **26.x** and npm. Run commands from the repository root. The checkout must include `manifest.yml`, `package.json`, `package-lock.json`, `src/frontend`, the Forge entry point, resolver/adapter source and validation scripts.
+
+### Install and run the repository tests
 
 ```bash
 node --version
 npm --version
-npm ci --no-audit --no-fund
+npm ci
 npm run validate:manifest
 npm test
 ```
 
-`npm ci` uses the committed lockfile. `npm run validate:manifest` performs the repository's structural checks for the registered app, modules, runtime, scopes, storage entity/indexes and deployment workflow. `npm test` runs the test files listed by the integrated package script. These commands are local checks; the PR #32 manual strict integrated-release workflow separately requires the full frontend suite, JSX build, ESLint/no-undef and complete required-file preflight.
+`npm ci` installs the committed lockfile. `npm run validate:manifest` runs structural checks for app identity, modules, runtime, scopes, storage declarations and deployment workflow. `npm test` runs the package script's contract, engine, fixture, resolver, adapter and manifest-regression tests. These tests use synthetic records and controlled harnesses; they do not contact or verify a live Jira tenant.
+
+### Run the complete integrated frontend checks
+
+The normal package `npm test` command does not include all three frontend regression suites or the frontend JSX/lint checks. For parity with the eight strict application suites, run:
+
+```bash
+node --test \
+  tests/contracts.test.mjs \
+  src/engine/analysis.test.mjs \
+  tests/fixtures.test.mjs \
+  src/resolvers/core.test.mjs \
+  src/jira/adapter-core.test.mjs \
+  src/frontend/approval-validation.test.mjs \
+  src/frontend/approval-results.test.mjs \
+  src/frontend/execution-pack.test.mjs
+```
+
+The strict GitHub Actions workflow additionally runs:
+
+```bash
+npx --yes esbuild src/frontend/index.jsx --bundle --loader:.jsx=jsx --format=esm --external:react --external:@forge/react --external:@forge/bridge --outfile=/tmp/forge-frontend-check.js
+npx --yes eslint@10.17.0 --no-config-lookup --config src/frontend/eslint.config.mjs src/frontend/index.jsx
+```
+
+For final release evidence, run `.github/workflows/app-module-tests.yml` manually from the final integrated `main` SHA with `validation_mode=integrated-release`. A PR-head strict pass does not substitute for a post-merge main run.
 
 ### Forge CLI authentication
 
-Use an Atlassian account authorized to access the existing registered Forge app. Authenticate interactively, then run the CLI lint command:
+Use an Atlassian account authorized to access the existing registered Forge app. Authenticate interactively, then run:
 
 ```bash
 npx --yes @forge/cli@16.2.0 login
 npx --yes @forge/cli@16.2.0 lint --non-interactive --verbose
 ```
 
-The CI workflows use protected GitHub Actions secrets named `FORGE_EMAIL` and `FORGE_API_TOKEN` with `FORGE_NON_INTERACTIVE=on`. Store credentials only in the protected secret store; never commit them, place them in fixture files or expose them in a screen recording. A structural manifest validation pass is not authenticated Forge CLI lint. PR #49's platform workflow skipped authenticated lint because the protected credentials were unavailable.
+CI uses protected GitHub Actions secrets `FORGE_EMAIL` and `FORGE_API_TOKEN` with `FORGE_NON_INTERACTIVE=on`. Store credentials only in protected secrets; never commit them, place them in fixtures or expose them in a recording. A structural manifest pass is not authenticated Forge CLI lint. The latest platform run skipped authenticated lint because the secrets were not configured.
 
 ### Authorized non-production deployment
 
-Only the app owner should install the integrated app on a non-production Jira Cloud test site. After the platform and backend work is integrated on `main`, use the repository's **Deploy Forge app to development** workflow (`.github/workflows/forge-dev-deploy.yml`) with `workflow_dispatch`:
+Only the app owner may authorize installation of the existing registered app on a non-production Jira Cloud test site. After the required source/CI gates and authenticated CLI lint pass, use the repository's **Deploy Forge app to development** workflow (`.github/workflows/forge-dev-deploy.yml`) with `workflow_dispatch`:
 
-1. Enter the explicitly authorized non-production Jira Cloud hostname, such as `example.atlassian.net`.
-2. Choose `install` for a first installation or `upgrade` for an existing development installation.
-3. Set `confirm_authorized_nonprod` to `true` only after confirming the target is a non-production test site and approving the declared Jira scopes.
-4. Confirm the protected Forge credentials are configured before starting the workflow.
+1. Enter the explicitly authorized non-production Jira Cloud hostname.
+2. Choose `install` for first installation or `upgrade` for an existing development installation.
+3. Set `confirm_authorized_nonprod` to `true` only after confirming the target is non-production and approving the declared scopes.
+4. Confirm the protected Forge credentials are configured.
 
-The workflow is restricted to `main`. It runs locked dependency installation, structural manifest validation and authenticated Forge CLI lint; deploys only to the `development` environment; waits for both `efo-approval` indexes (`leaseExpiresAt` and `by-schema-status-completed-at`) to become `ACTIVE`; then installs or upgrades the app on the supplied Jira site. It does not target staging or production. Its automation does not verify that the Jira page can be opened; a person must launch the app manually and complete live acceptance.
+The workflow is restricted to `main`, targets the `development` environment and is configured to wait for both `efo-approval` indexes (`leaseExpiresAt` and `by-schema-status-completed-at`) to become `ACTIVE`. This workflow configuration is not evidence that deployment has happened or that the indexes are currently active. A person must open the Jira global page and complete live acceptance after installation.
 
-Do not deploy or install from PR #32 or a disposable candidate branch. Do not use a production/customer Jira site for test data or fault injection.
+Do not deploy or install from a pull-request or disposable candidate branch. Do not use a production/customer Jira site for test data or fault injection.
 
 ## What a judge needs
 
@@ -179,15 +201,20 @@ The resolver and adapter unit tests cover controlled versions of these cases. Un
 
 ## Acceptance status
 
-**BLOCKED / NOT READY.** Account 5's previous source/security **PASS** on PR #44 applies only to candidate `151fe39cf6aba01414ee8dcd4dcddbfbf5c78124` and its pinned inputs. The newer PR #49 candidate has its own separate source-review PASS, recorded below.
+**BLOCKED / NOT READY FOR JUDGE INSTALLATION.** PRs #21, #28, #34, #32 and #23 are merged to main `0ff10f8e40983577faaabc104d51749fdb573457`. Account 5's exact-head source/security PASS applies to PR #23 head `a66aa5aca3c44b3502326bb37f415339f60e79d7` only ([review](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/23#pullrequestreview-6443841173)).
 
-The newer disposable PR #49 candidate is at exact head `8505ef63c8849644f3176f8aabba78e9054fada6`. Its Application module tests workflow [50808355862](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50808355862) and Forge platform validation workflow [50808356127](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50808356127) both completed successfully. Account 5 recorded **PASS — independent source review** on this exact candidate ([comment 6441613733](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/49#issuecomment-6441613733)). The PASS does not authorize final release, main-branch integration or deployment. The application workflow was a normal PR-event run rather than PR #32's manual strict gate, and authenticated Forge CLI lint was skipped in the platform workflow.
+Automated evidence is recorded separately:
 
-The earlier PR #46 and #47 candidate checks each had one adapter test-fixture failure involving `Blocks` versus stubbed `Relates`. Those are older candidate results; PR #49's later green automated workflows and candidate-specific source-review PASS are the latest evidence, but do not provide final release authorization.
+- PR Application [50830609951](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50830609951): 176/176 on `a66aa5aca3c44b3502326bb37f415339f60e79d7`.
+- Strict PR-head `integrated-release` dispatch [50831283165](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50831283165): 176/176 on `a66aa5aca3c44b3502326bb37f415339f60e79d7`, zero failures/skips; required-file preflight, structural manifest checks, JSX build, ESLint/no-undef, syntax and all eight suites passed.
+- Forge platform [50830610054](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50830610054): 140/140 on `a66aa5aca3c44b3502326bb37f415339f60e79d7`, zero failures/skips; authenticated Forge CLI lint skipped.
+- Post-merge main Application [50841256170](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50841256170): 176/176 on `0ff10f8e40983577faaabc104d51749fdb573457`, zero failures/skips. This is not a strict dispatch.
 
-The historical Account 5 **FAIL** on candidate `407aab5e85d92404c98f6201872aa07f8748e541` remains valid only for that earlier snapshot. It is not contradictory to the previous PR #44 PASS and does not apply to PR #49.
+The strict check on PR #23 head is not a strict check on final main. Run the strict workflow on the main SHA after this docs PR merges.
 
-Remaining blockers are clean PR #32 integration and exact-head normal CI, then Account 4's final PR #23 rebase and integrated CI; the manual PR #32 `workflow_dispatch` with `validation_mode=integrated-release` is a separate final gate, manual PR #32 `workflow_dispatch` with `validation_mode=integrated-release`, authenticated Forge CLI lint, owner-authorized non-production deployment/installation, real Custom Entity Store index and transaction/persistence verification, scheduled retention execution, explicit data-owner approval for the 90-day detailed-record retention policy, two-manager/live Jira acceptance including same-key recovery, manual page-launch verification, external sharing, judge installation link and public demo. No data-owner approval for the 90-day retention policy is recorded. No deployment, production access or live acceptance is claimed. PR #44 and PR #49 are disposable candidates and must not be merged.
+Still outstanding: authenticated Forge CLI lint; final-main strict dispatch; authorized non-production deployment; both indexes ACTIVE; hosted storage and transaction verification; live two-manager Jira acceptance; scheduled retention execution; explicit 90-day retention-policy approval; independent judge installation link; public YouTube demo shorter than five minutes; completed Devpost submission; and manual Jira page-launch verification.
+
+The JSON fixtures are not an installable Jira dataset. Unit tests and controlled adapter/storage harnesses do not establish live Jira behavior. A judge must receive an independently tested installation link, a real app environment and the detailed setup prerequisites above. Do not use an app ID, development URL or guessed link as a substitute.
 
 ## References
 
