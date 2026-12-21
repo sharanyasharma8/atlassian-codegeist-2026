@@ -34,48 +34,43 @@ Do not select the Best Agents bonus because the reviewed source does not include
 
 | Requirement | Evidence available on December 21, 2026 |
 |---|---|
-| Forge app registration | The team reports that the app is registered in the Codegeist developer space. The original scaffold and app ID are not integrated into this repository. |
-| Forge source scaffold | Original local Forge CLI project still needs to be provided and integrated. |
-| Root manifest and package configuration | No verified root `manifest.yml`, `package.json` or package lockfile is present in the repository tree. |
-| Integrated application CI on main | Main commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5` passed 74/74 tests. This is the accepted-main baseline, not the final integrated feature count. |
-| PR #21 approval backend CI | Current head `ba022a557e3a947a53a2f13a774e2c7eaab0e404` passed 106/106 application and 9/9 contract tests. Account 5 has identified an open P1 completed-approval replay authorization finding on this head. |
-| PR #28 adapter CI | Head `b540b9473f7715d7bec47665643f5571a37f1ec1` passed 115/115 application tests and 9/9 contract tests on its exact head. It is based on the older PR #21 head `dd9c1da4...`; the current PR #21 head is `ba022a557...`, so PR #28 is dirty and must be rebased. Account 5 has identified three P2 adapter findings not covered by these tests: overlapping page issue keys, unused active-work descriptions and directional link retry preflight. |
-| PR #23 frontend CI | Head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` passed 106/106 application and 9/9 contract tests. It includes all seven PR #20 commits and should be integrated instead of merging #20 separately. It still needs rebasing after the backend and adapter work is cleared. |
-| PR #32 common-workflow CI | Run [50776662993](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776662993) on source head `38b1205196293a8e4e70c5e6088a7f53c3d411fd` passed 74/74. Frontend lint and tests are in the workflow but were conditionally skipped because their feature files are not present on this main-based documentation branch. This is not combined application CI. |
-| Common workflow coverage | PR #32 retains ESLint 10.17.0, the three frontend regression tests, JSX bundling, and the shared contract, engine, fixture, resolver and adapter checks. Frontend checks are conditional until the corresponding files are present. A final main run is still required after integration. |
-| Account 5 final QA verdict | Not issued. Account 5 has reported one P1 replay-authorization finding, three P2 adapter findings and one P2 completed-record retention finding. All remain release blockers pending correction, retest and the required product/data-owner retention decision. |
-| Forge lint and production deployment | Not verified. |
-| External sharing configuration | Not verified. |
-| Judge installation link | Not available or tested. |
-| Independent Jira test site | Not prepared or verified. |
-| Live Jira reads and approved writes | Not verified. |
-| Live recovery acceptance | Not verified. |
+| Accepted main baseline | Main commit 0032b9b6a2bd5801e047a15c964c8cefe74dd6c5 passed 74/74 tests, 0 failed in [run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752). This is the accepted-main baseline only. |
+| PR #21 approval backend | Head ba022a557e3a947a53a2f13a774e2c7eaab0e404 passed 106/106 application and 9/9 contract tests in [runs 50776844402](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776844402) and [50776844434](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776844434). The completed-approval replay authorization P1 remains open. |
+| PR #28 Jira adapter | Head b540b9473f7715d7bec47665643f5571a37f1ec1 passed 115/115 application and 9/9 contract tests in [runs 50775506684](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506684) and [50775506760](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506760). It is still based on the old PR #21 head dd9c1da4b70025c3725b1b478b58cb34e45d8a02 and is not mergeable against current backend head ba022a557e3a947a53a2f13a774e2c7eaab0e404. It must be rebased, the three adapter P2 findings fixed and both workflows rerun. |
+| PR #23 frontend | Head cc837c66c521cf660edffdcc63d7af2f5f0e1ea0 passed 106/106 application and 9/9 contract tests in [runs 50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433) and [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409). It contains all seven commits in PR #20 and should be integrated instead of merging #20 separately. |
+| PR #32 consolidated CI | The pre-refresh PR #32 head 65539e43dd6fd4e8e4aa71e04390a351673971179a passed 74/74 tests in [run 50778427705](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778427705). The docs-only checkout lacked frontend source/config, so conditional frontend lint and tests were skipped there. |
+| Temporary integrated candidate | Account 5 reviewed candidate 407aab5e85d92404c98f6201872aa07f8748e541 on temporary PR #36. [Run 50778520876](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778520876) passed **150/150 tests, 0 failed, 0 skipped**, including JSX bundling, frontend ESLint, syntax and combined backend/frontend test groups. PR #36 was closed unmerged. This is not a main result and not the current PR #32 head. |
+| Account 5 final QA verdict | **FAIL. Release not approved.** Two P1 and five P2 findings remain. The 150 passing tests did not clear the completed-result authorization issue, Forge/live acceptance gap, three adapter findings, detailed-record retention or PR #28 stale-base dependency. |
+| PR #34 Forge platform validation | Latest head 1d98df45137b1cb10fc8297d70edeb15e874b639, draft and stacked on PR #21 head ba022a557e3a947a53a2f13a774e2c7eaab0e404. Successful [run 50778821692](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778821692) passed structural manifest validation and the application step, with 105/105 application tests reported by the PR. Authenticated Forge CLI lint and its enforcement step were skipped because FORGE_EMAIL and FORGE_API_TOKEN were not configured. |
+| 90-day detailed-field retention | A proposed policy would retain detailed approval fields for 90 days after completion, then compact them to a durable operation-identity/terminal-state tombstone. It requires project and data-owner approval and has not been implemented. |
+| Forge app registration | The team reports registration in the Codegeist developer space. The original scaffold and verified app manifest/package configuration are not integrated in this repository. |
+| Forge lint and deployment | Authenticated Forge CLI lint is unverified. No deployment is confirmed. |
+| External sharing and installation link | Not verified. No working judge installation link is available. |
+| Independent Jira site | Installation and live acceptance are not verified. |
+| Live Jira reads and approved writes | Not verified, including issue-level security, Custom Entity Store transaction behavior and recovery. |
 | Public YouTube demo | Not recorded or published. |
-| Project description and Forge explanation | Drafted in `docs/SUBMISSION_COPY.md`; the Devpost fields have not been submitted or verified. |
-| Category and bonus selection | Apps for Software Teams is the recommended fit. No submitted selection has been verified. |
-| Devpost submission | Submission completion has not been verified. |
+| Devpost submission | Draft materials exist, but the project has not been verified as submitted. |
 
-Branch-specific test counts are separate and must not be added together. None is a final combined application result on main.
+The accepted-main 74-test result, independent branch results, docs-only PR #32 result and temporary integrated 150-test result are separate records. Do not add their counts together or describe any of them as a final main-branch total.
 
 ## Submission gate
 
 Do not mark the project ready for judging until:
 
-- PR #21's completed-approval replay is re-authorized for the requesting user and the P1 regression passes.
-- PR #28 is rebased onto the cleared PR #21 head, all three P2 adapter findings are fixed and its application/contract workflows pass on the exact new head.
-- The completed approval retention period is approved and compacted tombstones continue to prevent duplicate creation.
-- PR #23 is rebased and integrated after backend/adapter work. It includes PR #20, so do not integrate both branches separately.
-- The final common application workflow passes on main with frontend ESLint and all three frontend regression tests.
-- Account 5 supplies the final QA verdict and known limitations for the exact integrated candidate.
-- The original Forge scaffold and verified manifest/package files are integrated.
-- Forge validation and production deployment pass.
-- The app owner enables the correct external sharing setting and supplies the real installation link.
-- The link is tested by installing the app on an independent Jira Cloud site.
-- Live Jira reads, manager-approved issue creation, assignment, linking and recovery are accepted.
+- The P1 completed-approval replay path re-authorizes the target issue in the requesting manager's Jira context, redacts denied results and passes a cross-manager 403 regression.
+- Authenticated Forge CLI lint passes against the registered app, followed by a verified development deployment, an independent Jira installation and live Jira permission, storage and recovery acceptance.
+- PR #28 is rebased onto the reviewed PR #21 backend head, its three adapter P2 findings are fixed, the five-file adapter delta and actual-adapter resolver regressions are preserved, and its application/contract workflows pass on the exact new head.
+- The project/data owner approves or changes the proposed 90-day detail-retention period and durable tombstone policy. The compacted tombstone must still prevent duplicate issue creation.
+- PR #23 is rebased and integrated after backend/adapter work. PR #23 includes PR #20, so do not integrate both branches separately.
+- PR #32's consolidated application workflow remains the one CI path, including frontend ESLint and all three frontend regression tests. The final integrated workflow must pass on main.
+- Account 5 reviews the exact final integrated main head again. The current verdict on temporary candidate 407aab5e85d92404c98f6201872aa07f8748e541 is FAIL.
+- The original Forge scaffold and verified manifest/package files are integrated without replacing the registered app.
+- External Sharing is enabled by the app owner and the real production installation link is tested on an independent Jira Cloud site.
+- Live Jira reads, manager-approved issue creation, assignment, linking, issue-security replay and recovery acceptance pass.
 - The public YouTube video shows the actual app running and is shorter than five minutes.
 - All Devpost fields are completed and Devpost confirms the entry is submitted.
 
-Repository tests, fixture analysis, a feature-branch workflow or a recording of precomputed output do not replace the installation and live functionality requirements.
+Repository tests, fixture analysis, a feature-branch workflow or a recording of precomputed output do not replace installation and live functionality requirements.
 
 ## Documentation consolidation
 
