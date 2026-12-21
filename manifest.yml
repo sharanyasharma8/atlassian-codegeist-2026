@@ -51,6 +51,8 @@ app:
             type: string
           reservedByAccountId:
             type: string
+          originatingAccountId:
+            type: string
           leaseExpiresAt:
             type: float
           createdAt:

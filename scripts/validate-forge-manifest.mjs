@@ -76,6 +76,7 @@ const requiredAttributes = {
   status: "string",
   reservationToken: "string",
   reservedByAccountId: "string",
+  originatingAccountId: "string",
   leaseExpiresAt: "float",
   createdAt: "string",
   updatedAt: "string",

@@ -5,7 +5,7 @@
   "description": "Jira Forge global page for evidence-based engineering work orchestration.",
   "main": "src/index.js",
   "scripts": {
-    "test": "node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs",
+    "test": "node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs scripts/validate-forge-manifest.test.mjs",
     "validate:manifest": "node scripts/validate-forge-manifest.mjs"
   },
   "dependencies": {
