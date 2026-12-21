@@ -1,6 +1,6 @@
 # Blocked work register
 
-**Status date:** December 20, 2026
+**Status date:** December 21, 2026
 
 This register tracks the remaining source integration, live verification, performance and submission work. Repository implementation, documentation and CI review can proceed independently of these items.
 
