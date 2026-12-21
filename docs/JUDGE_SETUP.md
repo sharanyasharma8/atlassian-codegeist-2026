@@ -4,17 +4,19 @@
 
 **Account 5's final verdict on temporary integrated candidate `407aab5e85d92404c98f6201872aa07f8748e541` is FAIL. Release is not approved for judging.**
 
-The candidate's combined workflow [run 50778520876](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778520876) passed **150/150 tests, 0 failed, 0 skipped**. It was a temporary integration snapshot and was closed unmerged. This result does not override the security, adapter, retention or platform findings, and it used older PR #28 and PR #23 snapshots.
+Its combined workflow [run 50778520876](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778520876) passed **150/150 tests, 0 failed, 0 skipped**. This was a temporary integration snapshot, closed unmerged. It predates the latest resolver visibility/retention work, adapter corrections and frontend hardening. The passing result does not overrule the security, adapter or platform findings.
 
-The accepted main baseline is separate: commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5` passed 74/74 tests in [run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752). Current PR #21 and PR #28/#23 heads have their own independent test results. Do not add counts across these branches.
+The accepted main baseline is separate: commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5` passed 74/74 tests in [run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752). Current branch results are independent: PR #21 e473f909 passed 109/109 plus 9/9, PR #28 d5bcc289 passed 118/118 plus 9/9, and PR #23 b420d590 passed 110/110 plus 9/9. Do not add these counts together.
 
-Two P1 findings remain: completed-approval replay has not re-authorized the target issue in the current manager's Jira context, and authenticated Forge CLI lint/deployment/independent Jira installation/live acceptance have not been verified.
+The completed-replay resolver change is now present on PR #21 head `e473f9093499dc9fbf11b01abafcbe17e32b090b`. It performs current-user visibility preflight and redacts saved details on denied or inconclusive reads. However, PR #28's current Jira adapter still does not export `checkEngineeringIssueVisibility({ issueKey })`. Real adapter-to-resolver security is therefore not yet verified, and Account 5's re-review of the backend head is pending.
 
-The three adapter P2 findings were identified on the temporary candidate. The latest PR #28 head `d5bcc289d2480d2fd789bd565203023e29c8185c` now contains code and test changes for duplicate page keys, active-work field minimization and reverse directional-link retry. Its application and contract workflows passed 118/118 and 9/9. That head still needs rebase onto the latest reviewed backend and Account 5 re-review. The P2 retention issue also remains open. Proposed detail retention is 90 days followed by a durable operation-identity/terminal-state tombstone, subject to project and data-owner approval.
+The latest PR #21 head also implements the proposed 90-day detailed-record retention and durable schema-version-3 tombstone. Its regression proves a compacted tombstone prevents a second create. Project/data-owner approval, Account 5 re-review and live Custom Entity Store/scheduled-trigger validation remain outstanding.
 
-PR #34 is draft at latest head `3e1b5aad4fd786bed34330de29ac5af07e417358`. Its successful [platform workflow run 50786240549](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50786240549) passed structural manifest validation and 105/105 application tests. Authenticated Forge CLI lint and enforcement were skipped because `FORGE_EMAIL` and `FORGE_API_TOKEN` were not configured. This is not authenticated Forge lint.
+The latest PR #28 head contains code and tests for duplicate page-key handling, active-work fields without descriptions, and reverse directional-link retry. It remains based on an older PR #21 head and is not mergeable until rebased. Account 5 re-review is still required.
 
-PR #23 latest head `b420d590279d9f5d9e8b23a63b02530491577fac` passed 110/110 application tests and 9/9 contract tests. Its latest workflow ran JSX bundling, frontend ESLint and all three frontend regression suites. An intermediate duplicate-declaration build failure was fixed before this head. It includes frontend rendering for a minimal redacted replay response, but backend authorization remains unimplemented in PR #21.
+PR #34 is draft at head `3e1b5aad4fd786bed34330de29ac5af07e417358`, based on old PR #21 head `ba022a557e3a947a53a2f13a774e2c7eaab0e404`, not current `e473f909...`. Its successful [platform workflow run 50786240549](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50786240549) passed structural manifest validation and 105/105 application tests. Authenticated Forge CLI lint and enforcement were skipped because `FORGE_EMAIL` and `FORGE_API_TOKEN` were not configured. This is not authenticated Forge lint.
+
+PR #23 latest head `b420d590279d9f5d9e8b23a63b02530491577fac` passed 110/110 application tests and 9/9 contract tests, including JSX, ESLint and all three frontend regression suites. Its redacted-result UI is presentation support only; the backend still needs the real adapter method.
 
 No authenticated Forge lint, deployment, external sharing, verified production installation link, independent Jira installation, live Jira reads/writes/security/recovery acceptance or public demo video has been verified. The original registered Forge scaffold and its real manifest/package files still need integration.
 
@@ -138,9 +140,13 @@ The resolver and adapter unit tests cover controlled versions of these cases. Th
 
 ## Acceptance status
 
-The current release status is **FAIL / not approved**. The 150/150 candidate run did not clear the completed-replay authorization P1, authenticated Forge/live acceptance P1 or the data-retention/integration findings. The later PR #28 adapter changes have their own passing 118/118 and 9/9 branch runs, but they have not received Account 5 re-review and are still based on an obsolete backend head.
+The current release status is **FAIL / not approved**. Account 5's final FAIL verdict applies to temporary candidate `407aab5`; no replacement verdict has been issued for the newer PR #21, #28 and #23 heads.
 
-PR #34's latest successful structural validation skipped authenticated Forge CLI lint and its enforcement step because the required credentials were not configured. No Forge deployment, independent Jira installation, live Jira reads, approved writes, issue-security replay or recovery test has been verified.
+The resolver-side visibility preflight and 90-day retention/tombstone are now implemented and unit-tested on PR #21 head `e473f909...`. The real adapter method is still absent from PR #28, so actual current-user Jira visibility and fail-closed replay are not verified end-to-end. Account 5 has been asked to re-review the new resolver head.
+
+PR #34's latest successful structural workflow skipped authenticated Forge CLI lint and enforcement because the required credentials were not configured. PR #34 is also based on an older PR #21 head and needs rebase. No Forge deployment, independent Jira installation, live reads/writes, issue-security replay or recovery test has been verified.
+
+The latest PR #28 branch has passed its targeted adapter regressions and its independent 118/118 + 9/9 workflows, but it needs rebase onto PR #21's current head and Account 5 re-review. The latest PR #23 branch passed 110/110 + 9/9 including JSX and frontend ESLint. Neither branch result is an integrated main acceptance.
 
 Do not use this setup guide as proof of judge readiness. Publish an installation link only after production deployment, external sharing and successful installation on an independent Jira site have been confirmed. Do not claim a public demo video or completed Devpost submission until the actual video is public and Devpost confirms submission.
 
