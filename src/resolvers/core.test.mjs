@@ -2396,3 +2396,172 @@ test("actual Jira adapter ambiguous 5xx create result is preserved by the resolv
   });
   assert.equal(retry.failures[0].stage, "reconcile");
 });
+
+
+test("actual Jira adapter completes a manager-approved write after assignment and link retries", async () => {
+  const jiraRequests = [];
+  const successfulLinks = new Set();
+  const linkWriteAttempts = [];
+  let issueCreatePosts = 0;
+  let assignmentAttempts = 0;
+  let failSecondLinkOnce = true;
+
+  const jiraAdapter = createJiraAdapter(async (path, options = {}) => {
+    const method = options.method ?? "GET";
+    const body = options.body ? JSON.parse(options.body) : null;
+    jiraRequests.push({ path, method, body });
+
+    if (path === "/rest/api/3/search/jql" && method === "POST") {
+      assert.match(body.jql, /project = ENG/u);
+      assert.match(body.jql, /labels = "efo-cluster-abc123"/u);
+      return jiraHttpResponse(200, { issues: [] });
+    }
+
+    if (path === "/rest/api/3/issue" && method === "POST") {
+      issueCreatePosts += 1;
+      assert.deepEqual(body.fields.project, { key: "ENG" });
+      assert.deepEqual(body.fields.issuetype, { id: "100" });
+      assert.equal(body.fields.summary, "Investigate recurring export timeouts");
+      assert.deepEqual(body.fields.labels, ["efo-cluster-abc123"]);
+      const descriptionText = body.fields.description.content
+        .map((block) => block.content?.[0]?.text ?? "")
+        .join("\n");
+      assert.match(descriptionText, /Manager-selected final owner: Developer One \(dev-1\)/u);
+      return jiraHttpResponse(201, {
+        id: "99",
+        key: "ENG-99",
+        self: "https://example.atlassian.net/rest/api/3/issue/ENG-99"
+      });
+    }
+
+    if (path === "/rest/api/3/issue/ENG-99/assignee" && method === "PUT") {
+      assignmentAttempts += 1;
+      assert.deepEqual(body, { accountId: "dev-1" });
+      return assignmentAttempts === 1
+        ? jiraHttpResponse(403, { errorMessages: ["Assign permission denied once."] })
+        : jiraHttpResponse(204, null);
+    }
+
+    if (path === "/rest/api/3/issue/ENG-99?fields=issuelinks" && method === "GET") {
+      return jiraHttpResponse(200, {
+        key: "ENG-99",
+        fields: {
+          issuelinks: [...successfulLinks].map((customerIssueKey) => ({
+            type: { id: "100", name: "Blocks" },
+            outwardIssue: { key: "ENG-99" },
+            inwardIssue: { key: customerIssueKey }
+          }))
+        }
+      });
+    }
+
+    if (path === "/rest/api/3/issueLinkType" && method === "GET") {
+      return jiraHttpResponse(200, {
+        issueLinkTypes: [{
+          id: "100",
+          name: "Blocks",
+          inward: "is blocked by",
+          outward: "blocks"
+        }]
+      });
+    }
+
+    if (path === "/rest/api/3/issueLink" && method === "POST") {
+      assert.deepEqual(body.type, { name: "Blocks" });
+      assert.deepEqual(body.outwardIssue, { key: "ENG-99" });
+      const customerIssueKey = body.inwardIssue.key;
+      assert.ok(["SUP-1", "SUP-2"].includes(customerIssueKey));
+      linkWriteAttempts.push(customerIssueKey);
+
+      if (customerIssueKey === "SUP-2" && failSecondLinkOnce) {
+        failSecondLinkOnce = false;
+        return jiraHttpResponse(403, { errorMessages: ["Link permission denied once."] });
+      }
+
+      successfulLinks.add(customerIssueKey);
+      return jiraHttpResponse(201, null);
+    }
+
+    if (path === "/rest/api/3/issue/ENG-99?fields=key" && method === "GET") {
+      return jiraHttpResponse(200, { key: "ENG-99" });
+    }
+
+    throw new Error("Unexpected controlled Jira request: " + method + " " + path);
+  }, { retryDelayMs: 0 });
+
+  const { handlers, approvals } = makeHarness({
+    async createEngineeringIssue(input) {
+      return jiraAdapter.createEngineeringIssue(input);
+    },
+    async checkEngineeringIssueVisibility(input) {
+      return jiraAdapter.checkEngineeringIssueVisibility(input);
+    },
+    async assignIssue(input) {
+      return jiraAdapter.assignIssue(input);
+    },
+    async listIssueLinkTypes(input) {
+      return jiraAdapter.listIssueLinkTypes(input);
+    },
+    async linkCustomerIssues(input) {
+      return jiraAdapter.linkCustomerIssues(input);
+    }
+  });
+
+  const analysis = await handlers.getDashboardData(scope, context);
+  const payload = approvalPayload(analysis.analysisId);
+  payload.linkTypeName = "blocks";
+
+  const first = await handlers.approveRecommendations(payload, context);
+
+  assert.equal(first.created.length, 1);
+  assert.equal(first.created[0].issueKey, "ENG-99");
+  assert.equal(first.created[0].creation.status, "succeeded");
+  assert.equal(first.created[0].assignment.success, false);
+  assert.deepEqual(first.created[0].linkedCustomerIssueKeys, ["SUP-1"]);
+  assert.equal(first.created[0].failedCustomerIssueLinks.length, 1);
+  assert.deepEqual(first.failures.map((failure) => failure.stage), ["assign", "link"]);
+  assert.equal([...approvals.values()][0].status, "partial");
+  assert.equal([...approvals.values()][0].issueKey, "ENG-99");
+
+  const recovered = await handlers.approveRecommendations(payload, context);
+
+  assert.equal(recovered.created.length, 1);
+  assert.equal(recovered.created[0].issueKey, "ENG-99");
+  assert.equal(recovered.created[0].assignment.success, true);
+  assert.equal(recovered.created[0].status, "completed");
+  assert.deepEqual(recovered.created[0].linkedCustomerIssueKeys, ["SUP-1", "SUP-2"]);
+  assert.deepEqual(recovered.created[0].failedCustomerIssueLinks, []);
+  assert.deepEqual(recovered.failures, []);
+  assert.equal([...approvals.values()][0].status, "completed");
+
+  assert.equal(issueCreatePosts, 1, "a retry must not create a second engineering issue");
+  assert.equal(assignmentAttempts, 2, "assignment should fail once and then succeed");
+  assert.deepEqual(
+    linkWriteAttempts,
+    ["SUP-1", "SUP-2", "SUP-2"],
+    "the exact-direction SUP-1 link must be skipped on retry while only failed SUP-2 is retried"
+  );
+  assert.equal(
+    jiraRequests.filter(({ path, method }) =>
+      path === "/rest/api/3/issueLinkType" && method === "GET"
+    ).length,
+    4,
+    "approval metadata validation and adapter link resolution must both use Jira's real Blocks metadata on the initial call and recovery"
+  );
+  assert.equal(
+    jiraRequests.filter(({ path, method }) => path === "/rest/api/3/issue" && method === "POST").length,
+    1
+  );
+  assert.equal(
+    jiraRequests.filter(({ path, method }) => path === "/rest/api/3/search/jql" && method === "POST").length,
+    1,
+    "marker lookup should occur only during the original create"
+  );
+  assert.equal(
+    jiraRequests.filter(({ path, method }) =>
+      path === "/rest/api/3/issue/ENG-99?fields=key" && method === "GET"
+    ).length,
+    1,
+    "the retry should use the adapter's current-user visibility preflight"
+  );
+});
