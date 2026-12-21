@@ -77,7 +77,7 @@ The 90-day detail period and durable tombstone policy also require project/data-
 
 PR #32 remains the preferred documentation and consolidated workflow path. PR #22 is superseded and closed unmerged; do not merge it separately.
 
-At current PR #32 head `dc73ab46fc6a182bf7c8695f832fc680430a2ff2`, normal pull-request run [50793592402](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50793592402) passed 74/74. The workflow log confirms:
+At current PR #32 head `36b3a79ccfd6a67166d65bf8d01c45b3dc5e7533`, normal pull-request run [50797929839](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50797929839) passed 74/74. The workflow log confirms:
 
 - The required-file `integrated-release` preflight was skipped because the event was `pull_request`, not `workflow_dispatch`.
 - JSX bundling of the existing `src/frontend/index.jsx` passed.
