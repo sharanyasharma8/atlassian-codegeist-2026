@@ -119,12 +119,12 @@ for (const file of ["src/index.js", "src/resolvers/index.js", "src/resolvers/cor
 
 const rootEntry = readFileSync("src/index.js", "utf8");
 requireValue(
-  /export\\s*\\{\\s*handler\\s*,\\s*runApprovalRetention\\s*\\}\\s*from\\s*["']\\.\\/resolvers\\/index\\.js["'];/u.test(rootEntry),
+  rootEntry.includes('export { handler, runApprovalRetention } from "./resolvers/index.js";'),
   "root src/index.js must export handler and runApprovalRetention from src/resolvers/index.js"
 );
 const resolverEntry = readFileSync("src/resolvers/index.js", "utf8");
 requireValue(
-  /export\\s+async\\s+function\\s+runApprovalRetention\\s*\\(/u.test(resolverEntry),
+  resolverEntry.includes("export async function runApprovalRetention()"),
   "src/resolvers/index.js must export runApprovalRetention"
 );
 
