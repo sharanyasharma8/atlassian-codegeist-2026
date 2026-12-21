@@ -100,9 +100,11 @@ Do not substitute fixture output, screenshots or slides for the working applicat
 
 ## Release evidence still required
 
-The current repository has passing branch-specific CI but no final integrated main result. Account 5 has reported an unresolved P1 authorization issue on completed approval replay, three P2 adapter findings covering duplicate issue keys across pages, unnecessary active-work descriptions and directional link matching, plus a P2 finding on indefinite retention of completed approval details. No final QA approval verdict has been issued. The original Forge scaffold is not integrated, production deployment and external sharing have not been verified, and no live Jira acceptance or public demo is recorded.
+The repository has independent branch CI but no final integrated main result. PR #21 head e473f909 passes 109/109 application and 9/9 contract tests for resolver-side completed-replay authorization and 90-day tombstone behavior. Account 5 has not issued a fresh independent verdict. The pre-creation reservation privacy scenario with no issue key is under investigation pending Account 2 reproduction/correction.
 
-The application should not be described as judge-ready until those release gates pass.
+PR #28 contains implementation for the three adapter P2s, but required duplicate-page and active-work request tests are missing, and the directional-link fixture uses symmetric Relates. The agreed visibility adapter method is absent. PR #34 authenticated Forge lint was skipped. The docs-only PR #32 run does not verify frontend suites; strict integrated-release mode has been added but not run.
+
+The original Forge scaffold is not integrated. Production deployment, external sharing, independent Jira installation, live Jira acceptance, a verified judge installation link and a public demo have not been verified. The project must remain FAIL / NOT READY until Account 5 approves the exact final integrated candidate and live acceptance gates pass.
 
 ## Official judging source
 
