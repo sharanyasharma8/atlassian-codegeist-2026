@@ -103,6 +103,6 @@ See [the submission checklist](SUBMISSION_CHECKLIST.md), [judge setup](JUDGE_SET
 5. Obtain Account 5's final QA verdict.
 6. Obtain Account 5's QA verdict for the exact integrated candidate.
 7. Recover and integrate the original Forge scaffold, validate, deploy and share the existing app.
-7. Run live Jira acceptance, record the real app demo, and complete the Devpost entry.
+8. Run live Jira acceptance, record the real app demo, and complete the Devpost entry.
 
 No pull request is merged automatically by this register.
