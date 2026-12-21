@@ -139,3 +139,184 @@ This is not an exactly-once guarantee. The Forge reservation serializes applicat
 ## Verification required
 
 The resolver tests cover account and site snapshot isolation, stale and malformed snapshots, simultaneous managers, immutable originating-manager authorization for no-key reservations, identical and conflicting cross-manager pre-creation replays, same-manager pending/conflict behavior, current-user visibility checks for completed, pending and conflict replays, redacted 403/404/transient/malformed results, authorized manager replay, scheduled cleanup cursor pagination, 90-day tombstone compaction and duplicate prevention, known and ambiguous create failures, duplicate markers, inconsistent persisted reconciliation flags, unsupported approval-record schema versions, interrupted creates, stale-token protection, assignment failure, partial link recovery, and sequential approvals from one analysis. The actual Forge deployment must still verify the `efo-approval` entity registration, KVS transaction behavior, and Jira permissions on a test site.
+
+
+## Storage acceptance matrix
+
+This matrix separates deterministic resolver/module tests from acceptance on an installed Forge app. “Unit-tested” means the test runs against the in-memory resolver harness, mocked storage adapters, or the pure retention-pagination helper. It does not mean that the hosted Custom Entity Store has been exercised.
+
+Use synthetic clusters, synthetic Jira issues and two dedicated non-production test users (Manager A and Manager B). Keep raw issue keys, account IDs and saved intent out of retained evidence. For hosted row inspection, use an owner-controlled test harness in the app's authorized storage context; do not infer Custom Entity Store contents from application logs or the Developer Console Storage screen.
+
+### 1. Initial reservation persists immutable originating identity
+
+**Synthetic setup**
+
+- Create one synthetic approval operation for a fixed non-production Jira site, target project and cluster.
+- Have Manager A submit the approval and hold the mocked Jira create response after the reservation is written but before an issue key is returned.
+- Inspect the reservation while it is still in the pre-creation state.
+
+**Expected storage/result state**
+
+- Exactly one approval row exists at the global site/project/cluster operation key.
+- The detailed row is schema version 2 and contains `originatingAccountId` equal to Manager A's account ID.
+- The initial `reservedByAccountId` identifies Manager A, a reservation token and lease are present, and `issueKey` is absent while creation is held.
+- The originating identity is separate from the mutable lease owner and is not derived from the analysis ID.
+
+**Evidence required**
+
+- Unit evidence: the assertion in `src/resolvers/core.test.mjs` test “cross-manager pre-creation replay is redacted while the originating manager can recover” checks the held-create row, its origin identity and the single operation key.
+- Hosted evidence: a sanitized before/after row read from the authorized storage harness, plus the app commit SHA and invocation IDs showing that the row was persisted before the Jira create response.
+
+**Verification status**
+
+- Unit-tested in the in-memory resolver harness.
+- Hosted Forge execution is still required to establish that the deployed Custom Entity Store actually persists and returns `originatingAccountId`.
+
+### 2. Lease expiry and recovery preserve originating identity
+
+**Synthetic setup**
+
+- Start with a Manager A reservation and allow its logical five-minute lease to expire.
+- Exercise a permitted recovery path using the same originating manager, and separately use Manager B only after an issue key exists and Manager B's current-user visibility check succeeds.
+- Capture the row immediately before and after the recovery claim.
+
+**Expected storage/result state**
+
+- The recovery claim may update `reservedByAccountId`, `reservationToken`, `leaseExpiresAt`, status and update timestamps.
+- `originatingAccountId` remains Manager A across the recovery.
+- The saved approved intent and global operation key remain unchanged; recovery resumes unfinished work and does not create a second Jira issue.
+- A manager denied by the current-user visibility check must not acquire the lease or change the reservation token/owner.
+
+**Evidence required**
+
+- Unit evidence: lease recovery and concurrency are covered by “concurrent recovery attempts cannot both take over one expired reservation” and “stale reservation cannot persist over a newer recovery token.” Immutable origin despite a changed mutable owner is asserted by the cross-manager pre-creation replay test; denied cross-manager takeover is asserted by “another manager cannot take over an expired reservation when issue visibility is denied.”
+- Hosted evidence: sanitized row snapshots before and after a successful expiry recovery, proving that mutable lease fields changed only as expected while `originatingAccountId` did not; include a denied recovery showing the token and owner unchanged, and verify the Jira issue count remains one.
+
+**Verification status**
+
+- Unit-tested in separate in-memory scenarios for lease recovery, token protection, immutable origin and denied takeover. The combined successful hosted recovery/persistence behavior still requires Forge execution.
+
+### 3. Two-manager authorization and redaction
+
+**Synthetic setup**
+
+- Manager A starts an approval and holds the create response before an issue key exists.
+- Manager B submits both an identical replay and a conflicting replay with a different summary or assignee.
+- Repeat with an issue key already saved: first make Manager B's current-user Jira issue GET return 403 or 404, then grant Browse permission and repeat with an exact successful visibility result.
+
+**Expected storage/result state**
+
+- Before an issue key exists, only Manager A can receive the saved pending/conflict details. Manager B receives exactly one redacted `created[]` acknowledgement: `{ clusterId, status: "completed", alreadyProcessed: true, redacted: true }`; `pending`, `failures` and `conflicts` are empty.
+- A 403, 404, exception, malformed result or non-plain positive result remains redacted. A permitted exact `{ visible: true }` result may return the saved issue-specific details.
+- Neither manager can cause a second Jira create for the same operation.
+
+**Evidence required**
+
+- Unit evidence: resolver tests cover the held-create and no-key replay, completed/pending/conflict visibility, claim-loser denial, and denied expired-reservation takeover.
+- Adapter integration evidence: PR #28 contains the test “real Jira adapter 403 denies another manager's saved issue replay without leaking details,” wiring the real `createJiraAdapter()` visibility method to the resolver and asserting the minimal redacted result.
+- Hosted evidence: sanitized responses for both managers, the Jira current-user permission result for each test, and an issue/create audit proving one Jira issue only.
+
+**Verification status**
+
+- Resolver unit tests and the real-adapter-to-resolver 403 integration test are present.
+- Hosted Forge/Jira execution is still required to verify actual installed-app identity, Browse permission behavior and persisted reservation reads.
+
+### 4. Conditional claims and reservation-token protection under concurrency
+
+**Synthetic setup**
+
+- Submit the same site/project/cluster operation from two concurrent manager snapshots while the first create call is held.
+- Separately seed an expired reservation, start two concurrent recovery attempts, and pause the winner during an unfinished stage.
+- Allow the newer recovery to replace the reservation token, then let the stale invocation attempt a progress write using its old token.
+
+**Expected storage/result state**
+
+- The initial `FAIL_IF_EXISTS` claim produces one reservation for the operation key; only one contender proceeds to create.
+- Only one concurrent recovery takes over the expired lease.
+- Conditional progress writes accept the current reservation token and reject or leave unchanged any write carrying a stale token.
+- The operation remains one logical approval and results in at most one Jira create.
+
+**Evidence required**
+
+- Unit evidence: “concurrent initial claims are serialized and only one manager creates the issue,” “concurrent recovery attempts cannot both take over one expired reservation,” and “stale reservation cannot persist over a newer recovery token.”
+- Hosted evidence: overlapping invocation IDs, the persisted winning reservation/token transitions, the stale-write non-mutation, and Jira issue/audit evidence showing no duplicate create.
+
+**Verification status**
+
+- Unit-tested with the in-memory storage harness.
+- Hosted Forge execution is required to establish the actual Custom Entity Store conflict policy and conditional transaction behavior under concurrent invocations.
+
+### 5. Retention query pagination and repeated-cursor protection
+
+**Synthetic setup**
+
+- Supply multiple pages of synthetic completed records with distinct cursors, followed by a terminal page.
+- In a separate test, return a cursor that has already been seen.
+
+**Expected storage/result state**
+
+- The retention runner requests every page with the same cutoff and page limit, aggregates examined/compacted counts, and terminates when no next cursor is returned.
+- A repeated cursor is rejected so the runner cannot loop indefinitely or silently report successful completion.
+
+**Evidence required**
+
+- Unit evidence: “approval retention scheduled runner follows every cursor page” checks a three-page sequence and aggregate counts; “approval retention scheduled runner rejects a repeated cursor” checks the repeated-cursor failure.
+- Hosted evidence: a scheduled invocation on the installed app showing the actual Custom Entity Store cursor sequence, page progression and aggregate result for a synthetic data set spanning multiple index pages.
+
+**Verification status**
+
+- The pure pagination helper is unit-tested with mocked pages.
+- Hosted Forge execution is still required to verify actual Custom Entity Store index pagination and scheduled-trigger behavior.
+
+### 6. Ninety-day compaction to the five-field tombstone
+
+**Synthetic setup**
+
+- Create a completed schema-version-2 approval record with a synthetic `completedAt` older than the 90-day retention cutoff.
+- Run the retention/compaction path using a controlled clock or an approved synthetic fixture. Include a recent completed record as a control that must retain its details.
+
+**Expected storage/result state**
+
+- The expired detailed row is conditionally replaced only while it is still completed and its `completedAt` value still matches the value read.
+- The replacement is a schema-version-3 `deduplication_tombstone` with exactly five fields: `schemaVersion`, `recordType`, `operationHash`, `status` and `completedAt`.
+- The operation key and hash continue to block duplicate creation. Account IDs, cluster/analysis identifiers, saved intent, issue key/URL, assignment and link details are absent.
+- The recent control record remains detailed; no short TTL is applied to the approval entity.
+
+**Evidence required**
+
+- Unit evidence: “90-day compaction replaces completed details with a durable deduplication tombstone” advances the synthetic clock by 91 days and asserts the exact five-field shape and retained operation hash.
+- Hosted evidence: sanitized stored-row snapshots before and after compaction, proof of the original `completedAt`, the exact five-field tombstone, and the scheduled invocation ID/outcome. Also verify that a concurrent or changed row is not compacted from stale read data.
+
+**Verification status**
+
+- The 90-day direct-compaction behavior and tombstone shape are unit-tested in the in-memory harness.
+- Hosted Forge execution is required to prove conditional Custom Entity Store replacement and scheduled compaction against persisted rows.
+
+### 7. Repeated submission after compaction does not create another Jira issue
+
+**Synthetic setup**
+
+- Complete one synthetic operation, advance beyond 90 days, and compact it to a tombstone.
+- After confirming the tombstone is present, submit the same site/project/cluster operation again using a new analysis snapshot; repeat the submission once more.
+
+**Expected storage/result state**
+
+- The existing operation key resolves to the tombstone, so the resolver returns the minimal redacted acknowledgement without exposing expired details.
+- The tombstone remains durable and unchanged, and no create request is sent to Jira on either replay.
+- The operation remains deduplicated even if the later submission carries a different analysis ID or intent.
+
+**Evidence required**
+
+- Unit evidence: the 90-day compaction test verifies the first post-expiry replay compacts the row to the five-field tombstone, returns a redacted acknowledgement and leaves `createCalls` at one. It does not separately submit a second time after reading the persisted tombstone.
+- Hosted evidence: first capture the tombstone through the authorized storage harness; then submit the same operation twice after compaction and retain both redacted responses plus Jira audit evidence showing no additional create requests.
+
+**Verification status**
+
+- Unit-tested for compaction during the first post-expiry replay and prevention of a second create in that replay.
+- A separate repeated replay against an already-persisted hosted tombstone still requires Forge execution.
+
+### Hosted storage acceptance boundary
+
+**Mocks and unit tests do not establish actual Custom Entity Store transaction or persistence behavior.** They cannot prove that `originatingAccountId` survives a real write/read cycle, that `FAIL_IF_EXISTS` and conditional transactions serialize hosted concurrent invocations, that a stale reservation token is rejected by the hosted store, or that real index pagination and scheduled compaction operate as expected.
+
+A hosted acceptance pass requires an installed non-production Forge app, the real Custom Entity Store entity and indexes, actual Jira test users, controlled synthetic records, and retained evidence from an authorized storage harness and invocation logs. Until those checks are completed, mark hosted storage acceptance as **not verified** even when all resolver/module tests pass. No diagnostic endpoint or deployment is introduced by this matrix.
