@@ -68,7 +68,9 @@ The created Jira issue key is persisted immediately after creation and before as
 
 Each pending result exposes the persisted creation state: `status`, `outcomeUnknown`, `reconciliationRequired`, `code` and `message`. A create retry is offered only for a known failed outcome when both outcome flags are explicitly false. Ambiguous create outcomes and duplicate idempotency-marker matches require manual reconciliation, not an ordinary retry.
 
-The Jira issue label is a best-effort marker for recovering an uncertain create response. Marker search and issue creation are separate Jira requests, not one atomic Jira transaction. Jira search indexing can be delayed, and a network failure can leave the outcome ambiguous. The reservation flow is not an exactly-once guarantee. If multiple Jira issues carry the same marker, automated creation stops and an operator must inspect and reconcile the duplicates manually.
+The Jira issue label is a best-effort marker for recovering an uncertain create response. Marker search and issue creation are separate Jira requests, not one atomic Jira transaction.
+
+**Open P2 adapter findings:** search pagination must deduplicate repeated issue keys (or fail closed on conflicting records); active-work searches should omit descriptions unused by workload counts; and link retry preflight must compare both endpoints and inward/outward direction rather than treating a reverse directional relationship as already linked. These cases require adapter regressions before integration. Jira search indexing can be delayed, and a network failure can leave the outcome ambiguous. The reservation flow is not an exactly-once guarantee. If multiple Jira issues carry the same marker, automated creation stops and an operator must inspect and reconcile the duplicates manually.
 
 The unit tests use a controlled storage harness and Jira request stubs. They do not prove deployed Forge Custom Entity Store transaction behavior. A live test site is still required.
 
