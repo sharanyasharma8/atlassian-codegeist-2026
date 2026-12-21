@@ -51,7 +51,7 @@ Search results include only issues visible to the current Jira user. Issue-level
 
 Creation and assignment are separate. The resolver persists the returned issue key before calling `assignIssue`; a failed assignment can therefore be retried without creating another issue. `linkCustomerIssues` first reads the engineering issue's existing links and skips only an exact match for the requested relationship: engineering issue outward, customer issue inward, with the selected link type. A reverse directional relationship is not treated as already linked and does not suppress the requested relationship write. A preflight response may contain the linked counterpart alone or both endpoints; both endpoints are compared when present. A link preflight failure, including missing or malformed `fields.issuelinks` data or a permission error, fails closed and performs no writes.
 
-See [the bounded Jira API performance audit](../../docs/JIRA_API_PERFORMANCE_AUDIT.md) for request-count estimates and the Forge invocation-budget assessment.
+
 
 The resolver must call write functions only from the explicit manager approval flow. The adapter does not expose writes to the frontend directly.
 
