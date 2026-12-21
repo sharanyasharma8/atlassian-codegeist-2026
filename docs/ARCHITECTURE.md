@@ -140,6 +140,16 @@ Issue creation, assignment and linking are separate operations. The UI must repo
 
 Use the stable cluster ID as part of the idempotency marker and retain a short-lived approval record in Forge KVS. Before retrying an uncertain create, look up the marker and reuse the created issue. A retry must not create a second issue for the same approved cluster.
 
+## Approval reservation and write recovery
+
+Each approval uses a global SHA-256 reservation key derived from the Jira site, target project and cluster ID, independent of the initiating manager and analysis ID. Reservations use a five-minute logical lease, conditional claims and reservation-token-guarded progress updates. The MVP accepts at most one approved cluster per resolver invocation; additional clusters require separate approval requests.
+
+The initial reservation stores immutable `originatingAccountId`. Before an engineering issue key exists, only the originating manager may receive the saved pending/conflict intent; other managers receive the minimal redacted acknowledgement. Once an issue key exists, saved issue-specific details are returned only after the requesting manager's current-user Jira visibility check returns exactly `{ visible: true }`. Denied, malformed, thrown or extended visibility results fail closed.
+
+The resolver persists the created engineering issue key before assignment and customer linking. Creation, assignment and linking have separate outcomes. Recovery resumes the original approved intent against that same issue key, retries only unfinished stages and checks existing links before creating missing ones. An ambiguous create outcome or duplicate idempotency marker requires reconciliation rather than another automatic create.
+
+The backend implements 90-day detailed-record retention followed by a conditional version-3 tombstone containing only schema version, record type, operation hash, terminal status and completion timestamp. Unit tests cover pagination, repeated-cursor rejection and duplicate prevention. Project/data-owner approval for the 90-day policy and live hosted storage/retention behavior remain unverified.
+
 ## Test data path
 
 Synthetic fixtures are source records, not precomputed analysis results. The current engine fixture integration tests are in `src/engine/analysis.test.mjs`, and fixture integrity tests are in `tests/fixtures.test.mjs`.
