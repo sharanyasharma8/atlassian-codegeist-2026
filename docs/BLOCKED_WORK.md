@@ -2,7 +2,7 @@
 
 **Status date:** December 21, 2026
 
-**Release status: BLOCKED / NOT READY FOR JUDGE INSTALLATION.** Integrated source is on `main` at `0ff10f8e40983577faaabc104d51749fdb573457`. The source merge sequence is complete; hosted release verification is not.
+**Release status: BLOCKED / NOT READY FOR JUDGE INSTALLATION.** Integrated source is on `main` at `0ff10f8e40983577faaabc104d51749fdb573457`. The source merge sequence is complete; hosted release verification is not. [The release ledger](RELEASE_LEDGER.md) is the authoritative record of exact source/merge SHAs, CI event types, review evidence and release-gate status. This file is the actionable blocker register.
 
 ## Integrated PR lineage
 
@@ -18,7 +18,7 @@ Current main: [`0ff10f8e40983577faaabc104d51749fdb573457`](https://github.com/sh
 
 ## Exact-head review and CI evidence
 
-Account 5 recorded **PASS — independent source/security review** on PR #23's exact frontend source head `a66aa5aca3c44b3502326bb37f415339f60e79d7` ([review](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/23#pullrequestreview-6443841173)). This verdict is source-specific; it is not a deployment or hosted-release approval.
+Account 5 recorded **PASS — independent source/security review** on PR #23's exact frontend source head `a66aa5aca3c44b3502326bb37f415339f60e79d7` ([PR-head review](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/23#pullrequestreview-6443841173)) and separately recorded **SOURCE/SECURITY: PASS** on exact integrated main `0ff10f8e40983577faaabc104d51749fdb573457` ([main review](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/23#issuecomment-7918748593)). Neither review is deployment authorization or hosted-release acceptance.
 
 | Run | Event/scope | SHA | Result | Qualification |
 |---|---|---|---|---|
@@ -57,6 +57,6 @@ All of these remain open until the relevant evidence is produced and recorded:
 
 - A green PR or main CI run proves only the checks that ran for that exact commit and event.
 - A strict PR-head workflow-dispatch pass is not a strict run on a later main SHA.
-- Account 5's PASS applies to the exact PR #23 source head shown above, not a later docs branch or live tenant.
+- Account 5's PASS applies to the exact PR #23 source head and separately to the exact integrated main SHA cited above. Neither review is a review of the updated PR #52 documentation head or a live tenant.
 - Fixture output, unit tests, mocked Jira requests and in-memory storage are not hosted Jira or Custom Entity Store acceptance.
 - Do not mark a blocker complete from a manifest declaration, expected workflow behavior or an unverified screenshot.
