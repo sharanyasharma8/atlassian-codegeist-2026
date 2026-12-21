@@ -12,6 +12,7 @@ on:
       - package.json
       - package-lock.json
       - scripts/validate-forge-manifest.mjs
+      - scripts/validate-forge-manifest.test.mjs
       - src/index.js
       - src/frontend/**
       - src/resolvers/**
@@ -26,6 +27,7 @@ on:
       - package.json
       - package-lock.json
       - scripts/validate-forge-manifest.mjs
+      - scripts/validate-forge-manifest.test.mjs
       - src/index.js
       - src/frontend/**
       - src/resolvers/**

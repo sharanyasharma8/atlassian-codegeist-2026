@@ -7,6 +7,13 @@ on:
       - work/account-1-contract-v2
     paths:
       - .github/workflows/app-module-tests.yml
+      - .github/workflows/forge-platform-check.yml
+      - .github/workflows/forge-dev-deploy.yml
+      - manifest.yml
+      - package.json
+      - package-lock.json
+      - src/index.js
+      - scripts/**
       - src/shared/**
       - src/engine/**
       - src/jira/**
@@ -21,6 +28,13 @@ on:
       - main
     paths:
       - .github/workflows/app-module-tests.yml
+      - .github/workflows/forge-platform-check.yml
+      - .github/workflows/forge-dev-deploy.yml
+      - manifest.yml
+      - package.json
+      - package-lock.json
+      - src/index.js
+      - scripts/**
       - src/shared/**
       - src/engine/**
       - src/jira/**
