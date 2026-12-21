@@ -485,3 +485,60 @@ test("unknown fields in a conflict changedFields list are ignored instead of gue
 
   assert.deepEqual(fields.map((field) => field.key), ["assigneeAccountId"]);
 });
+
+
+test("created-only reconciliation results preserve both persisted outcome flags", () => {
+  const view = deriveApprovalResultView(response({
+    created: [operation({
+      status: "needs_reconciliation",
+      creation: {
+        status: "needs_reconciliation",
+        outcomeUnknown: false,
+        reconciliationRequired: true,
+        code: "jira_duplicate_marker",
+        message: "More than one Jira issue carries this marker."
+      }
+    })]
+  }), NOW);
+
+  assert.equal(view.reconciliationRequired.length, 1);
+  assert.equal(view.reconciliationRequired[0].outcomeUnknown, false);
+  assert.equal(view.reconciliationRequired[0].reconciliationRequired, true);
+  assert.equal(view.reconciliationRequired[0].code, "jira_duplicate_marker");
+  assert.equal(view.canRetry, false);
+});
+
+test("persisted creation guidance is not overwritten by a later reconcile-stage failure", () => {
+  const view = deriveApprovalResultView(response({
+    failures: [{
+      clusterId: "cluster-1",
+      stage: "reconcile",
+      code: "jira_marker_not_visible",
+      message: "A later marker lookup returned no visible result."
+    }],
+    pending: [{
+      clusterId: "cluster-1",
+      status: "needs_reconciliation",
+      issueKey: undefined,
+      leaseExpiresAt: NOW - 1,
+      creation: {
+        status: "needs_reconciliation",
+        outcomeUnknown: false,
+        reconciliationRequired: true,
+        code: "jira_duplicate_marker",
+        message: "The saved creation state contains multiple matching Jira issues."
+      }
+    }]
+  }), NOW);
+
+  const [reconciliation] = view.reconciliationRequired;
+  assert.equal(reconciliation.code, "jira_duplicate_marker");
+  assert.equal(reconciliation.message, "The saved creation state contains multiple matching Jira issues.");
+  assert.equal(reconciliation.outcomeUnknown, false);
+  assert.equal(reconciliation.reconciliationRequired, true);
+  assert.equal(
+    getReconciliationPresentation(reconciliation).title,
+    "Duplicate marker requires manual inspection"
+  );
+  assert.equal(view.canRetry, false);
+});
