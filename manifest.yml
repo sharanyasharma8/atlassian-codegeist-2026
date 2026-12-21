@@ -1,0 +1,92 @@
+modules:
+  jira:globalPage:
+    - key: engineering-flow-orchestrator-global-page
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: Engineering Flow Orchestrator
+  scheduledTrigger:
+    - key: approval-retention-daily
+      function: approval-retention
+      interval: day
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: approval-retention
+      handler: index.runApprovalRetention
+      timeoutSeconds: 900
+
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+
+app:
+  runtime:
+    name: nodejs26.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/ed3a0350-dd58-41c3-83cc-bcb94700a564
+  storage:
+    entities:
+      - name: efo-approval
+        attributes:
+          schemaVersion:
+            type: integer
+          recordType:
+            type: string
+          operationHash:
+            type: string
+          cloudId:
+            type: string
+          clusterId:
+            type: string
+          analysisId:
+            type: string
+          targetProjectKey:
+            type: string
+          status:
+            type: string
+          reservationToken:
+            type: string
+          reservedByAccountId:
+            type: string
+          originatingAccountId:
+            type: string
+          leaseExpiresAt:
+            type: float
+          createdAt:
+            type: string
+          updatedAt:
+            type: string
+          completedAt:
+            type: string
+          issueKey:
+            type: string
+          issueUrl:
+            type: string
+          intent:
+            type: any
+          creation:
+            type: any
+          assignment:
+            type: any
+          links:
+            type: any
+          lastError:
+            type: string
+        indexes:
+          - leaseExpiresAt
+          - name: by-schema-status-completed-at
+            partition:
+              - schemaVersion
+              - status
+            range:
+              - completedAt
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - storage:app
