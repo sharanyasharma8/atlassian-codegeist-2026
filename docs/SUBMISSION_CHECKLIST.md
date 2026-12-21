@@ -37,8 +37,12 @@ Do not select the Best Agents bonus because the reviewed source does not include
 | Forge app registration | The team reports that the app is registered in the Codegeist developer space. The original scaffold and app ID are not integrated into this repository. |
 | Forge source scaffold | Original local Forge CLI project still needs to be provided and integrated. |
 | Root manifest and package configuration | No verified root `manifest.yml`, `package.json` or package lockfile is present in the repository tree. |
-| Integrated application CI on main | Main commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5` passed 74/74 tests. The approval, frontend result and adapter work remains in separate open PRs. |
-| Current feature branch CI | PR #21 passed 103/103 application and 9/9 contract tests. PR #23 passed 106/106 and 9/9. PR #28's 103/103 and 9/9 runs are on an older base; PR #28 currently needs rebase and rerun. These counts are separate, not a combined result. |
+| Integrated application CI on main | Main commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5` passed 74/74 tests. This is the accepted-main baseline, not the final integrated feature count. |
+| PR #21 approval backend CI | Head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02` passed 103/103 application and 9/9 contract tests. |
+| PR #28 adapter CI | Rebased head `b540b9473f7715d7bec47665643f5571a37f1ec1` passed 115/115 application tests and 9/9 contract tests. It is based on PR #21 and is currently mergeable. |
+| PR #23 frontend CI | Head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` passed 106/106 application and 9/9 contract tests. It includes all seven PR #20 commits and should be integrated instead of merging #20 separately. |
+| PR #32 documentation CI | The earlier 74/74 run [50773180277](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50773180277) tested the accepted-main source baseline and documentation branch only. It did not test the combined feature application. |
+| Common workflow coverage | PR #32 retains ESLint 10.17.0, the three frontend regression tests, JSX bundling, and the shared contract, engine, fixture, resolver and adapter checks. Frontend checks are conditional until the corresponding files are present. A final main run is still required after integration. |
 | Account 5 final QA verdict | Not supplied in the reviewed PR discussion. |
 | Forge lint and production deployment | Not verified. |
 | External sharing configuration | Not verified. |
@@ -51,13 +55,15 @@ Do not select the Best Agents bonus because the reviewed source does not include
 | Category and bonus selection | Apps for Software Teams is the recommended fit. No submitted selection has been verified. |
 | Devpost submission | Submission completion has not been verified. |
 
+Branch-specific test counts are separate and must not be added together. None is a final combined application result on main.
+
 ## Submission gate
 
 Do not mark the project ready for judging until:
 
-- The current feature branches are integrated in the agreed order.
-- The final integrated application workflow passes on main.
-- Account 5 supplies the final QA verdict and known limitations.
+- PR #21, PR #28 and PR #23 are integrated in the agreed order. PR #23 includes PR #20, so do not integrate both branches separately.
+- The final common application workflow passes on main with frontend ESLint and all three frontend regression tests.
+- Account 5 supplies the final QA verdict and known limitations for the exact integrated candidate.
 - The original Forge scaffold and verified manifest/package files are integrated.
 - Forge validation and production deployment pass.
 - The app owner enables the correct external sharing setting and supplies the real installation link.
@@ -67,6 +73,10 @@ Do not mark the project ready for judging until:
 - All Devpost fields are completed and Devpost confirms the entry is submitted.
 
 Repository tests, fixture analysis, a feature-branch workflow or a recording of precomputed output do not replace the installation and live functionality requirements.
+
+## Documentation consolidation
+
+PR #32 is the preferred consolidated documentation and common-workflow change. It includes the earlier PR #22 documentation/CI consolidation. Do not merge #22 and #32 as separate copies of the same changes. After PR #32 is accepted, close PR #22 as superseded.
 
 ## Official references
 
