@@ -29,6 +29,8 @@ import {
 import {
   creationBadgeAppearance,
   deriveApprovalResultView,
+  REDACTED_APPROVAL_LABEL,
+  REDACTED_APPROVAL_MESSAGE,
   getIntentConflictFields,
   getReconciliationPresentation
 } from "./approval-results.mjs";
@@ -1329,8 +1331,8 @@ function App() {
             return (
               <Box xcss={cardStyles} key={item.clusterId}>
                 <Stack space="space.100">
-                  <Lozenge appearance="success">Already processed</Lozenge>
-                  <Text>This approval was already processed. Issue details are unavailable for the current request.</Text>
+                  <Lozenge>{REDACTED_APPROVAL_LABEL}</Lozenge>
+                  <Text>{REDACTED_APPROVAL_MESSAGE}</Text>
                 </Stack>
               </Box>
             );

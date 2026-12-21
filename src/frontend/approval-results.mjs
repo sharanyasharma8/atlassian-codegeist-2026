@@ -9,6 +9,10 @@ const ACTIVE_LEASE_STATUSES = new Set([
   "reconciling"
 ]);
 
+export const REDACTED_APPROVAL_LABEL = "Existing approval";
+export const REDACTED_APPROVAL_MESSAGE =
+  "The approval status and Jira details are unavailable in the current Jira user context.";
+
 function asArray(value) {
   return Array.isArray(value) ? value : [];
 }
@@ -34,8 +38,6 @@ function isRedactedReplay(item) {
 function sanitizeRedactedReplay(item) {
   return {
     clusterId: item?.clusterId,
-    status: "completed",
-    alreadyProcessed: true,
     redacted: true
   };
 }
@@ -172,17 +174,19 @@ export function deriveApprovalResultView(response, nowMs = Date.now()) {
       ? null
       : pending.find((entry) => entry?.clusterId === item.clusterId) ?? null;
     const active = !redacted && hasActiveLease(pendingEntry, nowMs);
-    const alreadyProcessed = redacted || item.alreadyProcessed === true;
-    const completed = item.status === "completed";
-    const state = active
-      ? "processing"
-      : alreadyProcessed
-        ? "already_processed"
-        : completed
-          ? "completed"
-          : item.creation?.status === "needs_reconciliation"
-            ? "reconciliation_required"
-            : "incomplete";
+    const alreadyProcessed = !redacted && item.alreadyProcessed === true;
+    const completed = !redacted && item.status === "completed";
+    const state = redacted
+      ? "existing_approval"
+      : active
+        ? "processing"
+        : alreadyProcessed
+          ? "already_processed"
+          : completed
+            ? "completed"
+            : item.creation?.status === "needs_reconciliation"
+              ? "reconciliation_required"
+              : "incomplete";
     const creation = item.creation?.status === "succeeded"
       ? (item.creation.reused === true ? "reused" : "created")
       : item.creation?.status === "needs_reconciliation"

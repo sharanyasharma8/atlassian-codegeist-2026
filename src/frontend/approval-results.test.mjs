@@ -4,6 +4,8 @@ import test from "node:test";
 import {
   creationBadgeAppearance,
   deriveApprovalResultView,
+  REDACTED_APPROVAL_LABEL,
+  REDACTED_APPROVAL_MESSAGE,
   getIntentConflictFields,
   getReconciliationPresentation
 } from "./approval-results.mjs";
@@ -118,14 +120,12 @@ test("a redacted already-processed replay keeps only generic approval status", (
 
   assert.equal(view.operations.length, 1);
   assert.equal(view.operations[0].redacted, true);
-  assert.equal(view.operations[0].state, "already_processed");
-  assert.equal(view.operations[0].alreadyProcessed, true);
+  assert.equal(view.operations[0].state, "existing_approval");
+  assert.equal(view.operations[0].alreadyProcessed, false);
   assert.equal(view.operations[0].creation, "unknown");
   assert.equal(view.operations[0].pending, null);
   assert.deepEqual(view.operations[0].item, {
     clusterId: "cluster-1",
-    status: "completed",
-    alreadyProcessed: true,
     redacted: true
   });
   assert.deepEqual(view.operations[0].failures, []);
@@ -154,11 +154,39 @@ test("an already-processed result with an omitted issue key is treated as redact
   assert.equal(view.operations[0].redacted, true);
   assert.deepEqual(view.operations[0].item, {
     clusterId: "cluster-1",
-    status: "completed",
-    alreadyProcessed: true,
     redacted: true
   });
   assert.doesNotMatch(JSON.stringify(view), /ENG-SECRET|hidden-account/u);
+  assert.equal(view.canRetry, false);
+});
+
+test("a keyless cross-manager redaction is a neutral existing approval, not a completion", () => {
+  const view = deriveApprovalResultView(response({
+    created: [{
+      clusterId: "cluster-keyless",
+      status: "completed",
+      alreadyProcessed: true,
+      redacted: true
+    }]
+  }), NOW);
+
+  assert.equal(REDACTED_APPROVAL_LABEL, "Existing approval");
+  assert.equal(
+    REDACTED_APPROVAL_MESSAGE,
+    "The approval status and Jira details are unavailable in the current Jira user context."
+  );
+  assert.equal(view.operations.length, 1);
+  assert.equal(view.operations[0].redacted, true);
+  assert.equal(view.operations[0].state, "existing_approval");
+  assert.equal(view.operations[0].completed, false);
+  assert.equal(view.operations[0].alreadyProcessed, false);
+  assert.deepEqual(view.operations[0].item, {
+    clusterId: "cluster-keyless",
+    redacted: true
+  });
+  assert.deepEqual(view.pending, []);
+  assert.deepEqual(view.failures, []);
+  assert.deepEqual(view.conflicts, []);
   assert.equal(view.canRetry, false);
 });
 
@@ -203,14 +231,12 @@ test("every created result for a redacted cluster is sanitized to one acknowledg
 
     assert.equal(view.operations.length, 1);
     assert.equal(view.operations[0].redacted, true);
-    assert.equal(view.operations[0].state, "already_processed");
-    assert.equal(view.operations[0].alreadyProcessed, true);
+    assert.equal(view.operations[0].state, "existing_approval");
+    assert.equal(view.operations[0].alreadyProcessed, false);
     assert.deepEqual(view.operations[0].item, {
-      clusterId: "cluster-redacted",
-      status: "completed",
-      alreadyProcessed: true,
-      redacted: true
-    });
+    clusterId: "cluster-redacted",
+    redacted: true
+  });
     assert.equal(view.malformedCreatedResults, 0);
     assert.equal(view.canRetry, false);
     assert.doesNotMatch(
@@ -262,11 +288,9 @@ test("a redacted pending replay suppresses saved created and authorization detai
 
   assert.equal(view.operations.length, 1);
   assert.equal(view.operations[0].redacted, true);
-  assert.equal(view.operations[0].state, "already_processed");
+  assert.equal(view.operations[0].state, "existing_approval");
   assert.deepEqual(view.operations[0].item, {
     clusterId: "cluster-redacted",
-    status: "completed",
-    alreadyProcessed: true,
     redacted: true
   });
   assert.deepEqual(view.pending, []);
