@@ -95,12 +95,20 @@ Engineering Flow Orchestrator helps managers turn recurring customer reports int
 
 ## Verification boundary
 
-Account 5's previous independent integrated source/security **PASS** is for disposable PR #44 candidate `151fe39cf6aba01414ee8dcd4dcddbfbf5c78124` and its pinned inputs only. It is not an approval of a newer candidate.
+The source baseline is integrated on `main` at `0ff10f8e40983577faaabc104d51749fdb573457`; PRs #21, #28, #34, #32 and #23 are merged. PR #23 was merged from `a66aa5aca3c44b3502326bb37f415339f60e79d7` after Account 5's exact-head independent source/security PASS ([review](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/23#pullrequestreview-6443841173)).
 
-The newer disposable PR #49 candidate is at exact SHA `8505ef63c8849644f3176f8aabba78e9054fada6`. Its application workflow [50808355862](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50808355862) and Forge platform validation workflow [50808356127](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50808356127) both completed successfully. Account 5 recorded a candidate-specific source-review PASS on that exact SHA in [comment 6441613733](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/49#issuecomment-6441613733). The PR-event application run did not execute PR #32's manual strict integrated-release preflight; authenticated Forge CLI lint was skipped. This candidate PASS is not final main-branch release approval.
+Automated evidence is not demo footage:
 
-These are software workflow results, not live Forge/Jira acceptance. Deployment, real Custom Entity Store persistence/index activation, scheduled retention, the two-manager Jira permission path and live same-key recovery remain outstanding. The public demo must show the installed app and actual Jira behavior, not test output or fixture output.
+- Application PR run [50830609951](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50830609951): 176/176 on PR #23 head `a66aa5aca3c44b3502326bb37f415339f60e79d7`.
+- Strict PR-head `integrated-release` run [50831283165](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50831283165): 176/176 on the same PR head, zero failures/skips.
+- Forge platform run [50830610054](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50830610054): 140/140 on the PR head; structural manifest validation passed, authenticated Forge CLI lint skipped.
+- Post-merge main Application run [50841256170](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50841256170): 176/176 on `0ff10f8e40983577faaabc104d51749fdb573457` as a normal Application workflow, not a strict dispatch.
+
+The strict PR-head pass is not a strict pass on final main. A new strict dispatch is required after this documentation PR merges. None of these workflows demonstrates installation, hosted storage, active indexes, a real Jira transaction or two-manager acceptance.
+
+The video must be recorded from the actual installed Forge app in Jira. Fixture output, unit-test output, adapter mock responses, screenshots or slides are not substitutes for live app footage. Use only a non-production site and test identities authorized by the app owner. Do not include private customer data, credentials or account identifiers in the recording.
 
 ## Recording status
 
-The recording has not been made. No public YouTube URL is available. Record only after authenticated Forge validation, deployment, independent installation and live acceptance have completed. If the live workflow fails, fix it or describe the failure accurately. Do not edit the recording to imply success.
+No public demo has been recorded or verified. No judge installation link has been issued and Devpost submission is not complete. Keep the storyboard target at **4 minutes 40 seconds** (including opening and closing) so the video remains below the official five-minute maximum. Record and publish only after authenticated Forge lint, authorized deployment, independent installation and live Jira acceptance have been completed. If any live step fails, state the failure accurately rather than editing the video to imply success.
+
