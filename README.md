@@ -76,6 +76,7 @@ Do not interpret fixture and engine unit tests as proof that the full Forge appl
 ## Documentation
 
 - [Architecture and data interpretation](docs/ARCHITECTURE.md)
+- [Authoritative release ledger](docs/RELEASE_LEDGER.md)
 - [Acceptance test plan](docs/ACCEPTANCE_TESTS.md)
 - [Judging strategy](docs/JUDGING_STRATEGY.md)
 - [End-to-end acceptance checklist](tests/ACCEPTANCE.md)
@@ -100,7 +101,7 @@ See [Judge setup instructions](docs/JUDGE_SETUP.md) for test prerequisites and t
 
 ## Integrated source and release status
 
-**Release status: BLOCKED / NOT READY FOR JUDGE INSTALLATION.** Integrated source is on `main` at `0ff10f8e40983577faaabc104d51749fdb573457`. PRs #21, #28, #34, #32 and #23 are merged. This is an integrated source baseline, not proof of an installed or hosted release.
+**Release status: BLOCKED / NOT READY FOR JUDGE INSTALLATION.** Integrated source is on `main` at `0ff10f8e40983577faaabc104d51749fdb573457`. PRs #21, #28, #34, #32 and #23 are merged. This is an integrated source baseline, not proof of an installed or hosted release. The [release ledger](docs/RELEASE_LEDGER.md) is the authoritative source for merge lineage, exact CI event/SHA evidence and outstanding release gates.
 
 ### Integrated PR lineage
 
@@ -114,7 +115,7 @@ See [Judge setup instructions](docs/JUDGE_SETUP.md) for test prerequisites and t
 
 ### Automated evidence: keep the three scopes separate
 
-Account 5 recorded **PASS — independent source/security review** on the exact PR #23 source head `a66aa5aca3c44b3502326bb37f415339f60e79d7` ([review](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/23#pullrequestreview-6443841173)). That verdict applies to that frontend head and does not certify hosted behavior, deployment or final-main release readiness.
+Account 5 recorded **PASS — independent source/security review** on the exact PR #23 source head `a66aa5aca3c44b3502326bb37f415339f60e79d7` ([review](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/23#pullrequestreview-6443841173)), and separately recorded **SOURCE/SECURITY: PASS** on exact integrated main `0ff10f8e40983577faaabc104d51749fdb573457` ([main review](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/23#issuecomment-7918748593)). These are source-review verdicts, not deployment, hosted-acceptance or overall release approval.
 
 | Evidence | Exact source | Result | What it proves |
 |---|---|---|---|
@@ -123,7 +124,7 @@ Account 5 recorded **PASS — independent source/security review** on the exact 
 | PR #23 Forge platform run [50830610054](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50830610054) | PR head `a66aa5aca3c44b3502326bb37f415339f60e79d7` | **140/140**, 0 failed, 0 skipped | Locked platform dependency install and structural manifest validation. Authenticated Forge CLI lint was skipped. |
 | Post-merge main Application run [50841256170](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50841256170) | Final main `0ff10f8e40983577faaabc104d51749fdb573457` | **176/176**, 0 failed, 0 skipped | Normal post-merge Application workflow on current main; not a strict dispatch. |
 
-**Important distinction:** strict integrated-release validation passed on PR #23 head `a66aa5aca3c44b3502326bb37f415339f60e79d7`, but has **not** been run on final main `0ff10f8e40983577faaabc104d51749fdb573457` after PR #23. It must be repeated on the main SHA produced after this documentation PR merges. The 176/176 main Application run is not a substitute for that strict run.
+**Important distinction:** strict integrated-release validation passed on PR #23 head `a66aa5aca3c44b3502326bb37f415339f60e79d7`. It has **not** been run on current integrated main `0ff10f8e40983577faaabc104d51749fdb573457`, nor on the main SHA that will result after this documentation PR merges. Account 1 must supply the strict `workflow_dispatch` evidence for that resulting exact main SHA. The 176/176 normal main Application run and Account 5's source/security PASS are not substitutes for that strict run.
 
 ### Current release blockers
 
