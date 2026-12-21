@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createJiraAdapter } from "./adapter-core.mjs";
+import { createJiraAdapter, validateJiraRoutePath } from "./adapter-core.mjs";
 
 function response(status, body, headers = {}) {
   const text = body === null ? "" : JSON.stringify(body);
@@ -1254,4 +1254,43 @@ test("linkCustomerIssues recovers partial link failure without recreating existi
   assert.equal(retry[0].alreadyLinked, true);
   assert.equal(writeAttempts.filter((key) => key === "SUP-1").length, 1);
   assert.equal(writeAttempts.filter((key) => key === "SUP-2").length, 2);
+});
+
+
+test("validateJiraRoutePath allows only EFO Jira endpoints and safe query parameters", () => {
+  const approved = [
+    "/rest/api/3/search/jql",
+    "/rest/api/3/project/search?startAt=0&maxResults=50&orderBy=key&query=payments+%26+billing",
+    "/rest/api/3/user/assignable/multiProjectSearch?projectKeys=ENG&startAt=0&maxResults=1000&query=alex",
+    "/rest/api/3/issue/createmeta/ENG/issuetypes?startAt=50&maxResults=50",
+    "/rest/api/3/issue/ENG-42?fields=key",
+    "/rest/api/3/issue/ENG-42?fields=issuelinks",
+    "/rest/api/3/issue/ENG-42/assignee",
+    "/rest/api/3/issueLinkType",
+    "/rest/api/3/changelog/bulkfetch",
+    "/rest/api/3/issue",
+    "/rest/api/3/issueLink"
+  ];
+
+  for (const path of approved) {
+    assert.equal(validateJiraRoutePath(path), path);
+  }
+});
+
+test("validateJiraRoutePath rejects absolute, unknown and manipulated Jira paths", () => {
+  const rejected = [
+    "https://attacker.example/rest/api/3/project/search",
+    "//attacker.example/rest/api/3/project/search",
+    "/rest/api/3/../../admin",
+    "/rest/api/3/issue/ENG-1%2F..%2Fadmin",
+    "/rest/api/3/issue/ENG-1?fields=key&admin=true",
+    "/rest/api/3/project/search?startAt=0&startAt=5&maxResults=50&orderBy=key",
+    "/rest/api/3/project/search?startAt=-1&maxResults=50&orderBy=key",
+    "/rest/api/3/project/search?startAt=0&maxResults=5000&orderBy=key",
+    "/rest/api/3/project/search?startAt=0&maxResults=50&orderBy=created"
+  ];
+
+  for (const path of rejected) {
+    assert.throws(() => validateJiraRoutePath(path), TypeError, path);
+  }
 });
