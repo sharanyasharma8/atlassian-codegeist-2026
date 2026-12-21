@@ -16,7 +16,7 @@ The current manager UI selects one customer-facing project, one engineering proj
 8. Let the manager edit the owner and review the issue preview and execution pack.
 9. Approve one cluster per invocation. Each approval creates at most one engineering issue, assigns the selected owner and links supporting customer issues.
 
-The reviewed frontend source uses Forge UI Kit components and the Forge bridge. The resolver source uses Forge Resolver. The original generated Forge manifest is not in the repository, so the deployed Jira module declaration, runtime and resource wiring have not been independently verified.
+The reviewed frontend source uses Forge UI Kit components and the Forge bridge. The resolver source uses Forge Resolver. Draft PR #34 now contains a candidate Forge manifest, but it is not integrated into accepted main, still needs the originatingAccountId entity attribute and has not been authenticated against Forge or independently deployed.
 
 ## Evidence types
 
