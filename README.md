@@ -31,7 +31,7 @@ The approval, result-rendering and adapter hardening work remains in separate op
 
 These counts are independent and must not be added together. There is no final combined workflow result on main after the feature branches. Account 5's final QA verdict has not yet been supplied.
 
-The team reports that the Forge app is registered in the Codegeist developer space. The original generated Forge CLI scaffold, verified root `manifest.yml`, `package.json` and package lockfile are not integrated in this repository. Production deployment, external sharing, judge installation, live Jira reads and live Jira writes have not been verified. Do not create a replacement app or invent an app ID.
+The team reports that the Forge app is registered in the Codegeist developer space. The original generated Forge CLI scaffold, verified root `manifest.yml`, `package.json` and package lockfile are not integrated in this repository. Production deployment, external sharing, judge installation, live Jira reads and live Jira writes have not been verified. Account 5's final QA verdict for the integrated candidate is also outstanding. Do not create a replacement app or invent an app ID.
 
 ## Testing
 
