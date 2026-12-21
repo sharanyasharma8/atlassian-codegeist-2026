@@ -1,51 +1,75 @@
 # Codegeist 2026 submission checklist
 
-Official source: [Codegeist 2026 on Devpost](https://codegeist2026.devpost.com/) and the [official rules](https://codegeist2026.devpost.com/rules).
+**Status date:** December 21, 2026
+
+Official sources: [Codegeist 2026 event page](https://codegeist2026.devpost.com/) and [official rules](https://codegeist2026.devpost.com/rules).
 
 ## Deadline
 
 The published submission deadline is **December 22, 2026 at 12:00 PM Pacific Standard Time**. This is **December 23, 2026 at 1:30 AM India Standard Time**.
 
-The submission period closes at that time. Complete the full Devpost submission before the deadline. A saved draft is not the same as a submitted entry.
+The submission period closes at that time. A saved draft is not a submitted entry. Confirm the deadline and submission state directly in Devpost before the deadline.
 
 ## Required submission materials
 
-The official rules require:
+The official rules require all of the following:
 
-1. A working app built on Atlassian Forge and integrated with at least one eligible Atlassian product or platform capability.
-2. An installation link that lets judges install and test the app in their environment.
-3. A public YouTube demonstration video under five minutes. It must show the app functioning on its intended platform.
-4. A project description explaining the features and functionality.
+1. A working project built using Atlassian Forge and integrated with at least one eligible Atlassian product or platform capability.
+2. An installation link that allows judges and the review team to install and test the app.
+3. A public YouTube demonstration video shorter than five minutes. It must show the project functioning on the platform for which it was built.
+4. A text description that explains the project's features and functionality.
 5. An explanation of how the project meets the Forge technology requirement.
-6. A selected project category and any applicable bonus-prize selection and supporting write-up.
-7. Detailed judge setup instructions covering all configuration and integrations required to run the app.
+6. A project category selection and any applicable bonus-prize selection and supporting write-up.
+7. Detailed judge setup instructions for every configuration step and integration needed to run the app.
 
-Submission material must be in English, or include English translations. The video must not use third-party trademarks or copyrighted material without permission. The submitted work must be original and must comply with applicable third-party licenses.
+Submission materials must be in English or include English translations. The video must not include third-party trademarks or copyrighted music or material unless permission has been obtained. The project must be original work and comply with applicable third-party licences and intellectual property rights. If the entry is made for a team or organisation, one authorised representative must submit it.
+
+## Category and bonus-prize fit
+
+The strongest category fit is **Apps for Software Teams**, because the app supports software teams by connecting customer problem evidence with engineering issues and assignment decisions.
+
+Do not select the Best Agents bonus. The reviewed source does not include a Rovo agent, agent connector, skill or action module. Do not select a Teamwork Graph or Marketplace bonus unless the final implementation and submission meet the corresponding rule. The current repository contains no evidence of a Teamwork Graph integration or Marketplace publication.
 
 ## Current project readiness
 
-| Requirement | Current evidence |
+| Requirement | Evidence available on December 21, 2026 |
 |---|---|
-| Forge app registration | Reported as registered in the Codegeist 2026 developer space. Verify the app identity in the Developer Console before publishing it as confirmed. |
-| Forge source scaffold | Original Forge CLI directory and generated app ID are not present in this repository. Recover the existing scaffold rather than creating a replacement app. |
-| Root manifest and package configuration | A verified root manifest.yml, package.json and lockfile are not integrated with the current source. |
-| Forge lint and deployment | Not verified. |
-| Judge installation link | Not available or verified. |
-| Live Jira test site | Not prepared or verified. |
-| Live reads and approved Jira writes | Not verified. |
-| Public demo video | Not available. |
-| Project description | The README provides source material. The Devpost submission field has not been verified. |
-| Category and bonus prizes | No submitted selection has been verified. Select only categories and bonus prizes supported by the actual project. |
-| Devpost submission | Completion and submission status have not been verified. |
+| Forge app registration | The team reports that the app is registered in the Codegeist developer space. The original scaffold and app ID are not integrated into this repository. |
+| Forge source scaffold | Original local Forge CLI project still needs to be provided and integrated. |
+| Root manifest and package configuration | No verified root `manifest.yml`, `package.json` or package lockfile is present in the repository tree. |
+| Integrated application CI on main | Main commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5` passed 74/74 tests. The approval, frontend result and adapter work remains in separate open PRs. |
+| Current feature branch CI | PR #21 passed 103/103 application and 9/9 contract tests. PR #23 passed 106/106 and 9/9. PR #28's 103/103 and 9/9 runs are on an older base; PR #28 currently needs rebase and rerun. These counts are separate, not a combined result. |
+| Account 5 final QA verdict | Not supplied in the reviewed PR discussion. |
+| Forge lint and production deployment | Not verified. |
+| External sharing configuration | Not verified. |
+| Judge installation link | Not available or tested. |
+| Independent Jira test site | Not prepared or verified. |
+| Live Jira reads and approved writes | Not verified. |
+| Live recovery acceptance | Not verified. |
+| Public YouTube demo | Not recorded or published. |
+| Project description and Forge explanation | Drafted in `docs/SUBMISSION_COPY.md`; the Devpost fields have not been submitted or verified. |
+| Category and bonus selection | Apps for Software Teams is the recommended fit. No submitted selection has been verified. |
+| Devpost submission | Submission completion has not been verified. |
 
 ## Submission gate
 
-Do not describe the project as ready for judging until the app can be installed from the judge link and the demonstrated workflow works in a Jira Cloud test site. A repository test run, fixture analysis or screen recording of precomputed output does not satisfy the live installation requirement.
+Do not mark the project ready for judging until:
 
-Before submitting, verify the installation link in a separate test environment, publish the public YouTube video, review the written description and technology explanation, select the appropriate category, and confirm that Devpost shows the completed submission.
+- The current feature branches are integrated in the agreed order.
+- The final integrated application workflow passes on main.
+- Account 5 supplies the final QA verdict and known limitations.
+- The original Forge scaffold and verified manifest/package files are integrated.
+- Forge validation and production deployment pass.
+- The app owner enables the correct external sharing setting and supplies the real installation link.
+- The link is tested by installing the app on an independent Jira Cloud site.
+- Live Jira reads, manager-approved issue creation, assignment, linking and recovery are accepted.
+- The public YouTube video shows the actual app running and is shorter than five minutes.
+- All Devpost fields are completed and Devpost confirms the entry is submitted.
+
+Repository tests, fixture analysis, a feature-branch workflow or a recording of precomputed output do not replace the installation and live functionality requirements.
 
 ## Official references
 
 - [Codegeist 2026 event page](https://codegeist2026.devpost.com/)
 - [Codegeist 2026 official rules](https://codegeist2026.devpost.com/rules)
-- [Start sharing a Forge app](https://developer.atlassian.com/platform/forge/distribute-your-apps/#start-sharing-your-app)
+- [Forge app distribution and installation links](https://developer.atlassian.com/platform/forge/distribute-your-apps/)
