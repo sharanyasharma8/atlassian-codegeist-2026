@@ -100,9 +100,8 @@ See [the submission checklist](SUBMISSION_CHECKLIST.md), [judge setup](JUDGE_SET
 2. Rebase PR #28 onto the current PR #21 head, preserve its five-file delta and rerun application and contract workflows.
 3. Rebase PR #23 onto the integrated backend and adapter main. Preserve the shared one-cluster limit and rerun all frontend/backend tests together.
 4. Rebase this documentation release branch onto the final integrated main and rerun its documentation-triggered application workflow.
-5. Obtain Account 5's final QA verdict.
-6. Obtain Account 5's QA verdict for the exact integrated candidate.
-7. Recover and integrate the original Forge scaffold, validate, deploy and share the existing app.
-8. Run live Jira acceptance, record the real app demo, and complete the Devpost entry.
+5. Obtain Account 5's final QA verdict for the exact integrated candidate.
+6. Recover and integrate the original Forge scaffold, validate, deploy and share the existing app.
+7. Run live Jira acceptance, record the real app demo, and complete the Devpost entry.
 
 No pull request is merged automatically by this register.
