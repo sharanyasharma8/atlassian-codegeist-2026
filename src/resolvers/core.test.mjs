@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createResolverHandlers, runApprovalRetentionPages } from "./core.mjs";
+import { analyzeEngineeringFlow } from "../engine/index.mjs";
+import { createJiraAdapter } from "../jira/adapter-core.mjs";
 
 const context = { accountId: "account-1", cloudId: "site-1" };
 const secondManager = { accountId: "account-2", cloudId: "site-1" };
@@ -52,12 +54,14 @@ function makeHarness(overrides = {}) {
   const storeOverrides = overrides.__store ?? {};
   const failCreatedUpdate = overrides.__failCreatedUpdate;
   const analysisOverride = overrides.__analysis;
+  const analyzeOverride = overrides.__analyze;
   const analysisSequence = overrides.__analysisSequence;
   let analysisSequenceIndex = 0;
   const adapterOverrides = { ...overrides };
   delete adapterOverrides.__store;
   delete adapterOverrides.__failCreatedUpdate;
   delete adapterOverrides.__analysis;
+  delete adapterOverrides.__analyze;
   delete adapterOverrides.__analysisSequence;
 
   const store = {
@@ -217,7 +221,7 @@ function makeHarness(overrides = {}) {
     store,
     createId: () => "id-" + (++idSequence),
     now: () => currentTime,
-    analyze: () => analysisSequence
+    analyze: analyzeOverride ?? (() => analysisSequence
       ? structuredClone(analysisSequence[Math.min(analysisSequenceIndex++, analysisSequence.length - 1)])
       : analysisOverride
         ? structuredClone(analysisOverride)
@@ -232,7 +236,7 @@ function makeHarness(overrides = {}) {
           workloadAsOf: "2026-12-20"
         }],
         recommendations: [structuredClone(recommendation)]
-      })
+      }))
   });
   return {
     handlers,
@@ -1723,6 +1727,77 @@ test("completed approval replay rechecks issue visibility for the requesting man
   assert.equal(calls.filter(([name]) => name === "checkEngineeringIssueVisibility").length, 2);
 });
 
+test("real Jira adapter 403 denies another manager's saved issue replay without leaking details", async () => {
+  const jiraRequests = [];
+  const visibilityAdapter = createJiraAdapter(async (path, options = {}) => {
+    const method = options.method ?? "GET";
+    jiraRequests.push({ path, method });
+    if (path === "/rest/api/3/issue/ENG-99?fields=key" && method === "GET") {
+      return jiraHttpResponse(403, {
+        errorMessages: ["Manager B cannot browse ENG-99."]
+      });
+    }
+    throw new Error("Unexpected controlled Jira request: " + method + " " + path);
+  }, { retryDelayMs: 0 });
+
+  const { handlers, approvals } = makeHarness({
+    async checkEngineeringIssueVisibility(input) {
+      return visibilityAdapter.checkEngineeringIssueVisibility(input);
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues(input) {
+      return input.customerIssueKeys.map((customerIssueKey) => ({
+        customerIssueKey,
+        success: true
+      }));
+    }
+  });
+
+  const managerAAnalysis = await handlers.getDashboardData(scope, context);
+  const managerBAnalysis = await handlers.getDashboardData(scope, secondManager);
+  const first = await handlers.approveRecommendations(
+    approvalPayload(managerAAnalysis.analysisId),
+    context
+  );
+  assert.equal(first.created[0].status, "completed");
+  assert.equal([...approvals.values()][0].issueKey, "ENG-99");
+
+  const denied = await handlers.approveRecommendations(
+    approvalPayload(managerBAnalysis.analysisId),
+    secondManager
+  );
+
+  assert.deepEqual(denied, {
+    created: [{
+      clusterId: cluster.id,
+      status: "completed",
+      alreadyProcessed: true,
+      redacted: true
+    }],
+    failures: [],
+    pending: [],
+    conflicts: []
+  });
+  assert.deepEqual(jiraRequests, [{
+    path: "/rest/api/3/issue/ENG-99?fields=key",
+    method: "GET"
+  }]);
+  const deniedJson = JSON.stringify(denied);
+  for (const secret of [
+    "ENG-99",
+    "https://example.atlassian.net/browse/ENG-99",
+    "dev-1",
+    "SUP-1",
+    "SUP-2",
+    "Investigate recurring export timeouts",
+    "Manager B cannot browse ENG-99"
+  ]) {
+    assert.equal(deniedJson.includes(secret), false, secret);
+  }
+});
+
 test("claim-loser replay rechecks visibility on the raced issue before returning saved details", async () => {
   let visibilityCalls = 0;
   let createCalls = 0;
@@ -2025,4 +2100,468 @@ test("90-day compaction replaces completed details with a durable deduplication 
   assert.equal(JSON.stringify(replay).includes("ENG-99"), false);
   assert.equal(JSON.stringify(replay).includes("https://example.atlassian.net/browse/ENG-99"), false);
   assert.equal(createCalls, 1);
+});
+
+function createDashboardFixtureAdapter({
+  duplicateConflict = false,
+  linkCustomerToEngineering = true,
+  engineeringIssuePresent = true,
+  customerIssueCount = 2
+} = {}) {
+  const makeIssue = (id, key, summary, issuelinks = []) => ({
+    id: String(id),
+    key,
+    fields: {
+      project: { key: key.split("-")[0] },
+      summary,
+      description: {
+        type: "doc",
+        version: 1,
+        content: [{ type: "paragraph", content: [{ type: "text", text: summary }] }]
+      },
+      status: { statusCategory: { key: "new" } },
+      priority: { name: "High" },
+      assignee: null,
+      labels: ["export"],
+      components: [],
+      issuelinks,
+      resolution: null,
+      duedate: null,
+      created: "2026-12-01T00:00:00.000Z",
+      updated: "2026-12-20T00:00:00.000Z"
+    }
+  });
+  const customerIssues = Array.from({ length: customerIssueCount }, (_, index) => {
+    const key = `SUP-${index + 1}`;
+    const links = index === 0 && linkCustomerToEngineering
+      ? [{
+        type: { id: "1", name: "Relates" },
+        outwardIssue: { key: "ENG-7", fields: { project: { key: "ENG" } } }
+      }]
+      : [];
+    return makeIssue(index + 1, key, "Export invoice processing timeout", links);
+  });
+  const duplicate = duplicateConflict
+    ? makeIssue("1", "SUP-1", "Unrelated access-control permission failure", [])
+    : structuredClone(customerIssues[0]);
+  const engineeringIssue = makeIssue("7", "ENG-7", "Export invoice processing timeout", []);
+  const requests = [];
+  const adapter = createJiraAdapter(async (path, options = {}) => {
+    const method = options.method ?? "GET";
+    const body = method === "POST" && options.body ? JSON.parse(options.body) : null;
+    requests.push({ path, method, body });
+
+    if (path === "/rest/api/3/search/jql" && method === "POST") {
+      if (body.jql.includes("project = SUP")) {
+        return body.nextPageToken
+          ? jiraHttpResponse(200, { issues: [duplicate] })
+          : jiraHttpResponse(200, { issues: customerIssues, nextPageToken: "customer-page-2" });
+      }
+      if (body.jql.includes("resolution IS EMPTY OR resolved >=")) {
+        return jiraHttpResponse(200, { issues: engineeringIssuePresent ? [engineeringIssue] : [] });
+      }
+      if (body.jql.includes("resolution IS NOT EMPTY")) {
+        return jiraHttpResponse(200, { issues: [] });
+      }
+      if (body.jql.includes("statusCategory != Done")) {
+        return jiraHttpResponse(200, { issues: [] });
+      }
+    }
+    if (path.startsWith("/rest/api/3/user/assignable/multiProjectSearch")) {
+      return jiraHttpResponse(200, []);
+    }
+    throw new Error("Unexpected controlled Jira request: " + method + " " + path);
+  }, { retryDelayMs: 0 });
+  return { adapter, requests };
+}
+
+test("adapter deduplicates identical issue keys across search pages before analysis", async () => {
+  const { adapter, requests } = createDashboardFixtureAdapter();
+  let fetchedSource;
+  const { handlers } = makeHarness({
+    __analyze: analyzeEngineeringFlow,
+    async fetchDashboardIssues(input) {
+      fetchedSource = await adapter.fetchDashboardIssues(input);
+      return fetchedSource;
+    }
+  });
+
+  const result = await handlers.getDashboardData(scope, context);
+  const customerRequests = requests.filter(({ path, method, body }) =>
+    path === "/rest/api/3/search/jql" && method === "POST" && body.jql.includes("project = SUP")
+  );
+
+  assert.equal(customerRequests.length, 2);
+  assert.equal(customerRequests[1].body.nextPageToken, "customer-page-2");
+  assert.deepEqual(fetchedSource.customerIssues.map((item) => item.key), ["SUP-1", "SUP-2"]);
+  assert.equal(fetchedSource.coverage.customer.fetchedCount, 2);
+  assert.deepEqual(fetchedSource.coverage.customer.failedProjectKeys, []);
+  assert.equal(result.coverage.analysisComplete, true);
+  assert.equal(result.clusters.length, 1);
+  assert.equal(result.clusters[0].coverageStatus, "confirmed");
+  assert.deepEqual(result.clusters[0].confirmedEngineeringLinks.map((link) => link.issueKey), ["ENG-7"]);
+  assert.equal(result.recommendations.length, 0);
+
+  const activeWorkRequest = requests.find(({ path, method, body }) =>
+    path === "/rest/api/3/search/jql" && method === "POST" &&
+    body.jql.includes("statusCategory != Done")
+  );
+  assert.deepEqual(activeWorkRequest.body.fields, ["assignee", "status", "resolution", "duedate"]);
+  assert.equal(activeWorkRequest.body.fields.includes("description"), false);
+  assert.equal(activeWorkRequest.body.fields.includes("issuelinks"), false);
+});
+
+test("conflicting duplicate issue keys are excluded and make source coverage incomplete", async () => {
+  const { adapter } = createDashboardFixtureAdapter({
+    duplicateConflict: true,
+    linkCustomerToEngineering: false,
+    engineeringIssuePresent: false,
+    customerIssueCount: 3
+  });
+  let fetchedSource;
+  const { handlers } = makeHarness({
+    __analyze: analyzeEngineeringFlow,
+    async fetchDashboardIssues(input) {
+      fetchedSource = await adapter.fetchDashboardIssues(input);
+      return fetchedSource;
+    }
+  });
+
+  const result = await handlers.getDashboardData(scope, context);
+
+  assert.deepEqual(fetchedSource.customerIssues.map((item) => item.key), ["SUP-2", "SUP-3"]);
+  assert.deepEqual(fetchedSource.coverage.customer.failedProjectKeys, ["SUP"]);
+  assert.equal(fetchedSource.coverage.analysisComplete, false);
+  assert.ok(fetchedSource.coverage.warnings.some((warning) =>
+    /duplicate issue key SUP-1 with conflicting material fields/u.test(warning)
+  ));
+  assert.equal(result.clusters.length, 1);
+  assert.equal(result.clusters[0].coverageStatus, "incomplete");
+  assert.equal(result.clusters[0].coverageStatus === "uncovered", false);
+  assert.deepEqual(result.recommendations, []);
+});
+
+function jiraHttpResponse(status, payload) {
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    statusText: status >= 400 ? "Jira request failed" : "OK",
+    headers: { get: () => null },
+    async text() {
+      return payload == null ? "" : JSON.stringify(payload);
+    }
+  };
+}
+
+test("actual Jira adapter duplicate-marker result is preserved by the resolver without an issue create", async () => {
+  const jiraRequests = [];
+  let adapterCreateCalls = 0;
+  let adapterReconcileCalls = 0;
+  let issueCreatePosts = 0;
+  const duplicateMatches = [
+    { id: "88", key: "ENG-88" },
+    { id: "89", key: "ENG-89" }
+  ];
+  const jiraAdapter = createJiraAdapter(async (path, options = {}) => {
+    const method = options.method ?? "GET";
+    jiraRequests.push({ path, method });
+    if (path === "/rest/api/3/search/jql" && method === "POST") {
+      const request = JSON.parse(options.body);
+      assert.match(request.jql, /project = ENG/u);
+      assert.match(request.jql, /labels = "efo-cluster-abc123"/u);
+      return jiraHttpResponse(200, { issues: duplicateMatches });
+    }
+    if (path === "/rest/api/3/issue" && method === "POST") {
+      issueCreatePosts += 1;
+      return jiraHttpResponse(201, { id: "90", key: "ENG-90" });
+    }
+    throw new Error("Unexpected controlled Jira request: " + method + " " + path);
+  });
+
+  const { handlers, approvals, advanceTime } = makeHarness({
+    async createEngineeringIssue(input) {
+      adapterCreateCalls += 1;
+      return jiraAdapter.createEngineeringIssue(input);
+    },
+    async reconcileEngineeringIssue(input) {
+      adapterReconcileCalls += 1;
+      return jiraAdapter.reconcileEngineeringIssue(input);
+    }
+  });
+  const analysis = await handlers.getDashboardData(scope, context);
+  const payload = approvalPayload(analysis.analysisId);
+
+  const first = await handlers.approveRecommendations(payload, context);
+  const saved = [...approvals.values()][0];
+
+  assert.equal(adapterCreateCalls, 1);
+  assert.equal(adapterReconcileCalls, 0);
+  assert.equal(issueCreatePosts, 0);
+  assert.equal(saved.status, "needs_reconciliation");
+  assert.deepEqual(first.pending[0].creation, {
+    status: "needs_reconciliation",
+    outcomeUnknown: false,
+    reconciliationRequired: true,
+    code: "jira_duplicate_marker",
+    message: "More than one Jira issue carries the idempotency marker efo-cluster-abc123. Manual duplicate reconciliation is required; no new issue was created."
+  });
+  assert.equal(first.failures[0].stage, "reconcile");
+  assert.equal(first.failures[0].code, "jira_duplicate_marker");
+
+  advanceTime(6 * 60 * 1000);
+  const retry = await handlers.approveRecommendations(payload, context);
+
+  assert.equal(adapterCreateCalls, 1);
+  assert.equal(adapterReconcileCalls, 1);
+  assert.equal(issueCreatePosts, 0);
+  assert.equal(jiraRequests.filter(({ path }) => path === "/rest/api/3/search/jql").length, 2);
+  assert.equal(retry.pending[0].status, "needs_reconciliation");
+  assert.deepEqual(retry.pending[0].creation, {
+    status: "needs_reconciliation",
+    outcomeUnknown: false,
+    reconciliationRequired: true,
+    code: "jira_duplicate_marker",
+    message: "Multiple Jira issues carry the same idempotency marker. Manual duplicate reconciliation is required."
+  });
+  assert.equal(retry.failures[0].stage, "reconcile");
+  assert.equal(retry.failures[0].code, "jira_duplicate_marker");
+});
+
+test("actual Jira adapter ambiguous 5xx create result is preserved by the resolver without a second create", async () => {
+  const jiraRequests = [];
+  let adapterCreateCalls = 0;
+  let adapterReconcileCalls = 0;
+  let issueCreatePosts = 0;
+  const jiraAdapter = createJiraAdapter(async (path, options = {}) => {
+    const method = options.method ?? "GET";
+    jiraRequests.push({ path, method });
+    if (path === "/rest/api/3/search/jql" && method === "POST") {
+      const request = JSON.parse(options.body);
+      assert.match(request.jql, /project = ENG/u);
+      assert.match(request.jql, /labels = "efo-cluster-abc123"/u);
+      return jiraHttpResponse(200, { issues: [] });
+    }
+    if (path === "/rest/api/3/issue" && method === "POST") {
+      issueCreatePosts += 1;
+      return jiraHttpResponse(503, {
+        errorMessages: ["Jira gateway returned 503 after accepting the create request."]
+      });
+    }
+    throw new Error("Unexpected controlled Jira request: " + method + " " + path);
+  });
+
+  const { handlers, approvals, advanceTime } = makeHarness({
+    async createEngineeringIssue(input) {
+      adapterCreateCalls += 1;
+      return jiraAdapter.createEngineeringIssue(input);
+    },
+    async reconcileEngineeringIssue(input) {
+      adapterReconcileCalls += 1;
+      return jiraAdapter.reconcileEngineeringIssue(input);
+    }
+  });
+  const analysis = await handlers.getDashboardData(scope, context);
+  const payload = approvalPayload(analysis.analysisId);
+
+  const first = await handlers.approveRecommendations(payload, context);
+  const saved = [...approvals.values()][0];
+
+  assert.equal(adapterCreateCalls, 1);
+  assert.equal(adapterReconcileCalls, 0);
+  assert.equal(issueCreatePosts, 1);
+  assert.equal(saved.status, "needs_reconciliation");
+  assert.deepEqual(first.pending[0].creation, {
+    status: "needs_reconciliation",
+    outcomeUnknown: true,
+    reconciliationRequired: false,
+    code: "jira_service_error",
+    message: "Jira gateway returned 503 after accepting the create request."
+  });
+  assert.equal(first.failures[0].stage, "reconcile");
+
+  advanceTime(6 * 60 * 1000);
+  const retry = await handlers.approveRecommendations(payload, context);
+
+  assert.equal(adapterCreateCalls, 1);
+  assert.equal(adapterReconcileCalls, 1);
+  assert.equal(issueCreatePosts, 1);
+  assert.equal(jiraRequests.filter(({ path }) => path === "/rest/api/3/search/jql").length, 2);
+  assert.equal(retry.pending[0].status, "needs_reconciliation");
+  assert.deepEqual(retry.pending[0].creation, {
+    status: "needs_reconciliation",
+    outcomeUnknown: true,
+    reconciliationRequired: false,
+    code: "jira_marker_not_visible",
+    message: "No issue with the marker is visible yet. Jira JQL search is eventually consistent; an empty search does not prove that the original create failed. No new issue was created."
+  });
+  assert.equal(retry.failures[0].stage, "reconcile");
+});
+
+
+test("actual Jira adapter completes a manager-approved write after assignment and link retries", async () => {
+  const jiraRequests = [];
+  const successfulLinks = new Set();
+  const linkWriteAttempts = [];
+  let issueCreatePosts = 0;
+  let assignmentAttempts = 0;
+  let failSecondLinkOnce = true;
+
+  const jiraAdapter = createJiraAdapter(async (path, options = {}) => {
+    const method = options.method ?? "GET";
+    const body = options.body ? JSON.parse(options.body) : null;
+    jiraRequests.push({ path, method, body });
+
+    if (path === "/rest/api/3/search/jql" && method === "POST") {
+      assert.match(body.jql, /project = ENG/u);
+      assert.match(body.jql, /labels = "efo-cluster-abc123"/u);
+      return jiraHttpResponse(200, { issues: [] });
+    }
+
+    if (path === "/rest/api/3/issue" && method === "POST") {
+      issueCreatePosts += 1;
+      assert.deepEqual(body.fields.project, { key: "ENG" });
+      assert.deepEqual(body.fields.issuetype, { id: "100" });
+      assert.equal(body.fields.summary, "Investigate recurring export timeouts");
+      assert.deepEqual(body.fields.labels, ["efo-cluster-abc123"]);
+      const descriptionText = body.fields.description.content
+        .map((block) => block.content?.[0]?.text ?? "")
+        .join("\n");
+      assert.match(descriptionText, /Manager-selected final owner: Developer One \(dev-1\)/u);
+      return jiraHttpResponse(201, {
+        id: "99",
+        key: "ENG-99",
+        self: "https://example.atlassian.net/rest/api/3/issue/ENG-99"
+      });
+    }
+
+    if (path === "/rest/api/3/issue/ENG-99/assignee" && method === "PUT") {
+      assignmentAttempts += 1;
+      assert.deepEqual(body, { accountId: "dev-1" });
+      return assignmentAttempts === 1
+        ? jiraHttpResponse(403, { errorMessages: ["Assign permission denied once."] })
+        : jiraHttpResponse(204, null);
+    }
+
+    if (path === "/rest/api/3/issue/ENG-99?fields=issuelinks" && method === "GET") {
+      return jiraHttpResponse(200, {
+        key: "ENG-99",
+        fields: {
+          issuelinks: [...successfulLinks].map((customerIssueKey) => ({
+            type: { id: "100", name: "Blocks" },
+            outwardIssue: { key: "ENG-99" },
+            inwardIssue: { key: customerIssueKey }
+          }))
+        }
+      });
+    }
+
+    if (path === "/rest/api/3/issueLinkType" && method === "GET") {
+      return jiraHttpResponse(200, {
+        issueLinkTypes: [{
+          id: "100",
+          name: "Blocks",
+          inward: "is blocked by",
+          outward: "blocks"
+        }]
+      });
+    }
+
+    if (path === "/rest/api/3/issueLink" && method === "POST") {
+      assert.deepEqual(body.type, { name: "Blocks" });
+      assert.deepEqual(body.outwardIssue, { key: "ENG-99" });
+      const customerIssueKey = body.inwardIssue.key;
+      assert.ok(["SUP-1", "SUP-2"].includes(customerIssueKey));
+      linkWriteAttempts.push(customerIssueKey);
+
+      if (customerIssueKey === "SUP-2" && failSecondLinkOnce) {
+        failSecondLinkOnce = false;
+        return jiraHttpResponse(403, { errorMessages: ["Link permission denied once."] });
+      }
+
+      successfulLinks.add(customerIssueKey);
+      return jiraHttpResponse(201, null);
+    }
+
+    if (path === "/rest/api/3/issue/ENG-99?fields=key" && method === "GET") {
+      return jiraHttpResponse(200, { key: "ENG-99" });
+    }
+
+    throw new Error("Unexpected controlled Jira request: " + method + " " + path);
+  }, { retryDelayMs: 0 });
+
+  const { handlers, approvals } = makeHarness({
+    async createEngineeringIssue(input) {
+      return jiraAdapter.createEngineeringIssue(input);
+    },
+    async checkEngineeringIssueVisibility(input) {
+      return jiraAdapter.checkEngineeringIssueVisibility(input);
+    },
+    async assignIssue(input) {
+      return jiraAdapter.assignIssue(input);
+    },
+    async listIssueLinkTypes(input) {
+      return jiraAdapter.listIssueLinkTypes(input);
+    },
+    async linkCustomerIssues(input) {
+      return jiraAdapter.linkCustomerIssues(input);
+    }
+  });
+
+  const analysis = await handlers.getDashboardData(scope, context);
+  const payload = approvalPayload(analysis.analysisId);
+  payload.linkTypeName = "blocks";
+
+  const first = await handlers.approveRecommendations(payload, context);
+
+  assert.equal(first.created.length, 1);
+  assert.equal(first.created[0].issueKey, "ENG-99");
+  assert.equal(first.created[0].creation.status, "succeeded");
+  assert.equal(first.created[0].assignment.success, false);
+  assert.deepEqual(first.created[0].linkedCustomerIssueKeys, ["SUP-1"]);
+  assert.equal(first.created[0].failedCustomerIssueLinks.length, 1);
+  assert.deepEqual(first.failures.map((failure) => failure.stage), ["assign", "link"]);
+  assert.equal([...approvals.values()][0].status, "partial");
+  assert.equal([...approvals.values()][0].issueKey, "ENG-99");
+
+  const recovered = await handlers.approveRecommendations(payload, context);
+
+  assert.equal(recovered.created.length, 1);
+  assert.equal(recovered.created[0].issueKey, "ENG-99");
+  assert.equal(recovered.created[0].assignment.success, true);
+  assert.equal(recovered.created[0].status, "completed");
+  assert.deepEqual(recovered.created[0].linkedCustomerIssueKeys, ["SUP-1", "SUP-2"]);
+  assert.deepEqual(recovered.created[0].failedCustomerIssueLinks, []);
+  assert.deepEqual(recovered.failures, []);
+  assert.equal([...approvals.values()][0].status, "completed");
+
+  assert.equal(issueCreatePosts, 1, "a retry must not create a second engineering issue");
+  assert.equal(assignmentAttempts, 2, "assignment should fail once and then succeed");
+  assert.deepEqual(
+    linkWriteAttempts,
+    ["SUP-1", "SUP-2", "SUP-2"],
+    "the exact-direction SUP-1 link must be skipped on retry while only failed SUP-2 is retried"
+  );
+  assert.equal(
+    jiraRequests.filter(({ path, method }) =>
+      path === "/rest/api/3/issueLinkType" && method === "GET"
+    ).length,
+    4,
+    "approval metadata validation and adapter link resolution must both use Jira's real Blocks metadata on the initial call and recovery"
+  );
+  assert.equal(
+    jiraRequests.filter(({ path, method }) => path === "/rest/api/3/issue" && method === "POST").length,
+    1
+  );
+  assert.equal(
+    jiraRequests.filter(({ path, method }) => path === "/rest/api/3/search/jql" && method === "POST").length,
+    1,
+    "marker lookup should occur only during the original create"
+  );
+  assert.equal(
+    jiraRequests.filter(({ path, method }) =>
+      path === "/rest/api/3/issue/ENG-99?fields=key" && method === "GET"
+    ).length,
+    2,
+    "saved-issue recovery must recheck current-user visibility before and after the conditional recovery claim"
+  );
 });
