@@ -100,11 +100,21 @@ Do not substitute fixture output, screenshots or slides for the working applicat
 
 ## Release evidence still required
 
-The repository has independent branch CI but no final integrated main result. PR #21 head e473f909 passes 109/109 application and 9/9 contract tests for resolver-side completed-replay authorization and 90-day tombstone behavior. Account 5 has not issued a fresh independent verdict. The pre-creation reservation privacy scenario with no issue key is under investigation pending Account 2 reproduction/correction.
+The current branch-level evidence is positive but is not an integrated release result:
 
-PR #28 contains implementation for the three adapter P2s, but required duplicate-page and active-work request tests are missing, and the directional-link fixture uses symmetric Relates. The agreed visibility adapter method is absent. PR #34 authenticated Forge lint was skipped. The docs-only PR #32 run does not verify frontend suites; strict integrated-release mode has been added but not run.
+- PR #21 backend head d5d529c7e231ae370d8d61675a953f3f9722a747 passed 115/115 application and 9/9 contract tests. Account 5's independent resolver/security review is PASS. The no-key reservation privacy issue is corrected through immutable originatingAccountId; current-user visibility failures for saved Jira issues redact; claim-loser and expired-reservation denial tests pass. This is not final release sign-off.
+- PR #28 adapter head 686e2694c30672fa7a31dc7240ceb11b77a563c0 passed 125/125 application and 9/9 contract tests. Account 5 marked the direct visibility API tests and duplicate-page, active-work fields and asymmetric Blocks direction regressions PASS. The real adapter-to-resolver visibility-denial regression remains outstanding, and PR #28 has not been rebased onto the final backend.
+- PR #23 frontend head b420d590279d9f5d9e8b23a63b02530491577fac passed 110/110 application and 9/9 contract tests. JSX, ESLint and all three frontend regression suites passed. Account 4 confirmed the final redacted no-key contract and Account 5's frontend privacy review is PASS. PR #23 remains draft.
+- PR #34 platform head aedcbbeeba81c3cc99760c57385ff0a69c7043d4 passed structural manifest validation and 108 application tests. Authenticated Forge CLI lint was skipped. Its draft manifest is missing originatingAccountId: string and remains based on an older backend.
+- PR #32 docs-only head dc73ab46fc6a182bf7c8695f832fc680430a2ff2 passed 74/74 in run 50793592402. Its JSX bundle passed, but the strict preflight was skipped on the pull-request event and frontend lint/suites were absent.
 
-The original Forge scaffold is not integrated. Production deployment, external sharing, independent Jira installation, live Jira acceptance, a verified judge installation link and a public demo have not been verified. The project must remain FAIL / NOT READY until Account 5 approves the exact final integrated candidate and live acceptance gates pass.
+The strict workflow_dispatch mode validation_mode=integrated-release has not been run on a valid combined candidate. The later audit branch 237a91c61310f4bbdf8e9f1b710c43d403878348 is not a valid candidate: its resolver/adapter source differs from the current branches, it has no manifest and its application run 50771644283 failed.
+
+The historical Account 5 verdict FAIL applies to temporary candidate 407aab5e85d92404c98f6201872aa07f8748e541 only. That older candidate passed 150/150 tests in run 50778520876 but used older component snapshots. Preserve the verdict; do not apply it as a review of the latest independent branch heads.
+
+PR #28 must be rebased and pass the real adapter-to-resolver test. PR #34 must be rebased and add the missing entity attribute. Then integrate the backend, adapter, frontend and platform files into one candidate and run the strict workflow on that exact SHA. Account 5 must review that combined candidate.
+
+The 90-day detailed-field retention and tombstone policy still need project/data-owner approval and live Custom Entity Store/scheduled-trigger verification. Authenticated Forge CLI lint, deployment, external sharing, independent Jira installation, live Jira acceptance, a verified judge installation link and a public demo have not been verified. The project remains FAIL / NOT READY.
 
 ## Official judging source
 
