@@ -288,6 +288,58 @@ test("approval reports a snapshot belonging to another Jira account without crea
   assert.equal(calls.some(([name]) => name === "createEngineeringIssue"), false);
 });
 
+test("approval cannot read an analysis snapshot from another Jira site", async () => {
+  const { handlers, calls } = makeHarness();
+  const analysis = await handlers.getDashboardData(scope, context);
+  const otherSite = { accountId: context.accountId, cloudId: "site-2" };
+  const result = await handlers.approveRecommendations(
+    approvalPayload(analysis.analysisId),
+    otherSite
+  );
+
+  assert.equal(result.created.length, 0);
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0].stage, "validation");
+  assert.match(result.failures[0].message, /not found/u);
+  assert.equal(calls.some(([name]) => name === "createEngineeringIssue"), false);
+});
+
+test("approval rejects a stored snapshot with no finite expiry", async () => {
+  const { handlers, records, calls } = makeHarness();
+  const analysis = await handlers.getDashboardData(scope, context);
+  const [snapshotKey, snapshot] = [...records.entries()][0];
+  records.set(snapshotKey, { ...snapshot, expiresAt: undefined });
+
+  const result = await handlers.approveRecommendations(
+    approvalPayload(analysis.analysisId),
+    context
+  );
+
+  assert.equal(result.created.length, 0);
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0].stage, "validation");
+  assert.match(result.failures[0].message, /expired/u);
+  assert.equal(calls.some(([name]) => name === "createEngineeringIssue"), false);
+});
+
+test("approval rejects a stored snapshot whose analysis ID does not match its key", async () => {
+  const { handlers, records, calls } = makeHarness();
+  const analysis = await handlers.getDashboardData(scope, context);
+  const [snapshotKey, snapshot] = [...records.entries()][0];
+  records.set(snapshotKey, { ...snapshot, analysisId: "different-analysis" });
+
+  const result = await handlers.approveRecommendations(
+    approvalPayload(analysis.analysisId),
+    context
+  );
+
+  assert.equal(result.created.length, 0);
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0].stage, "validation");
+  assert.match(result.failures[0].message, /not found/u);
+  assert.equal(calls.some(([name]) => name === "createEngineeringIssue"), false);
+});
+
 test("approval rejects an owner not present in the current assignable-user list", async () => {
   const { handlers } = makeHarness();
   const analysis = await handlers.getDashboardData(scope, context);
