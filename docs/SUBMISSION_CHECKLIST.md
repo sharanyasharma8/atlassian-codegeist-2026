@@ -43,7 +43,7 @@ Do not select the Best Agents bonus because the reviewed source does not include
 | PR #23 frontend CI | Head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` passed 106/106 application and 9/9 contract tests. It includes all seven PR #20 commits and should be integrated instead of merging #20 separately. It still needs rebasing after the backend and adapter work is cleared. |
 | PR #32 common-workflow CI | Run [50776662993](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776662993) on source head `38b1205196293a8e4e70c5e6088a7f53c3d411fd` passed 74/74. Frontend lint and tests are in the workflow but were conditionally skipped because their feature files are not present on this main-based documentation branch. This is not combined application CI. |
 | Common workflow coverage | PR #32 retains ESLint 10.17.0, the three frontend regression tests, JSX bundling, and the shared contract, engine, fixture, resolver and adapter checks. Frontend checks are conditional until the corresponding files are present. A final main run is still required after integration. |
-| Account 5 final QA verdict | Not issued. Account 5 has reported one P1 security finding on PR #21 and two P2 adapter findings on PR #28; all remain release blockers pending correction and retest. |
+| Account 5 final QA verdict | Not issued. Account 5 has reported one P1 replay-authorization finding, three P2 adapter findings and one P2 completed-record retention finding. All remain release blockers pending correction, retest and the required product/data-owner retention decision. |
 | Forge lint and production deployment | Not verified. |
 | External sharing configuration | Not verified. |
 | Judge installation link | Not available or tested. |
