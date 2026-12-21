@@ -28,7 +28,7 @@ Submission materials must be in English or include English translations. The vid
 
 The strongest category fit is **Apps for Software Teams**, because the app supports software teams by connecting customer problem evidence with engineering issues and assignment decisions.
 
-Do not select the Best Agents bonus. The reviewed source does not include a Rovo agent, agent connector, skill or action module. Do not select a Teamwork Graph or Marketplace bonus unless the final implementation and submission meet the corresponding rule. The current repository contains no evidence of a Teamwork Graph integration or Marketplace publication.
+Do not select the Best Agents bonus because the reviewed source does not include a Rovo agent, agent connector, skill or action module. Do not select the Best app with Atlassian MCP bonus because the source does not expose an MCP server. Do not select the Teamwork Graph integration bonus because no Teamwork Graph API or connector use is present. Do not select the Best Marketplace published app bonus unless the app is published or submitted for Marketplace listing and the required listing or review-ticket link exists. No bonus-prize eligibility is currently evidenced by the repository.
 
 ## Current project readiness
 
