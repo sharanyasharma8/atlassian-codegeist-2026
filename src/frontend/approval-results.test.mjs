@@ -220,6 +220,66 @@ test("every created result for a redacted cluster is sanitized to one acknowledg
   }
 });
 
+test("a redacted pending replay suppresses saved created and authorization details", () => {
+  const view = deriveApprovalResultView(response({
+    created: [operation({
+      clusterId: "cluster-redacted",
+      issueKey: "ENG-SECRET",
+      issueUrl: "https://example.atlassian.net/browse/ENG-SECRET",
+      assigneeAccountId: "account-secret",
+      assignment: {
+        issueKey: "ENG-SECRET",
+        assigneeAccountId: "account-secret",
+        success: true
+      },
+      linkedCustomerIssueKeys: ["SUP-SECRET"]
+    })],
+    pending: [{
+      clusterId: "cluster-redacted",
+      status: "already_processed",
+      redacted: true,
+      creation: {
+        status: "completed",
+        outcomeUnknown: false,
+        reconciliationRequired: false,
+        code: null,
+        message: null
+      },
+      note: "This approval was already processed, but its result is not available in your current Jira user context."
+    }],
+    failures: [{
+      clusterId: "cluster-redacted",
+      stage: "authorization",
+      code: "approval_result_redacted",
+      message: "This approval was already processed, but its result is not available in your current Jira user context."
+    }],
+    conflicts: [{
+      clusterId: "cluster-redacted",
+      existingIssueKey: "ENG-SECRET",
+      existingIntent: { summary: "hidden saved summary" }
+    }]
+  }), NOW);
+
+  assert.equal(view.operations.length, 1);
+  assert.equal(view.operations[0].redacted, true);
+  assert.equal(view.operations[0].state, "already_processed");
+  assert.deepEqual(view.operations[0].item, {
+    clusterId: "cluster-redacted",
+    status: "completed",
+    alreadyProcessed: true,
+    redacted: true
+  });
+  assert.deepEqual(view.pending, []);
+  assert.deepEqual(view.pendingWithoutIssue, []);
+  assert.deepEqual(view.failures, []);
+  assert.deepEqual(view.conflicts, []);
+  assert.equal(view.canRetry, false);
+  assert.doesNotMatch(
+    JSON.stringify(view),
+    /ENG-SECRET|SUP-SECRET|account-secret|hidden saved summary|approval_result_redacted/u
+  );
+});
+
 test("an active pending operation is shown as processing and blocks retry", () => {
   const view = deriveApprovalResultView(response({
     pending: [{
