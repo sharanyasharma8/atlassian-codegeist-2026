@@ -4,11 +4,11 @@
 
 ## Manifest requirement
 
-The resolver source requires a Forge Custom Entity Store entity named `efo-approval`. Add the entity to the existing root `app.storage.entities` section when integrating the original Forge scaffold. Preserve that scaffold's actual app ID, dependency versions, modules and permissions.
+The resolver requires a Forge Custom Entity Store entity named `efo-approval`. Draft PR #34 now carries a root `manifest.yml`, package configuration and lockfile while preserving the registered App ID. Those files are not integrated into accepted main and the branch remains based on an older backend head.
 
-The repository does not contain a verified root manifest or package lockfile. This document describes the required declaration; it does not prove that the entity has been registered in a deployed Forge environment.
+The current PR #34 manifest declares the entity, retention attributes and indexes, but it is missing `originatingAccountId: string`. The backend now persists this immutable identity on the initial reservation and uses it to restrict no-issue-key replay. Add the attribute to the manifest and make structural validation require it before PR #34 is integrated.
 
-The expected entity declaration is:
+The expected entity schema includes:
 
 ```yaml
 app:
@@ -18,6 +18,12 @@ app:
         attributes:
           schemaVersion:
             type: integer
+          recordType:
+            type: string
+          operationHash:
+            type: string
+          originatingAccountId:
+            type: string
           cloudId:
             type: string
           clusterId:
@@ -56,19 +62,25 @@ app:
             type: string
         indexes:
           - leaseExpiresAt
+          - name: by-schema-status-completed-at
+            partition:
+              - schemaVersion
+              - status
+            range:
+              - completedAt
 ```
 
-The exact attribute and index declaration must be checked against the latest source and Forge manifest validation during scaffold integration. The existing manifest must also declare the `storage:app` scope required by `@forge/kvs`. Do not create a new app ID or replace the generated manifest to apply this excerpt.
+The PR #34 platform workflow [50791364306](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50791364306) passed structural validation and 108 application tests, but authenticated Forge CLI lint was skipped because credentials were unavailable. No live entity registration or scheduled retention execution has been verified. Preserve the registered app ID and do not create or register a replacement app.
 
 ## Snapshot and reservation lifecycle
 
 - Analysis snapshots are scoped to the current Jira account and site.
 - A snapshot expires after 30 minutes.
 - Approval operations are keyed by Jira site, target project and cluster ID. The operation key uses a SHA-256 digest of that tuple.
-- The latest PR #21 backend checks target-issue visibility in the requesting manager's Jira context before returning saved issue-specific details. Denied or inconclusive checks produce a minimal redacted acknowledgement. The code and resolver tests pass on PR #21 head e473f9093499dc9fbf11b01abafcbe17e32b090b (109/109 application and 9/9 contract). Account 5 has not re-issued an independent verdict. The real checkEngineeringIssueVisibility({ issueKey }) method is still absent from PR #28, so actual adapter-to-resolver behavior is unverified. Preserve the global site/project/cluster reservation key.
-- **Pre-creation privacy investigation:** when an existing reservation has no Jira issue key yet, the current-user visibility GET cannot run. Account 4 identified that pending/conflict response helpers may still disclose reservation status, creation details, assignee information or saved/submitted intent. Account 2 must reproduce the path and implement a fail-closed minimal response with no reservation or intent details. This is under investigation and the backend security gate is not independently cleared.
+- PR #21 head `d5d529c7e231ae370d8d61675a953f3f9722a747` checks target-issue visibility in the requesting manager's Jira context before returning saved issue-specific details. Only a plain object containing exactly `{ visible: true }` authorizes disclosure. Denied, thrown, malformed or non-plain results produce the minimal redacted acknowledgement. Account 5's independent resolver/security review is PASS. The adapter method `checkEngineeringIssueVisibility({ issueKey })` is implemented and directly tested on PR #28 head `686e2694c30672fa7a31dc7240ceb11b77a563c0`; however, PR #28 remains on an old base and the actual adapter-to-resolver denial test is still required. Preserve the global site/project/cluster reservation key.
+- **Pre-creation privacy correction:** when a reservation has no Jira issue key, the resolver relies on immutable `originatingAccountId` rather than an issue visibility read. Only the originating manager may receive saved pending/conflict intent. Another manager receives one minimal redacted `created[]` acknowledgement and no companion same-cluster pending/failure/conflict details. The held-create cross-manager test, changed-owner test and exact response assertion pass on PR #21 head `d5d529c7e231ae370d8d61675a953f3f9722a747`; Account 5's resolver/security review is PASS.
 - Completed operations retain detailed saved intent and issue-specific fields for up to 90 days after terminal completion. The PR #21 implementation conditionally compacts older records to a schema-version-3 tombstone containing only schema version, record type, operation hash, terminal status and completion timestamp. A branch regression proves that the compacted tombstone still prevents duplicate creation.
-- The 90-day detail period and tombstone lifetime require explicit project and data-owner approval. Account 5 has not issued a fresh independent verdict. The scheduled trigger still depends on integrating the original Forge manifest, and live Custom Entity Store compaction has not been verified.
+- The 90-day detail period and tombstone lifetime still require explicit project and data-owner approval. Backend unit tests cover cursor pagination, repeated-cursor rejection, the five-field schema-version-3 tombstone and replay after compaction. PR #34 now carries the draft daily scheduled trigger and retention index, but the manifest is missing `originatingAccountId`, the branch is not rebased/integrated, authenticated Forge lint was skipped, and live Custom Entity Store compaction and scheduled execution have not been verified.
 - Different clusters from the same valid snapshot may be approved in separate invocations.
 - The MVP accepts at most one approved cluster per invocation. The shared contract and frontend use the same one-cluster limit.
 - Active approval reservations use a five-minute logical lease.
