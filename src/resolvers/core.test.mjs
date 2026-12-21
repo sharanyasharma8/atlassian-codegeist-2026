@@ -51,9 +51,11 @@ function makeHarness(overrides = {}) {
   let currentTime = Date.parse("2026-12-20T12:00:00.000Z");
   const storeOverrides = overrides.__store ?? {};
   const failCreatedUpdate = overrides.__failCreatedUpdate;
+  const analysisOverride = overrides.__analysis;
   const adapterOverrides = { ...overrides };
   delete adapterOverrides.__store;
   delete adapterOverrides.__failCreatedUpdate;
+  delete adapterOverrides.__analysis;
 
   const store = {
     async get(key) {
@@ -172,18 +174,20 @@ function makeHarness(overrides = {}) {
     store,
     createId: () => "id-" + (++idSequence),
     now: () => currentTime,
-    analyze: () => ({
-      clusters: [structuredClone(cluster)],
-      developerSummaries: [{
-        accountId: "dev-1",
-        displayName: "Developer One",
-        relatedResolvedIssueKeys: ["ENG-10", "ENG-11"],
-        openAssignedIssueCount: 3,
-        overdueAssignedIssueCount: 1,
-        workloadAsOf: "2026-12-20"
-      }],
-      recommendations: [structuredClone(recommendation)]
-    })
+    analyze: () => analysisOverride
+      ? structuredClone(analysisOverride)
+      : ({
+        clusters: [structuredClone(cluster)],
+        developerSummaries: [{
+          accountId: "dev-1",
+          displayName: "Developer One",
+          relatedResolvedIssueKeys: ["ENG-10", "ENG-11"],
+          openAssignedIssueCount: 3,
+          overdueAssignedIssueCount: 1,
+          workloadAsOf: "2026-12-20"
+        }],
+        recommendations: [structuredClone(recommendation)]
+      })
   });
   return {
     handlers,
@@ -1064,4 +1068,89 @@ test("partial link recovery retries missing links without recreating the issue",
   assert.equal(linkCalls, 2);
   assert.deepEqual(recovered.created[0].linkedCustomerIssueKeys, ["SUP-1", "SUP-2"]);
   assert.equal(recovered.created[0].status, "completed");
+});
+
+test("approves different clusters sequentially from one analysis and does not recreate a completed cluster", async () => {
+  const secondCluster = {
+    ...structuredClone(cluster),
+    id: "cluster-def456",
+    title: "Inventory synchronization delay",
+    customerIssueKeys: ["SUP-3", "SUP-4"],
+    sharedTerms: ["inventory", "synchronization"],
+    clusterExplanation: "The customer reports share delayed inventory synchronization evidence."
+  };
+  const secondRecommendation = {
+    ...structuredClone(recommendation),
+    clusterId: secondCluster.id
+  };
+  let createCalls = 0;
+  const createdMarkers = [];
+  const { handlers } = makeHarness({
+    __analysis: {
+      clusters: [structuredClone(cluster), secondCluster],
+      developerSummaries: [{
+        accountId: "dev-1",
+        displayName: "Developer One",
+        relatedResolvedIssueKeys: ["ENG-10", "ENG-11"],
+        openAssignedIssueCount: 3,
+        overdueAssignedIssueCount: 1,
+        workloadAsOf: "2026-12-20"
+      }],
+      recommendations: [structuredClone(recommendation), secondRecommendation]
+    },
+    async createEngineeringIssue(input) {
+      createCalls += 1;
+      createdMarkers.push(input.idempotencyMarker);
+      const key = "ENG-" + (98 + createCalls);
+      return {
+        key,
+        issueUrl: "https://example.atlassian.net/browse/" + key,
+        idempotencyMarker: input.idempotencyMarker,
+        reused: false
+      };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues(input) {
+      return input.customerIssueKeys.map((customerIssueKey) => ({
+        customerIssueKey,
+        success: true
+      }));
+    }
+  });
+
+  const analysis = await handlers.getDashboardData(scope, context);
+  assert.equal(analysis.clusters.length, 2);
+  assert.equal(analysis.recommendations.length, 2);
+
+  const firstPayload = approvalPayload(analysis.analysisId);
+  const secondPayload = {
+    ...approvalPayload(analysis.analysisId),
+    approvedClusters: [{
+      clusterId: secondCluster.id,
+      assigneeAccountId: "dev-1",
+      summary: "Investigate inventory synchronization delays"
+    }]
+  };
+
+  const first = await handlers.approveRecommendations(firstPayload, context);
+  assert.deepEqual(first.created.map((item) => item.clusterId), [cluster.id]);
+  assert.equal(first.created[0].status, "completed");
+  assert.deepEqual(first.failures, []);
+  assert.deepEqual(first.pending, []);
+
+  const second = await handlers.approveRecommendations(secondPayload, context);
+  assert.deepEqual(second.created.map((item) => item.clusterId), [secondCluster.id]);
+  assert.equal(second.created[0].status, "completed");
+  assert.deepEqual(second.failures, []);
+  assert.deepEqual(second.pending, []);
+
+  const repeatedSecond = await handlers.approveRecommendations(secondPayload, context);
+  assert.equal(repeatedSecond.created.length, 1);
+  assert.equal(repeatedSecond.created[0].clusterId, secondCluster.id);
+  assert.equal(repeatedSecond.created[0].alreadyProcessed, true);
+  assert.equal(repeatedSecond.created[0].issueKey, "ENG-100");
+  assert.equal(createCalls, 2);
+  assert.equal(new Set(createdMarkers).size, 2);
 });
