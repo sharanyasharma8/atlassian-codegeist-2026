@@ -7,21 +7,21 @@ const HISTORICAL_WINDOW_DAYS = 365;
 const MAX_PROJECTS_PER_RUN = 4;
 const MAX_LINKED_CUSTOMER_ISSUES = 25;
 const MAX_ASSIGNABLE_USERS = 1000;
-const ISSUE_FIELDS = [
-  "project",
-  "summary",
-  "description",
-  "status",
-  "priority",
-  "assignee",
-  "labels",
-  "components",
-  "issuelinks",
-  "resolution",
-  "duedate",
-  "created",
-  "updated"
+const CUSTOMER_ISSUE_FIELDS = [
+  "project", "summary", "description", "status", "priority", "assignee",
+  "labels", "components", "issuelinks", "resolution", "duedate", "created", "updated"
 ];
+const ENGINEERING_ISSUE_FIELDS = [
+  "project", "summary", "description", "status", "priority", "assignee",
+  "labels", "components", "issuelinks", "resolution", "duedate", "created", "updated"
+];
+const HISTORICAL_ISSUE_FIELDS = [
+  "project", "summary", "description", "status", "priority", "assignee",
+  "labels", "components", "issuelinks", "resolution", "duedate", "created", "updated"
+];
+// Workload aggregation uses only assignee, status/resolution and due date.
+// Text and relationship fields are deliberately omitted from this query.
+const ACTIVE_WORK_ISSUE_FIELDS = ["assignee", "status", "resolution", "duedate"];
 const PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9_]{0,19}$/u;
 const ISSUE_KEY_PATTERN = /^[A-Z][A-Z0-9_]{0,19}-\d+$/u;
 
@@ -189,6 +189,34 @@ function addUniqueWarning(warnings, message) {
   if (message && !warnings.includes(message)) warnings.push(message);
 }
 
+function issueMaterialSignature(issue, rawIssue) {
+  const sortJson = (values) => values.sort((left, right) =>
+    JSON.stringify(left).localeCompare(JSON.stringify(right))
+  );
+  return JSON.stringify({
+    id: issue.id,
+    key: issue.key,
+    projectKey: issue.projectKey,
+    summary: issue.summary,
+    description: issue.description,
+    priority: issue.priority,
+    labels: [...issue.labels].sort(),
+    components: sortJson(issue.components.map((component) => ({
+      id: component.id,
+      name: component.name
+    }))),
+    issueLinks: sortJson((rawIssue.fields.issuelinks ?? []).map((link) => ({
+      type: link.type.name,
+      inwardIssueKey: link.inwardIssue?.key ?? null,
+      outwardIssueKey: link.outwardIssue?.key ?? null
+    }))),
+    statusCategoryKey: issue.statusCategoryKey,
+    resolution: issue.resolution,
+    assigneeAccountId: issue.assigneeAccountId,
+    dueDate: issue.dueDate
+  });
+}
+
 function normalizeChangelogTimestamp(value) {
   let date;
   if (typeof value === "number" && Number.isFinite(value)) {
@@ -205,15 +233,18 @@ function normalizeChangelogTimestamp(value) {
   return date && Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
-function validateIssueLinkSnapshot(issue, projectKey) {
+function validateIssueLinkSnapshot(issue, projectKey, { requireIssueLinks = true } = {}) {
   if (!issue || typeof issue !== "object" || Array.isArray(issue) ||
       issue.id == null || !String(issue.id).trim() ||
       typeof issue.key !== "string" || !ISSUE_KEY_PATTERN.test(issue.key)) {
     throw createJiraError(502, `Jira returned a malformed issue result for ${projectKey}.`);
   }
   const fields = issue.fields;
-  if (!fields || typeof fields !== "object" || Array.isArray(fields) ||
-      !Object.hasOwn(fields, "issuelinks") || !Array.isArray(fields.issuelinks)) {
+  if (!fields || typeof fields !== "object" || Array.isArray(fields)) {
+    throw createJiraError(502, `Jira returned malformed fields for ${issue.key}.`);
+  }
+  if (!requireIssueLinks) return;
+  if (!Object.hasOwn(fields, "issuelinks") || !Array.isArray(fields.issuelinks)) {
     throw createJiraError(502, `Jira did not return a verifiable issuelinks array for ${issue.key}.`);
   }
   for (const link of fields.issuelinks) {
@@ -227,6 +258,18 @@ function validateIssueLinkSnapshot(issue, projectKey) {
       throw createJiraError(502, `Jira returned malformed issue-link data for ${issue.key}.`);
     }
   }
+}
+
+function matchesEngineeringOutwardCustomerInward(link, engineeringKey, customerKey) {
+  const inwardKey = link.inwardIssue?.key;
+  const outwardKey = link.outwardIssue?.key;
+  if (typeof inwardKey === "string" && typeof outwardKey === "string") {
+    return outwardKey === engineeringKey && inwardKey === customerKey;
+  }
+  // Jira's issue-link preflight returns the linked counterpart relative to
+  // the queried engineering issue. An inward counterpart is therefore the
+  // requested engineering-outward/customer-inward direction.
+  return typeof inwardKey === "string" && inwardKey === customerKey && outwardKey == null;
 }
 
 function makeMarkerLabel(marker) {
@@ -351,7 +394,7 @@ export function createJiraAdapter(requestJira, options = {}) {
       const body = {
         jql,
         maxResults: PAGE_SIZE,
-        fields: ISSUE_FIELDS
+        fields: settings.fields ?? ENGINEERING_ISSUE_FIELDS
       };
       if (nextPageToken) body.nextPageToken = nextPageToken;
 
@@ -396,16 +439,49 @@ export function createJiraAdapter(requestJira, options = {}) {
     return { issues, truncated, pagesFetched };
   }
 
-  async function searchProjects(projectKeys, makeJql, allowedLinkedProjectKeys, warnings) {
+  async function searchProjects(
+    projectKeys,
+    makeJql,
+    allowedLinkedProjectKeys,
+    warnings,
+    fields,
+    { requireIssueLinks = true } = {}
+  ) {
     const issues = [];
     const failedProjectKeys = [];
     let truncated = false;
 
     for (const projectKey of projectKeys) {
       try {
-        const result = await searchIssues(makeJql(projectKey), { projectKey, warnings });
-        for (const issue of result.issues) validateIssueLinkSnapshot(issue, projectKey);
-        issues.push(...result.issues.map((issue) => normalizeIssue(issue, allowedLinkedProjectKeys)));
+        const result = await searchIssues(makeJql(projectKey), {
+          projectKey,
+          warnings,
+          fields
+        });
+        const normalizedByKey = new Map();
+        const conflictingIssueKeys = new Set();
+        for (const rawIssue of result.issues) {
+          validateIssueLinkSnapshot(rawIssue, projectKey, { requireIssueLinks });
+          const normalized = normalizeIssue(rawIssue, allowedLinkedProjectKeys);
+          const signature = issueMaterialSignature(normalized, rawIssue);
+          const previous = normalizedByKey.get(normalized.key);
+          if (!previous) {
+            if (!conflictingIssueKeys.has(normalized.key)) {
+              normalizedByKey.set(normalized.key, { issue: normalized, signature });
+            }
+            continue;
+          }
+          if (previous.signature !== signature) {
+            normalizedByKey.delete(normalized.key);
+            conflictingIssueKeys.add(normalized.key);
+            addUniqueWarning(
+              warnings,
+              `${projectKey}: Jira returned duplicate issue key ${normalized.key} with conflicting material fields across search pages. The conflicting issue was excluded and this source is incomplete.`
+            );
+          }
+        }
+        if (conflictingIssueKeys.size > 0) failedProjectKeys.push(projectKey);
+        issues.push(...[...normalizedByKey.values()].map(({ issue }) => issue));
         if (result.truncated) {
           truncated = true;
           addUniqueWarning(warnings, `${projectKey} reached the ${MAX_ISSUES_PER_PROJECT}-issue retrieval limit for one data source.`);
@@ -718,25 +794,30 @@ export function createJiraAdapter(requestJira, options = {}) {
       customerProjectKeys,
       (key) => `project = ${key} AND created >= -${lookbackDays}d ORDER BY created DESC`,
       engineeringScope,
-      warnings
+      warnings,
+      CUSTOMER_ISSUE_FIELDS
     );
     const engineering = await searchProjects(
       engineeringProjectKeys,
       (key) => `project = ${key} AND (resolution IS EMPTY OR resolved >= -${lookbackDays}d) ORDER BY updated DESC`,
       customerScope,
-      warnings
+      warnings,
+      ENGINEERING_ISSUE_FIELDS
     );
     const historical = await searchProjects(
       engineeringProjectKeys,
       (key) => `project = ${key} AND resolution IS NOT EMPTY AND resolved >= -${HISTORICAL_WINDOW_DAYS}d ORDER BY resolved DESC`,
       customerScope,
-      warnings
+      warnings,
+      HISTORICAL_ISSUE_FIELDS
     );
     const activeWork = await searchProjects(
       engineeringProjectKeys,
       (key) => `project = ${key} AND resolution IS EMPTY AND statusCategory != Done AND assignee IS NOT EMPTY ORDER BY updated DESC`,
       customerScope,
-      warnings
+      warnings,
+      ACTIVE_WORK_ISSUE_FIELDS,
+      { requireIssueLinks: false }
     );
 
     const historyResult = await fetchAssignmentHistory(historical.issues, warnings);
@@ -1030,11 +1111,16 @@ export function createJiraAdapter(requestJira, options = {}) {
 
         const inwardKey = link.inwardIssue?.key;
         const outwardKey = link.outwardIssue?.key;
+        const hasInwardIssue = link.inwardIssue != null;
+        const hasOutwardIssue = link.outwardIssue != null;
         const hasInwardKey = typeof inwardKey === "string" && ISSUE_KEY_PATTERN.test(inwardKey);
         const hasOutwardKey = typeof outwardKey === "string" && ISSUE_KEY_PATTERN.test(outwardKey);
 
-        // Jira returns the linked counterpart as inwardIssue OR outwardIssue.
-        return hasInwardKey === hasOutwardKey;
+        // Jira commonly returns only the linked counterpart, but accept a
+        // full two-endpoint representation so both ends can be checked.
+        return (!hasInwardIssue && !hasOutwardIssue) ||
+          (hasInwardIssue && !hasInwardKey) ||
+          (hasOutwardIssue && !hasOutwardKey);
       });
       if (malformedLink) {
         const error = createJiraError(
@@ -1080,11 +1166,10 @@ export function createJiraAdapter(requestJira, options = {}) {
     }
 
     for (const customerIssueKey of customerKeys) {
-      const alreadyLinked = existingLinks.some((link) => {
-        const linkedIssueKey = link.inwardIssue?.key ?? link.outwardIssue?.key;
-        return linkedIssueKey === customerIssueKey &&
-          link.type.name === selectedType.name;
-      });
+      const alreadyLinked = existingLinks.some((link) =>
+        link.type.name === selectedType.name &&
+        matchesEngineeringOutwardCustomerInward(link, engineeringKey, customerIssueKey)
+      );
       if (alreadyLinked) {
         results.push({ customerIssueKey, success: true, alreadyLinked: true });
         continue;
