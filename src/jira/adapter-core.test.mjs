@@ -131,6 +131,105 @@ test("fetchDashboardIssues reports project failures and retrieval caps as incomp
   assert.ok(result.coverage.warnings.some((warning) => warning.includes("Browse permission missing")));
 });
 
+test("fetchDashboardIssues records authentication and exhausted transport failures as incomplete coverage", async () => {
+  for (const failureKind of ["unauthorized", "network"]) {
+    let customerAttempts = 0;
+    const { adapter } = makeClient((path, options) => {
+      if (path.includes("/search/jql")) {
+        const jql = JSON.parse(options.body).jql;
+        if (jql.includes("project = SUP")) {
+          customerAttempts += 1;
+          if (failureKind === "unauthorized") return response(401, { errorMessages: ["Authentication is required"] });
+          throw new Error("Temporary connection failure");
+        }
+        return response(200, { issues: [] });
+      }
+      if (path.includes("multiProjectSearch")) return response(200, []);
+      throw new Error(`Unexpected path ${path}`);
+    });
+    const result = await adapter.fetchDashboardIssues({
+      customerProjectKeys: ["SUP"], engineeringProjectKeys: ["ENG"], targetProjectKey: "ENG", lookbackDays: 90
+    });
+    assert.equal(result.coverage.analysisComplete, false, failureKind);
+    assert.deepEqual(result.coverage.customer.failedProjectKeys, ["SUP"], failureKind);
+    assert.ok(result.coverage.warnings.some(warning => failureKind === "unauthorized"
+      ? /Authentication is required/u.test(warning) : /Temporary connection failure/u.test(warning)), failureKind);
+    assert.equal(customerAttempts, failureKind === "network" ? 2 : 1);
+  }
+});
+
+test("fetchDashboardIssues marks a failed continuation page as incomplete instead of returning partial success", async () => {
+  const { adapter, calls } = makeClient((path, options) => {
+    if (path.includes("/search/jql")) {
+      const body = JSON.parse(options.body);
+      if (body.jql.includes("project = SUP")) {
+        if (!body.nextPageToken) return response(200, { issues: [issue("1", "SUP-1")], nextPageToken: "page-2" });
+        return response(403, { errorMessages: ["Browse permission was revoked during pagination"] });
+      }
+      return response(200, { issues: [] });
+    }
+    if (path.includes("multiProjectSearch")) return response(200, []);
+    throw new Error(`Unexpected path ${path}`);
+  });
+  const result = await adapter.fetchDashboardIssues({
+    customerProjectKeys: ["SUP"], engineeringProjectKeys: ["ENG"], targetProjectKey: "ENG", lookbackDays: 90
+  });
+  assert.equal(result.coverage.analysisComplete, false);
+  assert.deepEqual(result.coverage.customer.failedProjectKeys, ["SUP"]);
+  assert.deepEqual(result.customerIssues, []);
+  assert.ok(result.coverage.warnings.some(warning => /revoked during pagination/u.test(warning)));
+  assert.equal(calls.filter(call => call.path.includes("/search/jql") &&
+    JSON.parse(call.options.body).jql.includes("project = SUP")).length, 2);
+});
+
+test("fetchDashboardIssues marks a repeated JQL continuation token as truncated", async () => {
+  const { adapter } = makeClient((path, options) => {
+    if (path.includes("/search/jql")) {
+      const body = JSON.parse(options.body);
+      if (body.jql.includes("project = SUP")) return response(200, {
+        issues: [issue(body.nextPageToken ? "2" : "1", body.nextPageToken ? "SUP-2" : "SUP-1")],
+        nextPageToken: "same-token"
+      });
+      return response(200, { issues: [] });
+    }
+    if (path.includes("multiProjectSearch")) return response(200, []);
+    throw new Error(`Unexpected path ${path}`);
+  });
+  const result = await adapter.fetchDashboardIssues({
+    customerProjectKeys: ["SUP"], engineeringProjectKeys: ["ENG"], targetProjectKey: "ENG", lookbackDays: 90
+  });
+  assert.equal(result.coverage.analysisComplete, false);
+  assert.equal(result.coverage.customer.truncated, true);
+  assert.equal(result.customerIssues.length, 2);
+  assert.ok(result.coverage.warnings.some(warning => /repeated a search pagination token/u.test(warning)));
+});
+
+test("fetchDashboardIssues treats missing or malformed source issue links as incomplete coverage", async () => {
+  const invalidIssues = [];
+  const missingLinks = issue("1", "SUP-1");
+  delete missingLinks.fields.issuelinks;
+  invalidIssues.push(missingLinks);
+  invalidIssues.push(issue("2", "SUP-2", { issuelinks: "not-an-array" }));
+  invalidIssues.push(issue("3", "SUP-3", { issuelinks: [{ type: { name: "Relates" } }] }));
+  for (const malformedIssue of invalidIssues) {
+    const { adapter } = makeClient((path, options) => {
+      if (path.includes("/search/jql")) {
+        const jql = JSON.parse(options.body).jql;
+        return jql.includes("project = SUP") ? response(200, { issues: [malformedIssue] }) : response(200, { issues: [] });
+      }
+      if (path.includes("multiProjectSearch")) return response(200, []);
+      throw new Error(`Unexpected path ${path}`);
+    });
+    const result = await adapter.fetchDashboardIssues({
+      customerProjectKeys: ["SUP"], engineeringProjectKeys: ["ENG"], targetProjectKey: "ENG", lookbackDays: 90
+    });
+    assert.equal(result.coverage.analysisComplete, false);
+    assert.deepEqual(result.coverage.customer.failedProjectKeys, ["SUP"]);
+    assert.deepEqual(result.customerIssues, []);
+    assert.ok(result.coverage.warnings.some(warning => /issuelinks|issue-link data/u.test(warning)));
+  }
+});
+
 test("assignment history includes only assignee field transitions and changed account IDs", async () => {
   const historical = issue("30", "ENG-30", {
     status: { statusCategory: { key: "done" } },
@@ -147,7 +246,7 @@ test("assignment history includes only assignee field transitions and changed ac
       issueChangeLogs: [{
         issueId: "30",
         changeHistories: [{
-          created: "2026-05-01T10:00:00.000+0000",
+          created: Math.floor(Date.parse("2026-05-01T10:00:00.000Z") / 1000),
           author: { accountId: "admin" },
           items: [
             { field: "assignee", from: null, to: "dev-a" },
@@ -175,12 +274,49 @@ test("assignment history includes only assignee field transitions and changed ac
   });
 
   assert.deepEqual(result.historicalIssues[0].assignedAccountIds, ["dev-a", "dev-b"]);
-  assert.equal(result.historicalIssues[0].assignmentHistory.length, 3);
+  assert.deepEqual(result.historicalIssues[0].assignmentHistory, [
+    { accountId: "dev-a", assignedAt: "2026-05-01T10:00:00.000Z" },
+    { accountId: "dev-a", assignedAt: "2026-05-04T10:00:00.000Z" },
+    { accountId: "dev-b", assignedAt: "2026-05-04T10:00:00.000Z" }
+  ]);
   assert.deepEqual(result.developers, [
     { accountId: "dev-a", displayName: "Developer A" },
     { accountId: "dev-b", displayName: "Developer B" }
   ]);
   assert.equal(result.coverage.history.truncated, false);
+});
+
+test("fetchDashboardIssues marks malformed bulk changelog records as incomplete", async () => {
+  const historical = issue("30", "ENG-30", { status: { statusCategory: { key: "done" } }, resolution: { name: "Done" } });
+  const { adapter } = makeClient((path, options) => {
+    if (path.includes("/search/jql")) return JSON.parse(options.body).jql.includes("resolution IS NOT EMPTY")
+      ? response(200, { issues: [historical] }) : response(200, { issues: [] });
+    if (path.includes("/changelog/bulkfetch")) return response(200, {
+      issueChangeLogs: [{ issueId: "30", changeHistories: "malformed" }]
+    });
+    if (path.includes("multiProjectSearch")) return response(200, []);
+    throw new Error(`Unexpected path ${path}`);
+  });
+  const result = await adapter.fetchDashboardIssues({
+    customerProjectKeys: ["SUP"], engineeringProjectKeys: ["ENG"], targetProjectKey: "ENG", lookbackDays: 90
+  });
+  assert.equal(result.coverage.analysisComplete, false);
+  assert.equal(result.coverage.history.truncated, true);
+  assert.ok(result.coverage.history.warnings.some(warning => /malformed changelog history/u.test(warning)));
+});
+
+test("fetchDashboardIssues treats malformed assignable-user responses as incomplete history coverage", async () => {
+  const { adapter } = makeClient(path => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    if (path.includes("multiProjectSearch")) return response(200, { values: [] });
+    throw new Error(`Unexpected path ${path}`);
+  });
+  const result = await adapter.fetchDashboardIssues({
+    customerProjectKeys: ["SUP"], engineeringProjectKeys: ["ENG"], targetProjectKey: "ENG", lookbackDays: 90
+  });
+  assert.equal(result.coverage.analysisComplete, false);
+  assert.equal(result.coverage.history.truncated, true);
+  assert.ok(result.coverage.history.warnings.some(warning => /assignable-user search returned an invalid response/u.test(warning)));
 });
 
 test("listProjects and assignable-user lookup use current-user search resources", async () => {
@@ -351,9 +487,64 @@ test("createEngineeringIssue marks a lost create response as an unknown outcome"
     (error) => {
       assert.equal(error.code, "jira_network_error");
       assert.equal(error.outcomeUnknown, true);
+      assert.equal(error.reconciliationRequired, false);
       return true;
     }
   );
+});
+
+test("createEngineeringIssue marks a Jira 5xx create response for reconciliation", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    if (path === "/rest/api/3/issue") {
+      return response(500, { errorMessages: ["Jira gateway failed after accepting the request."] });
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  await assert.rejects(
+    adapter.createEngineeringIssue({
+      projectKey: "ENG",
+      issueTypeId: "10020",
+      summary: "Investigate recurring issue",
+      description: { type: "doc", version: 1, content: [] },
+      idempotencyMarker: "cluster-123"
+    }),
+    (error) => {
+      assert.equal(error.outcomeUnknown, true);
+      assert.equal(error.reconciliationRequired, false);
+      assert.equal(error.status, 500);
+      return true;
+    }
+  );
+  assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 1);
+});
+
+test("createEngineeringIssue marks a Jira 408 timeout for reconciliation without retrying", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    if (path === "/rest/api/3/issue") {
+      return response(408, { errorMessages: ["Jira gateway timed out."] });
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  await assert.rejects(
+    adapter.createEngineeringIssue({
+      projectKey: "ENG",
+      issueTypeId: "10020",
+      summary: "Investigate recurring issue",
+      description: { type: "doc", version: 1, content: [] },
+      idempotencyMarker: "cluster-123"
+    }),
+    (error) => {
+      assert.equal(error.status, 408);
+      assert.equal(error.outcomeUnknown, true);
+      assert.equal(error.reconciliationRequired, false);
+      return true;
+    }
+  );
+  assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 1);
 });
 
 test("createEngineeringIssue does not mark a failed preflight marker search as an unknown create", async () => {
@@ -371,7 +562,9 @@ test("createEngineeringIssue does not mark a failed preflight marker search as a
       idempotencyMarker: "cluster-123"
     }),
     (error) => {
+      assert.equal(error.code, "jira_permission_denied");
       assert.notEqual(error.outcomeUnknown, true);
+      assert.notEqual(error.reconciliationRequired, true);
       return true;
     }
   );
@@ -496,7 +689,13 @@ test("multiple issues with the same idempotency marker stop duplicate creation",
     description: { type: "doc", version: 1, content: [] },
     assigneeAccountId: "dev-a",
     idempotencyMarker: "cluster-123"
-  }), /More than one Jira issue carries the idempotency marker/u);
+  }), (error) => {
+    assert.equal(error.code, "jira_duplicate_marker");
+    assert.equal(error.reconciliationRequired, true);
+    assert.notEqual(error.outcomeUnknown, true);
+    assert.match(error.message, /Manual duplicate reconciliation is required/u);
+    return true;
+  });
 
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 0);
 });
