@@ -14,7 +14,7 @@ The three adapter P2 findings were identified on the temporary candidate. The la
 
 PR #34 is draft at latest head `3e1b5aad4fd786bed34330de29ac5af07e417358`. Its successful [platform workflow run 50786240549](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50786240549) passed structural manifest validation and 105/105 application tests. Authenticated Forge CLI lint and enforcement were skipped because `FORGE_EMAIL` and `FORGE_API_TOKEN` were not configured. This is not authenticated Forge lint.
 
-PR #23 latest head `5b1f071f04c0b58025e184566b43c4a5eb085d79` passed 108/108 application tests and 9/9 contract tests. It includes frontend rendering for a minimal redacted replay response, but backend authorization remains unimplemented in PR #21.
+PR #23 latest head `b420d590279d9f5d9e8b23a63b02530491577fac` passed 110/110 application tests and 9/9 contract tests. Its latest workflow ran JSX bundling, frontend ESLint and all three frontend regression suites. An intermediate duplicate-declaration build failure was fixed before this head. It includes frontend rendering for a minimal redacted replay response, but backend authorization remains unimplemented in PR #21.
 
 No authenticated Forge lint, deployment, external sharing, verified production installation link, independent Jira installation, live Jira reads/writes/security/recovery acceptance or public demo video has been verified. The original registered Forge scaffold and its real manifest/package files still need integration.
 
