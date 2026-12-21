@@ -23,8 +23,8 @@ The manager wants to understand the findings and distribute uncovered problem cl
 | 0:55–1:35 | Show recurring clusters and their explanations | Actual text analysis |
 | 1:35–2:05 | Compare one confirmed link, one possible match and one no-match cluster | Correct evidence classification |
 | 2:05–2:45 | Open developer history and current assigned-work indicators | Transparent assignment evidence |
-| 2:45–3:20 | Review recommended owners across uncovered clusters and change one owner | Allocation and manager control |
-| 3:20–3:55 | Preview the execution pack and approve the write | No write before confirmation |
+| 2:45–3:20 | Review recommended owners across uncovered clusters, change one owner and select a single cluster for approval | Allocation and manager control |
+| 3:20–3:55 | Preview the execution pack and approve one cluster | No write before confirmation |
 | 3:55–4:20 | Open the created Jira issue and show customer issue links | End-to-end completion |
 | 4:20–4:30 | State the limitations and close | Honest product positioning |
 
@@ -60,7 +60,7 @@ I can change the suggested owner before creating any work.
 
 Here is the issue preview. It includes the problem summary, supporting customer issue keys, relationship findings and developer evidence.
 
-No Jira write has happened yet. I will approve this assignment now.
+No Jira write has happened yet. I will approve this one cluster now. Other clusters can be submitted in separate approval requests.
 
 ### Result
 
