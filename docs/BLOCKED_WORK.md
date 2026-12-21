@@ -181,7 +181,7 @@ See [the submission checklist](SUBMISSION_CHECKLIST.md), [judge setup](JUDGE_SET
 ## Integration order
 
 1. Fix the P1 completed-approval replay authorization on PR #21, add the cross-manager 403 regression, and rerun Application and Shared contract workflows on the new exact head.
-2. Rebase PR #28 onto that cleared PR #21 head, preserve its five-file adapter delta and actual-adapter integration regressions, address both P2 findings, and rerun both workflows on the new exact head.
+2. Rebase PR #28 onto that cleared PR #21 head, preserve its five-file adapter delta and actual-adapter integration regressions, address the three adapter P2 findings, and rerun both workflows on the new exact head. Resolve the PR #21 completed-record retention P2 with a tombstone design and product/data-owner decision.
 3. Rebase PR #23 onto the integrated backend and adapter main, then integrate its frontend validation and result/recovery UI. PR #23 includes PR #20, so do not integrate PR #20 separately.
 4. Integrate PR #32's consolidated documentation and common CI workflow. PR #22 is superseded by PR #32 and should be closed only after PR #32 is accepted.
 5. Run the final combined workflow on main and obtain Account 5's final QA verdict for that exact candidate.
