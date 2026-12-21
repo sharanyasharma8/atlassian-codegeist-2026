@@ -286,6 +286,127 @@ test("assignment history includes only assignee field transitions and changed ac
   assert.equal(result.coverage.history.truncated, false);
 });
 
+test("assignment history follows bulkfetch nextPageToken and includes transitions from later pages", async () => {
+  const historical = issue("31", "ENG-31", {
+    status: { statusCategory: { key: "done" } },
+    resolution: { name: "Done" }
+  });
+  const bulkFetchBodies = [];
+  const { adapter } = makeClient((path, options) => {
+    if (path.includes("/search/jql")) {
+      const jql = JSON.parse(options.body).jql;
+      return jql.includes("resolution IS NOT EMPTY")
+        ? response(200, { issues: [historical] })
+        : response(200, { issues: [] });
+    }
+    if (path.includes("/changelog/bulkfetch")) {
+      const body = JSON.parse(options.body);
+      bulkFetchBodies.push(body);
+      if (!body.nextPageToken) {
+        return response(200, {
+          issueChangeLogs: [{
+            issueId: "31",
+            changeHistories: [{
+              created: "2026-05-01T10:00:00.000Z",
+              items: [{ field: "assignee", from: null, to: "dev-a" }]
+            }]
+          }],
+          nextPageToken: "history-page-2"
+        });
+      }
+      if (body.nextPageToken === "history-page-2") {
+        return response(200, {
+          issueChangeLogs: [{
+            issueId: "31",
+            changeHistories: [{
+              created: "2026-05-04T10:00:00.000Z",
+              items: [{ field: "assignee", from: "dev-a", to: "dev-b" }]
+            }]
+          }]
+        });
+      }
+      throw new Error(`Unexpected changelog token ${body.nextPageToken}`);
+    }
+    if (path.includes("multiProjectSearch")) {
+      return response(200, [
+        { accountId: "dev-a", displayName: "Developer A", active: true },
+        { accountId: "dev-b", displayName: "Developer B", active: true }
+      ]);
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.fetchDashboardIssues({
+    customerProjectKeys: ["SUP"],
+    engineeringProjectKeys: ["ENG"],
+    targetProjectKey: "ENG",
+    lookbackDays: 90
+  });
+
+  assert.equal(bulkFetchBodies.length, 2);
+  assert.equal(bulkFetchBodies[0].nextPageToken, undefined);
+  assert.equal(bulkFetchBodies[1].nextPageToken, "history-page-2");
+  assert.deepEqual(result.historicalIssues[0].assignmentHistory, [
+    { accountId: "dev-a", assignedAt: "2026-05-01T10:00:00.000Z" },
+    { accountId: "dev-a", assignedAt: "2026-05-04T10:00:00.000Z" },
+    { accountId: "dev-b", assignedAt: "2026-05-04T10:00:00.000Z" }
+  ]);
+  assert.deepEqual(result.historicalIssues[0].assignedAccountIds, ["dev-a", "dev-b"]);
+  assert.equal(result.coverage.history.truncated, false);
+  assert.equal(result.coverage.analysisComplete, true);
+});
+
+test("assignment history stops on a repeated bulkfetch token and marks history incomplete", async () => {
+  const historical = issue("32", "ENG-32", {
+    status: { statusCategory: { key: "done" } },
+    resolution: { name: "Done" }
+  });
+  const bulkFetchBodies = [];
+  const repeatedPage = {
+    issueChangeLogs: [{
+      issueId: "32",
+      changeHistories: [{
+        created: "2026-05-06T10:00:00.000Z",
+        items: [{ field: "assignee", from: null, to: "dev-a" }]
+      }]
+    }],
+    nextPageToken: "repeat-history-token"
+  };
+  const { adapter } = makeClient((path, options) => {
+    if (path.includes("/search/jql")) {
+      const jql = JSON.parse(options.body).jql;
+      return jql.includes("resolution IS NOT EMPTY")
+        ? response(200, { issues: [historical] })
+        : response(200, { issues: [] });
+    }
+    if (path.includes("/changelog/bulkfetch")) {
+      bulkFetchBodies.push(JSON.parse(options.body));
+      return response(200, repeatedPage);
+    }
+    if (path.includes("multiProjectSearch")) return response(200, []);
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.fetchDashboardIssues({
+    customerProjectKeys: ["SUP"],
+    engineeringProjectKeys: ["ENG"],
+    targetProjectKey: "ENG",
+    lookbackDays: 90
+  });
+
+  assert.equal(bulkFetchBodies.length, 2, "repeated tokens must stop pagination instead of looping");
+  assert.equal(bulkFetchBodies[0].nextPageToken, undefined);
+  assert.equal(bulkFetchBodies[1].nextPageToken, "repeat-history-token");
+  assert.equal(result.coverage.history.truncated, true);
+  assert.equal(result.coverage.analysisComplete, false);
+  assert.ok(result.coverage.history.warnings.some(
+    warning => /repeated a changelog pagination token/u.test(warning)
+  ));
+  assert.deepEqual(result.historicalIssues[0].assignmentHistory, [
+    { accountId: "dev-a", assignedAt: "2026-05-06T10:00:00.000Z" }
+  ], "duplicate page content should not duplicate assignment events");
+});
+
 test("fetchDashboardIssues marks malformed bulk changelog records as incomplete", async () => {
   const historical = issue("30", "ENG-30", { status: { statusCategory: { key: "done" } }, resolution: { name: "Done" } });
   const { adapter } = makeClient((path, options) => {

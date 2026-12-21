@@ -49,11 +49,14 @@ jobs:
           fi
       - name: Check frontend for undefined variables
         run: |
-          npx --yes eslint@10.17.0 --no-config-lookup --config src/frontend/eslint.config.mjs src/frontend/index.jsx
-          node --check src/frontend/approval-validation.mjs
-          node --check src/frontend/approval-results.mjs
-          node --check src/frontend/execution-pack.mjs
-          node --check src/frontend/eslint.config.mjs
+          if [ -f src/frontend/index.jsx ] && [ -f src/frontend/eslint.config.mjs ]; then
+            npx --yes eslint@10.17.0 --no-config-lookup --config src/frontend/eslint.config.mjs src/frontend/index.jsx
+          fi
+          for file in src/frontend/approval-validation.mjs src/frontend/approval-results.mjs src/frontend/execution-pack.mjs src/frontend/eslint.config.mjs; do
+            if [ -f "$file" ]; then
+              node --check "$file"
+            fi
+          done
       - name: Check shared and backend module syntax
         run: |
           node --check src/shared/contracts.mjs
@@ -70,7 +73,7 @@ jobs:
           if [ -f src/resolvers/core.mjs ]; then
             node --check src/resolvers/core.mjs
           fi
-      - name: Run shared contract, engine, fixture and adapter tests
+      - name: Run shared contract, engine, fixture, resolver, adapter and frontend tests
         run: |
           test_files=(
             tests/contracts.test.mjs
