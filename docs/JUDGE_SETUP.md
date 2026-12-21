@@ -4,19 +4,17 @@
 
 **Current status: FAIL / NOT READY.**
 
-Account 5's final verdict on temporary integrated candidate 407aab5e85d92404c98f6201872aa07f8748e541 remains FAIL. That candidate passed 150/150 automated tests but used older branch snapshots and did not clear security, adapter or platform findings.
+Branch-level security and privacy reviews have advanced, but the application stack is not integrated and no judge installation is available.
 
-PR #21 head e473f9093499dc9fbf11b01abafcbe17e32b090b now passes 109/109 application tests and 9/9 contract tests for resolver-side completed-replay visibility and 90-day tombstone logic. Account 5 has not issued a fresh independent verdict. The real adapter method checkEngineeringIssueVisibility({ issueKey }) is absent from PR #28, and the new no-issue-key pre-creation reservation privacy scenario is under investigation pending Account 2 reproduction/correction.
+- **Backend PR #21** is frozen at `d5d529c7e231ae370d8d61675a953f3f9722a747`. Exact-head CI passed **115/115 application** and **9/9 contract tests** ([50792512683](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50792512683), [50792512665](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50792512665)). Account 5's independent resolver/security review is **PASS**, not final release sign-off. The no-key cross-manager reservation path now uses immutable `originatingAccountId`; existing issue details are returned only after a strict current-user visibility check.
+- **Adapter PR #28** is at `686e2694c30672fa7a31dc7240ceb11b77a563c0`. Exact-head CI passed **125/125 application** and **9/9 contract tests** ([50791667324](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50791667324), [50791667199](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50791667199)). Account 5 marked the visibility API and duplicate-page, active-work field and asymmetric `Blocks` regressions **PASS**. The real adapter-to-resolver visibility-denial regression remains outstanding, and PR #28 has not been rebased onto the final backend head.
+- **Frontend PR #23** at `b420d590279d9f5d9e8b23a63b02530491577fac` passed **110/110 application** and **9/9 contract tests** ([50788489433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788489433), [50788489487](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788489487)). JSX bundling, ESLint and all three frontend suites passed. Account 4 confirmed the no-key redaction contract and Account 5's frontend privacy review is **PASS**. PR #23 remains draft.
+- **Platform PR #34** at `aedcbbeeba81c3cc99760c57385ff0a69c7043d4` passed structural validation and **108 application tests** in [run 50791364306](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50791364306). Locked `npm ci` passed. Authenticated Forge CLI lint was skipped because the required secrets were unavailable. Its draft manifest is missing `originatingAccountId: string` on `efo-approval` and remains based on an older backend head.
+- **PR #32** remains the preferred documentation and common-workflow path. Its current docs-only head `dc73ab46fc6a182bf7c8695f832fc680430a2ff2` passed **74/74** in [run 50793592402](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50793592402). The JSX bundle passed. The integrated-release preflight was skipped on this pull-request event; the frontend lint configuration and three frontend helper/test pairs were absent, so lint and frontend suites did not run.
 
-PR #28 head d5bcc289d2480d2fd789bd565203023e29c8185c passes 118/118 application and 9/9 contract tests. Its adapter implementation is present, but required overlapping-page and active-work request-field regressions are missing. The reverse-direction test uses symmetric Relates, not an asymmetric link type. Account 5's adapter QA coverage is therefore incomplete, and the branch must be rebased onto the current backend.
+The historical Account 5 **FAIL** verdict on candidate `407aab5e85d92404c98f6201872aa07f8748e541` remains valid for that exact older candidate only. Its 150/150 run does not represent the current branch heads. No current combined candidate has passed strict integrated-release validation.
 
-PR #23 head b420d590279d9f5d9e8b23a63b02530491577fac passes 110/110 application and 9/9 contract tests, including JSX, frontend ESLint and all three frontend suites. These are branch-local results, not final integrated verification.
-
-PR #34 remains draft at head 3e1b5aad4fd786bed34330de29ac5af07e417358. Its successful [platform workflow run 50786240549](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50786240549) passed structural manifest validation and 105/105 application tests, but authenticated Forge CLI lint and enforcement were skipped because FORGE_EMAIL and FORGE_API_TOKEN were not configured. No authenticated lint or deployment is verified.
-
-PR #32 docs-only head 707e8a32c68ad4191aaa31369d1c5432378d9ba3 passed 74/74 tests in [run 50792919244](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50792919244). The existing frontend entry passed the JSX bundle check, but the ESLint config, three helper modules and three frontend regression files were absent. ESLint and frontend suites did not run. Strict integrated-release mode is present but has not yet been executed on an integrated candidate.
-
-No live Jira acceptance, Forge authenticated lint, deployment, installation, public demo video or verified judge installation link has been completed. The project is not judge-ready.
+PR #34's branch contains the root Forge manifest and package files, but they are not integrated into main. The manifest still needs `originatingAccountId`. No authenticated Forge lint, deployment, index activation, app installation, live Jira acceptance, public demo video or verified judge installation link is complete.
 
 ## What a judge needs
 
@@ -34,9 +32,9 @@ The repository fixtures are examples for preparing the Jira site. They are not i
 
 These steps must be completed by the app owner using the original registered Forge app:
 
-1. Recover the original generated Forge project. Preserve its actual app ID, modules, package versions and lockfile.
-2. Integrate the current frontend, resolver, Jira adapter and storage changes into that project.
-3. Confirm the root `manifest.yml` uses the intended Jira global page and resolver wiring, the supported Node.js runtime, the Jira permission scopes required by the code, and the `efo-approval` Custom Entity Store with its `storage:app` scope.
+1. Review the restored Forge project files on draft PR #34. Preserve the registered app ID, runtime, modules, permissions and committed package lockfile. Do not create or register a replacement app.
+2. Rebase and integrate the current backend, adapter and frontend stack before treating the PR #34 scaffold as the release source.
+3. Confirm the root `manifest.yml` has the Jira global page and resolver wiring, the supported Node.js runtime, the required Jira scopes, and the `efo-approval` Custom Entity Store. Add the missing `originatingAccountId: string` attribute before integration. Keep the existing `recordType`, `operationHash`, retention index and `storage:app` scope.
 4. Run Forge manifest validation and lint with the Forge CLI. Deploy the verified build to the production environment.
 5. In the Atlassian Developer Console, open the registered app and select **Distribution**.
 6. Under **Distribution controls**, select **Edit**. Choose **Sharing** for an installation by judges outside the app owner's organisation. Choose **Sharing within organization** only when every installing administrator belongs to an organisation of the app owner.
@@ -58,7 +56,7 @@ The source code currently uses these permission categories:
 | `write:jira-work` | Create engineering issues, assign issues and create customer issue links |
 | `storage:app` | Access Forge app storage used by approval reservations |
 
-These are the expected scopes from the current source imports and API operations. The generated production manifest is not in this repository, so the final scope declaration must be checked against the recovered manifest and deployed app permission screen before installation.
+These are the expected scopes from the current source imports and API operations. PR #34's draft manifest declares these scopes, but the PR is not integrated and no deployed app permission screen has been verified. Confirm the final scopes against the integrated manifest and the installation permission screen.
 
 The installer must be a Jira site administrator to install the shared app. The person running analysis must have **Browse Projects** permission in each selected project and must be able to see the relevant issues under issue-level security. The person approving an engineering issue must also have:
 
@@ -136,13 +134,17 @@ The resolver and adapter unit tests cover controlled versions of these cases. Th
 
 ## Acceptance status
 
-The project remains **FAIL / NOT READY**. The 150/150 result belongs to temporary candidate 407aab5, not main and not the current feature heads. Account 5 has not issued a fresh verdict on PR #21's replay/retention changes or a re-review of PR #28's adapter coverage.
+The project remains **FAIL / NOT READY**.
 
-The pre-creation reservation privacy scenario remains under investigation. The resolver visibility method is stub-tested on PR #21, but the real adapter method is missing from PR #28. The three adapter P2 implementations are present, while the required duplicate-page and active-work assertions and asymmetric direction regression are incomplete.
+The latest branch-level reviews report the backend resolver/security logic as PASS, the adapter visibility API and all three adapter P2 regression areas as PASS, and the frontend redaction presentation as PASS. These reviews apply to separate branch heads. The real adapter-to-resolver visibility-denial test remains outstanding, PR #28 is still based on an old backend commit, and PR #34 must be rebased and add `originatingAccountId` to its manifest.
 
-The docs-only PR #32 run did not include frontend code or suites. The new strict integrated-release mode must be run on the exact integrated candidate and execute JSX, ESLint, all three frontend suites, contracts, engine, fixtures, resolver and adapter with no missing files.
+PR #32's docs-only run passed 74/74 but did not execute integrated-release mode. Its JSX bundle passed; its strict preflight was skipped on the pull-request event; frontend ESLint and all three frontend suites were absent and did not run. A valid combined candidate containing the latest backend, rebased adapter, frontend and corrected manifest does not yet exist. The historical 150/150 **FAIL** verdict applies only to old candidate `407aab5`.
 
-Authenticated Forge CLI lint, deployment, external sharing, installation link, independent Jira installation, live reads/writes, issue-security replay, storage and recovery acceptance remain unverified. Do not publish the app as ready for judges until these gates are closed and Account 5 approves the exact integrated head.
+The next validation must be a manual `workflow_dispatch` of Application module tests with `validation_mode=integrated-release` against the exact combined candidate. Record its SHA, workflow run, test count and skipped-step list. A normal PR run or separate branch totals are not substitutes.
+
+Authenticated Forge CLI lint, deployment, external sharing, installation link, independent Jira installation, live reads/writes, issue-security replay, Custom Entity Store retention and recovery acceptance remain unverified. Do not publish the app as ready for judges until those gates are closed and Account 5 reviews the exact final integrated candidate.
+
+
 
 ## References
 
