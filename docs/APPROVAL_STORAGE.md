@@ -14,14 +14,46 @@ app:
     entities:
       - name: efo-approval
         attributes:
+          schemaVersion:
+            type: integer
+          cloudId:
+            type: string
+          clusterId:
+            type: string
+          analysisId:
+            type: string
+          targetProjectKey:
+            type: string
           status:
             type: string
+          reservationToken:
+            type: string
+          reservedByAccountId:
+            type: string
           leaseExpiresAt:
-            type: integer
+            type: float
+          createdAt:
+            type: string
+          updatedAt:
+            type: string
+          completedAt:
+            type: string
+          issueKey:
+            type: string
+          issueUrl:
+            type: string
+          intent:
+            type: any
+          creation:
+            type: any
+          assignment:
+            type: any
+          links:
+            type: any
+          lastError:
+            type: string
         indexes:
-          - name: leaseExpiresAt
-            range:
-              - leaseExpiresAt
+          - leaseExpiresAt
 ```
 
 The exact attribute and index declaration must be checked against the latest source and Forge manifest validation during scaffold integration. The existing manifest must also declare the `storage:app` scope required by `@forge/kvs`. Do not create a new app ID or replace the generated manifest to apply this excerpt.
