@@ -7,6 +7,14 @@ on:
         description: "Jira Cloud site (hostname or https URL, e.g. example.atlassian.net)"
         required: true
         type: string
+      installation_action:
+        description: "Install for the first time or upgrade an existing development installation"
+        required: true
+        type: choice
+        options:
+          - install
+          - upgrade
+        default: install
 
 permissions:
   contents: read
@@ -26,6 +34,7 @@ jobs:
           FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
           FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
           RAW_JIRA_SITE: ${{ inputs.jira_site }}
+          INSTALLATION_ACTION: ${{ inputs.installation_action }}
         shell: bash
         run: |
           if [ -z "$FORGE_EMAIL" ] || [ -z "$FORGE_API_TOKEN" ]; then
@@ -58,15 +67,25 @@ jobs:
           npx --yes @forge/cli@16.2.0 settings set usage-analytics false
           npx --yes @forge/cli@16.2.0 lint --non-interactive
           npx --yes @forge/cli@16.2.0 deploy --non-interactive --environment development
-      - name: Install or update the app on the selected Jira site
+      - name: Install or upgrade the app on the selected Jira site
         env:
           FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
           FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
           FORGE_NON_INTERACTIVE: "on"
           JIRA_SITE: ${{ steps.inputs.outputs.jira_site }}
+          INSTALLATION_ACTION: ${{ inputs.installation_action }}
         run: |
-          npx --yes @forge/cli@16.2.0 install \
-            --non-interactive \
-            --site "$JIRA_SITE" \
-            --product jira \
-            --environment development
+          if [ "$INSTALLATION_ACTION" = "upgrade" ]; then
+            npx --yes @forge/cli@16.2.0 install \
+              --non-interactive \
+              --upgrade all \
+              --site "$JIRA_SITE" \
+              --product jira \
+              --environment development
+          else
+            npx --yes @forge/cli@16.2.0 install \
+              --non-interactive \
+              --site "$JIRA_SITE" \
+              --product jira \
+              --environment development
+          fi
