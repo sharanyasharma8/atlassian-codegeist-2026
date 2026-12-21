@@ -80,7 +80,7 @@ modules:
       timeoutSeconds: 900
 ```
 
-The root `manifest.yml` is now integrated on `main` by PR #34 merge `c2ca230100d20c3764d8c9af7702e07b717b85c5`. Exact-head Forge platform runs [50817848598](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817848598) and [50817858950](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817858950) passed structural manifest validation and 140/140 tests each. Authenticated Forge CLI lint, deployment, live index activation and scheduled execution remain unverified.
+The root `manifest.yml`, Forge entry point and storage declarations are integrated on current `main` `${mainSha}` through merged PR #34 and the later integrated PR #32/#23 work. PR #23's exact-head Forge platform run [50830610054](${platform}) passed 140/140 and structural manifest validation. Authenticated Forge CLI lint, authorized deployment, observation of both indexes in ACTIVE state, hosted transaction/persistence checks and scheduled execution remain unverified.
 
 ## Reservation and recovery
 
@@ -317,9 +317,13 @@ Use synthetic clusters, synthetic Jira issues and two dedicated non-production t
 
 ### Hosted storage acceptance boundary
 
-**Integrated platform evidence:** PR #34 merged to `main` at `c2ca230100d20c3764d8c9af7702e07b717b85c5` from exact head `8c44ef2393f782d7ff38a704a6a437939435bea7`. Account 5 recorded an exact-head source-review PASS in [comment 6442439627](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/34#issuecomment-6442439627). Its two Forge platform runs [50817848598](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817848598) and [50817858950](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817858950) each passed 140/140 and structural manifest validation. Authenticated Forge CLI lint was skipped; no hosted index activation, deployment or live Custom Entity Store acceptance is claimed.
+**Integrated-source evidence:** PRs #21, #28, #34, #32 and #23 are merged. Current main is `0ff10f8e40983577faaabc104d51749fdb573457`. PR #23 was merged from exact head `a66aa5aca3c44b3502326bb37f415339f60e79d7` after Account 5's exact-head source/security **PASS** ([review](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/23#pullrequestreview-6443841173)). Its strict PR-head integrated-release run [50831283165](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50831283165) passed 176/176; the post-merge main Application run [50841256170](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50841256170) passed 176/176 as a normal Application workflow. Neither run establishes hosted storage acceptance.
 
+The two declared Custom Entity Store indexes are `leaseExpiresAt` and `by-schema-status-completed-at`. Their declarations and structural manifest validation do not prove their deployed state. Both indexes must be observed in **ACTIVE** state on the explicitly authorized non-production deployment.
 
 **Mocks and unit tests do not establish actual Custom Entity Store transaction or persistence behavior.** They cannot prove that `originatingAccountId` survives a real write/read cycle, that `FAIL_IF_EXISTS` and conditional transactions serialize hosted concurrent invocations, that a stale reservation token is rejected by the hosted store, or that real index pagination and scheduled compaction operate as expected.
 
-A hosted acceptance pass requires an installed non-production Forge app, the real Custom Entity Store entity and indexes, actual Jira test users, controlled synthetic records, and retained evidence from an authorized storage harness and invocation logs. Until those checks are completed, mark hosted storage acceptance as **not verified** even when all resolver/module tests pass. No diagnostic endpoint or deployment is introduced by this matrix.
+A hosted acceptance pass requires an installed non-production Forge app, the real Custom Entity Store entity and both active indexes, actual Jira test users, controlled synthetic records, and retained evidence from an authorized storage harness and invocation logs. It also requires a real scheduled retention-trigger invocation and verification of the persisted 90-day tombstone. Explicit project/data-owner approval for the 90-day detailed-record retention policy is a separate gate and is not recorded.
+
+Until those checks are completed, mark hosted storage acceptance as **not verified** even when all resolver/module tests pass. No diagnostic endpoint or deployment is introduced by this matrix.
+
