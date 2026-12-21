@@ -1,73 +1,107 @@
-# Blocked work register
+# Release blockers and integration register
 
 **Status date:** December 21, 2026
 
-This register tracks the remaining source integration, live verification, performance and submission work. Repository implementation, documentation and CI review can proceed independently of these items.
+**Release status:** Not ready for judge installation or final submission.
 
-## Completed repository work
+This register separates repository implementation, branch CI, independent QA, Forge deployment, live Jira acceptance and Devpost deliverables. Passing one level does not prove the next level.
 
-- Backend approval reservation, saved-intent conflict detection, stage recovery and retry-safe creation state are implemented in PR #21.
-- Frontend approval validation and duplicate-click protection are implemented in PR #20.
-- Approval-result mapping, reconciliation rendering and execution-pack owner-attribution regression tests are implemented in PR #23.
-- Jira adapter hardening and the bounded request-count audit are in PR #28, stacked on PR #21. PR #28 supersedes PR #24.
-- Judge setup, acceptance and submission documentation is maintained in PR #22.
-- Current branch CI results:
-  - PR #20 application tests: 77/77.
-  - PR #21 application tests: 99/99; shared contract tests: 9/9.
-  - PR #23 current head `68c0e91011c7b4128c0c7c11d707f97d4c57d38c`: application tests passed 104/104 (run 50664035356); shared contract tests passed 9/9 (run 50664035365).
-  - PR #28 current head: application tests passed 103/103; shared contract tests passed 9/9.
+## Accepted main baseline
 
-These branch-specific test counts must not be added together. The accepted main baseline remains 74 passing tests until the final integrated workflow passes on main.
+- Current `main`: `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5`.
+- Latest accepted-main application run: [50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752), **74/74 tests passed, 0 failed**.
+- This is the accepted main baseline, including PR #25's fixture analysis against independent ground truth. It does not include the open approval and UI result changes.
+- PR #22's docs-only head also passed its path-triggered application workflow at [50771004379](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771004379), **74/74**. That run still tests the 74-test application tree from its base; it is not a combined feature-branch integration run.
 
-## Original Forge scaffold required
+## Current feature pull requests
 
-The Forge app is registered and managed through the Codegeist 2026 developer space. The original Forge CLI scaffold is a local project and its source directory is not present in this repository. The generated app identity and source configuration must be recovered from that original project before deployment.
+| PR | Current head | Latest verified workflow result | Integration state |
+|---|---|---|---|
+| #20 Frontend approval validation | `bc18b59deac3abd3659669d1ab550fbd6d3129b2` | [50645900171](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50645900171), 77/77 application tests | Open, targets main |
+| #21 Approval reservation and recovery | `a495884fc8fa3bfd1016d786d8f99b5a5437a104` | [50771521456](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771521456), 103/103 application tests; [50771521649](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771521649), 9/9 contract tests | Open, targets main |
+| #23 Approval result and recovery UI | `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` | [50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433), 106/106 application tests; [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409), 9/9 contract tests | Open and draft, targets main; must be rebased after backend and adapter integration |
+| #28 Jira adapter hardening | `7394487f09d393b25f52db375a79372234362401` | [50663324802](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324802), 103/103 application tests; [50663324689](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324689), 9/9 contract tests | Open, stacked on an older PR #21 head; GitHub reports it unmergeable. Rebase and rerun required |
 
-Required from the original scaffold, without regenerating it:
+These are separate exact-head runs. Do not add the counts together or present them as the final integrated test total. PR #28's result is useful evidence for its recorded head, but it is not current integration evidence after PR #21 moved to `a495884`.
 
-- The existing root `manifest.yml`, including its real `app.id`, modules, runtime and permissions.
-- The original `package.json` and package lockfile with the dependency versions selected for that app.
-- Any project-specific Forge source and configuration files needed to integrate the current resolver and UI.
+## QA dependency
 
-The repository currently has no verified root `manifest.yml`, `package.json` or lockfile integrated with the current source.
+Account 5's final QA verdict has not been found in the reviewed PR #22 discussion. A request for an explicit verdict has been posted on PR #22.
 
-**Do not run `forge create` or `forge register`. Do not invent an app ID, overwrite the original manifest, or replace the scaffold with guessed configuration.** The original scaffold directory or those source files must be made available first. Do not include local authentication state or secrets, such as the CLI-managed `.forge` directory, when sharing the scaffold.
+The final verdict must identify the exact integrated candidate reviewed, the test and acceptance coverage, pass/fail result, defects, limitations and whether QA approves judge readiness. Until then, do not publish a completed QA or release status.
 
-## Forge deployment and live Jira acceptance
+## Forge source integration required
 
-These checks depend on the original scaffold and appropriate Forge CLI/app access:
+The app has been reported as registered in the Codegeist 2026 developer space. The original generated Forge CLI source directory is not in this repository.
 
-1. Validate the real manifest and dependencies with Forge CLI.
-2. Confirm the `efo-approval` Custom Entity Store declaration matches the resolver and includes the required `storage:app` scope.
-3. Deploy the existing app to a non-production Forge environment and install it on a Jira Cloud test site.
-4. Verify actual Custom Entity Store entity registration, conditional transactions, reservation leases and token-guarded updates.
-5. Verify live Jira project and issue reads, then manager-approved create, assignment and customer-link writes with the site's real scopes and permissions.
-6. Test recovery against real Jira behavior, including delayed marker visibility and duplicate-marker reconciliation.
+Required from the original registered project:
 
-No deployment, app installation or live Jira write is claimed.
+- The real root `manifest.yml`, including the existing `app.id`, module definitions, runtime, resources and permissions.
+- The original `package.json` and package lockfile with the dependencies selected for that app.
+- Any generated Forge project files and source/configuration required to build and deploy the registered app.
 
-## Live performance verification
+The repository currently has no verified root manifest, package file or package lockfile integrated with the application source.
 
-`docs/JIRA_API_PERFORMANCE_AUDIT.md` records bounded request-count estimates, not observed latency. Live Forge invocation timings and Jira tenant traces are unavailable. Measure the dashboard and approval paths on the installed test app before claiming that worst-case operations fit Forge's invocation time limit.
+Do not run `forge create` or `forge register`. Do not invent an app ID, replace the generated manifest, or copy local authentication state such as the CLI-managed `.forge` directory into the repository.
 
-## Codegeist submission requirements
+## Production deployment and judge installation
 
-The remaining submission work is independent of the repository CI results:
+Account 1 has been asked to confirm whether the registered app is deployed to production and externally shared, and to provide the tested installation link if it exists. No such confirmation or link is available in the reviewed PR discussion.
 
-- A judge installation link has not been produced or verified.
-- The required public YouTube demonstration video, under five minutes, is not available.
-- The live Jira acceptance path and judge test environment are not verified.
-- The final Devpost project description, category selection, any bonus-prize write-up and submission completion have not been verified.
+Before judge installation can be claimed:
 
-The submission checklist records the published deadline and requirements. Do not mark the project ready for judging until installation and the demonstrated workflow work in a test Jira site.
+1. Integrate the original scaffold and verified dependency files.
+2. Validate the manifest and packages with the Forge CLI.
+3. Confirm the `efo-approval` entity and `storage:app` scope match the resolver.
+4. Deploy the existing app to production.
+5. Enable external Sharing in the Developer Console and select Jira as the product.
+6. Install from the real distribution link on a separate Jira Cloud test site.
+7. Verify the app appears in Jira Apps navigation and opens successfully.
+
+A working judge installation link is a Codegeist requirement. Do not add a guessed link.
+
+## Live Jira acceptance
+
+The following tests still require the deployed app and a prepared Jira test site:
+
+- Read selected customer and engineering projects using a non-contributor Jira user.
+- Verify that project permissions and issue-level security are respected.
+- Show confirmed links, possible matches and scoped no-match results using real Jira records.
+- Check historical assignee changes and current assigned-work counts.
+- Approve one uncovered cluster and verify issue creation, selected assignee, customer issue links and execution-pack description in Jira.
+- Test assignment and partial-link retry without creating a second issue.
+- Test an ambiguous create result and duplicate marker case. Ordinary create retry must remain blocked until manual reconciliation.
+- Verify the `efo-approval` Custom Entity Store, conditional transactions and lease recovery on Forge.
+
+No deployment, installation or live Jira read/write/recovery test is claimed.
+
+## Performance verification
+
+The Jira API request-count audit on PR #28 is a bounded control-flow/request-count analysis, not an observed latency benchmark. Live Forge invocation timings and Jira tenant traces are unavailable. Measure dashboard analysis and approval operations on the deployed test app before claiming that worst-case operations fit the Forge invocation limit.
+
+## Submission materials
+
+- [ ] Final Account 5 QA verdict received and recorded.
+- [ ] Final integrated application workflow passes on main.
+- [ ] Original Forge scaffold, manifest and package lock integrated.
+- [ ] Forge lint/validation and production deployment verified.
+- [ ] External Sharing enabled and installation link tested on an independent Jira site.
+- [ ] Live Jira read, issue creation, assignment, linking and recovery acceptance passed.
+- [ ] Judge setup instructions match the deployed manifest and actual permissions.
+- [ ] Public YouTube video recorded in the actual app and checked to be shorter than five minutes.
+- [ ] Devpost description, Forge explanation, category and any applicable bonus selection reviewed.
+- [ ] Devpost confirms the entry is submitted.
+
+See [the submission checklist](SUBMISSION_CHECKLIST.md), [judge setup](JUDGE_SETUP.md) and [demo storyboard](DEMO_STORYBOARD.md).
 
 ## Integration order
 
-1. Review and integrate PR #20 and PR #21 into `main` according to the normal review process.
-2. Rebase PR #28 onto the updated `main`, confirm its diff contains exactly the five adapter, adapter-documentation, request-audit and adapter-to-resolver regression files, and rerun CI.
-3. Rebase PR #23 onto the integrated backend and adapter `main`. Confirm the full application workflow includes backend, adapter, frontend validation, approval-result and execution-pack tests, then rerun CI.
-4. After PRs #20, #21, #28 and #23 are integrated, rebase the documentation branch onto the latest `main`. Keep the accepted-main baseline at 74 until the integrated application workflow passes on `main`.
-5. Perform Forge deployment, Jira test-site acceptance and live performance checks.
-6. Complete the judge installation link, public demo and Devpost submission fields.
+1. Integrate PR #20 and the current PR #21 backend after review.
+2. Rebase PR #28 onto the current PR #21 head, preserve its five-file delta and rerun application and contract workflows.
+3. Rebase PR #23 onto the integrated backend and adapter main. Preserve the shared one-cluster limit and rerun all frontend/backend tests together.
+4. Rebase this documentation release branch onto the final integrated main and rerun its documentation-triggered application workflow.
+5. Obtain Account 5's final QA verdict.
+6. Recover and integrate the original Forge scaffold, validate, deploy and share the existing app.
+7. Run live Jira acceptance, record the real app demo, and complete the Devpost entry.
 
-Do not remove test coverage during workflow consolidation. Keep the integrated checks in `.github/workflows/app-module-tests.yml`. No pull request is merged automatically by this register.
+No pull request is merged automatically by this register.
