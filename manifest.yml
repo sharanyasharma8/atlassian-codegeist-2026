@@ -6,9 +6,16 @@ modules:
         function: resolver
       render: native
       title: Engineering Flow Orchestrator
+  scheduledTrigger:
+    - key: approval-retention-daily
+      function: approval-retention
+      interval: day
   function:
     - key: resolver
       handler: index.handler
+    - key: approval-retention
+      handler: index.runApprovalRetention
+      timeoutSeconds: 900
 
 resources:
   - key: main
@@ -26,6 +33,10 @@ app:
         attributes:
           schemaVersion:
             type: integer
+          recordType:
+            type: string
+          operationHash:
+            type: string
           cloudId:
             type: string
           clusterId:
@@ -64,6 +75,12 @@ app:
             type: string
         indexes:
           - leaseExpiresAt
+          - name: by-schema-status-completed-at
+            partition:
+              - schemaVersion
+              - status
+            range:
+              - completedAt
 
 permissions:
   scopes:
