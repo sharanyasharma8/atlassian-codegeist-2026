@@ -1723,6 +1723,173 @@ test("completed approval replay rechecks issue visibility for the requesting man
   assert.equal(calls.filter(([name]) => name === "checkEngineeringIssueVisibility").length, 2);
 });
 
+test("claim-loser replay rechecks visibility on the raced issue before returning saved details", async () => {
+  let visibilityCalls = 0;
+  let createCalls = 0;
+  let claimCalls = 0;
+  const { handlers, store, approvals } = makeHarness({
+    async checkEngineeringIssueVisibility() {
+      visibilityCalls += 1;
+      return visibilityCalls === 1
+        ? { visible: true }
+        : { visible: false, status: 403 };
+    },
+    async createEngineeringIssue() {
+      createCalls += 1;
+      return {
+        key: "ENG-99",
+        issueUrl: "https://example.atlassian.net/browse/ENG-99",
+        reused: false
+      };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues(input) {
+      return input.customerIssueKeys.map((customerIssueKey) => ({
+        customerIssueKey,
+        success: true
+      }));
+    }
+  });
+  const managerAAnalysis = await handlers.getDashboardData(scope, context);
+  const managerBAnalysis = await handlers.getDashboardData(scope, secondManager);
+  await handlers.approveRecommendations(
+    approvalPayload(managerAAnalysis.analysisId),
+    context
+  );
+
+  const [operationKey, completed] = [...approvals.entries()][0];
+  const expired = {
+    ...completed,
+    status: "partial",
+    leaseExpiresAt: 0
+  };
+  approvals.set(operationKey, expired);
+  const racedRecord = {
+    ...expired,
+    issueKey: "ENG-100",
+    issueUrl: "https://example.atlassian.net/browse/ENG-100",
+    reservedByAccountId: "account-2"
+  };
+  store.claimApproval = async () => {
+    claimCalls += 1;
+    return { claimed: false, record: structuredClone(racedRecord) };
+  };
+
+  const replay = await handlers.approveRecommendations(
+    approvalPayload(managerBAnalysis.analysisId),
+    secondManager
+  );
+
+  assert.equal(visibilityCalls, 2);
+  assert.equal(claimCalls, 1);
+  assert.deepEqual(replay, {
+    created: [{
+      clusterId: cluster.id,
+      status: "completed",
+      alreadyProcessed: true,
+      redacted: true
+    }],
+    failures: [],
+    pending: [],
+    conflicts: []
+  });
+  const replayJson = JSON.stringify(replay);
+  for (const secret of [
+    "ENG-99",
+    "ENG-100",
+    "https://example.atlassian.net/browse/ENG-99",
+    "https://example.atlassian.net/browse/ENG-100",
+    "dev-1",
+    "SUP-1",
+    "SUP-2",
+    "Investigate recurring export timeouts"
+  ]) {
+    assert.equal(replayJson.includes(secret), false, secret);
+  }
+  assert.equal(createCalls, 1);
+});
+
+test("another manager cannot take over an expired reservation when issue visibility is denied", async () => {
+  let createCalls = 0;
+  let assignmentCalls = 0;
+  let claimCalls = 0;
+  const { handlers, store, approvals, adapter } = makeHarness({
+    async createEngineeringIssue() {
+      createCalls += 1;
+      return {
+        key: "ENG-99",
+        issueUrl: "https://example.atlassian.net/browse/ENG-99",
+        reused: false
+      };
+    },
+    async assignIssue() {
+      assignmentCalls += 1;
+      throw Object.assign(new Error("Assignment is pending"), {
+        code: "jira_assignment_failed"
+      });
+    },
+    async linkCustomerIssues(input) {
+      return input.customerIssueKeys.map((customerIssueKey) => ({
+        customerIssueKey,
+        success: true
+      }));
+    }
+  });
+  const managerAAnalysis = await handlers.getDashboardData(scope, context);
+  const managerBAnalysis = await handlers.getDashboardData(scope, secondManager);
+  const first = await handlers.approveRecommendations(
+    approvalPayload(managerAAnalysis.analysisId),
+    context
+  );
+  assert.equal(first.created[0].status, "partial");
+
+  const [operationKey, saved] = [...approvals.entries()][0];
+  const expired = {
+    ...saved,
+    leaseExpiresAt: 0,
+    reservedByAccountId: "account-1"
+  };
+  approvals.set(operationKey, expired);
+  const reservationToken = expired.reservationToken;
+
+  const originalClaim = store.claimApproval.bind(store);
+  store.claimApproval = async (...args) => {
+    claimCalls += 1;
+    return originalClaim(...args);
+  };
+  adapter.checkEngineeringIssueVisibility = async () => ({
+    visible: false,
+    status: 404
+  });
+
+  const denied = await handlers.approveRecommendations(
+    approvalPayload(managerBAnalysis.analysisId),
+    secondManager
+  );
+
+  assert.deepEqual(denied, {
+    created: [{
+      clusterId: cluster.id,
+      status: "completed",
+      alreadyProcessed: true,
+      redacted: true
+    }],
+    failures: [],
+    pending: [],
+    conflicts: []
+  });
+  assert.equal(claimCalls, 0);
+  assert.equal(approvals.get(operationKey).reservationToken, reservationToken);
+  assert.equal(approvals.get(operationKey).reservedByAccountId, "account-1");
+  assert.equal(createCalls, 1);
+  assert.equal(assignmentCalls, 1);
+  for (const secret of ["ENG-99", "dev-1", "SUP-1", "SUP-2", "Investigate recurring export timeouts"]) {
+    assert.equal(JSON.stringify(denied).includes(secret), false, secret);
+  }
+});
+
 test("pending and conflict approval replays redact saved issue details when visibility is denied", async () => {
   let currentAccountId = "account-1";
   const { handlers, approvals } = makeHarness({
