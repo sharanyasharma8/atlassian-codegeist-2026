@@ -18,7 +18,7 @@ This register separates repository implementation, branch CI, independent QA, Fo
 | PR | Current head | Latest verified workflow result | Integration state |
 |---|---|---|---|
 | #21 Approval reservation and recovery | `ba022a557e3a947a53a2f13a774e2c7eaab0e404` | [50776844402](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776844402), 106/106 application tests; [50776844434](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776844434), 9/9 contract tests | Open, targets main. Account 5 has reported an unresolved P1 completed-approval replay authorization finding on this head. |
-| #28 Jira adapter hardening | `b540b9473f7715d7bec47665643f5571a37f1ec1` | [50775506684](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506684), 115/115 application tests; [50775506760](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506760), 9/9 contract tests | Open. Based on older PR #21 head `dd9c1da4...`; current PR #21 is `ba022a557...`. GitHub reports PR #28 dirty, 2 commits ahead and 1 behind current PR #21. Five-file delta remains; rebase, address two P2 findings and rerun both workflows. |
+| #28 Jira adapter hardening | `b540b9473f7715d7bec47665643f5571a37f1ec1` | [50775506684](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506684), 115/115 application tests; [50775506760](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506760), 9/9 contract tests | Open. Based on older PR #21 head `dd9c1da4...`; current PR #21 is `ba022a557...`. GitHub reports PR #28 dirty, 2 commits ahead and 1 behind current PR #21. Five-file delta remains; rebase, address all three P2 adapter findings and rerun both workflows. |
 | #23 Frontend approval and result/recovery UI | `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` | [50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433), 106/106 application tests; [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409), 9/9 contract tests | Open and draft. Must be rebased onto the integrated and QA-cleared backend and adapter work. Includes all seven commits currently in PR #20. |
 | #20 Frontend approval validation | `bc18b59deac3abd3659669d1ab550fbd6d3129b2` | Included in PR #23's commit history and frontend test workflow. | Superseded for integration purposes by PR #23. Do not merge separately if #23 is integrated. |
 
@@ -26,7 +26,7 @@ Branch results are exact-head evidence only. Do not add their counts together or
 
 ## Account 5 QA findings
 
-Account 5 has reported source-review findings on the current backend and adapter branches. These are open release blockers, not a final QA approval verdict.
+Account 5 has reported one P1 security finding and four P2 findings across the current backend and adapter branches. These are open release blockers, not a final QA approval verdict.
 
 ### P1 — completed approval replay does not re-authorize the requesting user
 
@@ -65,6 +65,30 @@ Required correction:
 
 The current PR #28 115/115 and 9/9 runs predate these findings and do not cover them.
 
+### P2 — directional link retry preflight can accept a reverse link
+
+On PR #28 head `b540b947...`, the `linkCustomerIssues` already-linked predicate compares the linked counterpart key and link type name but ignores inward/outward direction. With a directional link type, an existing reverse relationship can be reported as success and suppress the intended engineering-outward/customer-inward link creation.
+
+Required correction:
+
+- Compare both issue endpoints and orientation to the exact write request.
+- A reverse directional relationship must not be treated as the requested link.
+- Add a regression with the reverse relationship present and prove the intended direction is still created.
+- Keep the existing idempotent retry test for an exact-orientation match.
+
+### P2 — completed approval records retain full details indefinitely
+
+On PR #21, completed Custom Entity Store records retain the full saved intent, account identifiers, issue key/URL, assignment/link results and execution-pack details indefinitely. This exceeds the data needed for permanent duplicate prevention.
+
+Required correction and decision:
+
+- Define a retention period for detailed fields.
+- Compact completed operations to a durable deduplication tombstone containing the operation identity and terminal state.
+- Keep the tombstone long enough to guarantee a repeated approval cannot create another Jira issue.
+- Do not solve this by adding a short TTL to the entire approval record.
+- Add a regression proving that a compacted tombstone still prevents duplicate creation.
+- Obtain an explicit product/data-owner decision on the detailed-field retention period before release.
+
 ## Common CI workflow
 
 PR #32 updates `.github/workflows/app-module-tests.yml` to preserve the frontend checks from PR #23 and retain README/docs path filters.
@@ -82,9 +106,9 @@ The frontend checks are conditional while their files are absent from the main-b
 
 ## Final QA dependency
 
-Account 5 has supplied the P1 and P2 findings above but has not issued a final QA approval verdict for the integrated candidate. The final verdict must identify the exact integrated main commit, the tests and live acceptance coverage, pass/fail result, known limitations and whether QA approves judge readiness.
+Account 5 has supplied one P1 and four P2 findings above but has not issued a final QA approval verdict for the integrated candidate. The final verdict must identify the exact integrated main commit, the tests and live acceptance coverage, pass/fail result, known limitations and whether QA approves judge readiness.
 
-Do not publish a completed QA or release status until the P1 and both P2 findings have been resolved and retested, the live Jira security and adapter acceptance checks have passed, and Account 5 signs off on the exact integrated main head.
+Do not publish a completed QA or release status until the P1 and all four P2 findings have been resolved or explicitly accepted by the product/data owner where applicable, retested, the live Jira security, adapter correctness and retention acceptance checks have passed, and Account 5 signs off on the exact integrated main head.
 
 ## Forge source integration required
 
@@ -140,7 +164,7 @@ The Jira API request-count audit on PR #28 is a bounded control-flow/request-cou
 
 ## Submission materials
 
-- [ ] Account 5 clears the P1 replay-authorization finding and both P2 adapter findings.
+- [ ] Account 5 clears the P1 replay-authorization finding and all four P2 findings, including data retention and directional link correctness.
 - [ ] Account 5 issues a final QA verdict for the exact integrated candidate.
 - [ ] Final integrated application workflow passes on main.
 - [ ] Original Forge scaffold, manifest and package lock integrated.
@@ -157,7 +181,7 @@ See [the submission checklist](SUBMISSION_CHECKLIST.md), [judge setup](JUDGE_SET
 ## Integration order
 
 1. Fix the P1 completed-approval replay authorization on PR #21, add the cross-manager 403 regression, and rerun Application and Shared contract workflows on the new exact head.
-2. Rebase PR #28 onto that cleared PR #21 head, preserve its five-file adapter delta and actual-adapter integration regressions, address both P2 findings, and rerun both workflows on the new exact head.
+2. Rebase PR #28 onto that cleared PR #21 head, preserve its five-file adapter delta and actual-adapter integration regressions, address the three adapter P2 findings, and rerun both workflows on the new exact head. Resolve the PR #21 completed-record retention P2 with a tombstone design and product/data-owner decision.
 3. Rebase PR #23 onto the integrated backend and adapter main, then integrate its frontend validation and result/recovery UI. PR #23 includes PR #20, so do not integrate PR #20 separately.
 4. Integrate PR #32's consolidated documentation and common CI workflow. PR #22 is superseded by PR #32 and should be closed only after PR #32 is accepted.
 5. Run the final combined workflow on main and obtain Account 5's final QA verdict for that exact candidate.

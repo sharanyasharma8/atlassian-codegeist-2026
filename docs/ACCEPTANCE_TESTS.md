@@ -12,7 +12,7 @@ The current feature branches have separate CI evidence:
 
 These are independent branch results, not one integrated count. None is a final combined application result on `main`. PR #32 common-workflow run [50776662993](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776662993) on source head `38b1205196293a8e4e70c5e6088a7f53c3d411fd` passed **74/74 tests, 0 failed**. This validates the common workflow on the accepted-main source baseline. The frontend lint and regression tests were conditionally skipped because those feature files are not present on this main-based documentation branch. It is not combined application CI.
 
-Account 5 has reported one P1 security finding on PR #21 and two P2 adapter findings on PR #28. Account 5 has not issued a final QA approval verdict. Do not describe the application as fully integrated or judge-ready until all three findings are fixed and retested, the feature branches are integrated in order, the common workflow passes on main, QA approves that exact candidate, and deployment and live Jira acceptance are verified.
+Account 5 has reported one P1 security finding and four P2 findings across PR #21 and PR #28. These cover completed-approval replay authorization, duplicate issue keys across search pages, unnecessary active-work descriptions, directional link retry preflight and indefinite retention of completed approval details. Account 5 has not issued a final QA approval verdict. Do not describe the application as fully integrated or judge-ready until the P1 and all four P2 findings are fixed or explicitly accepted by the product/data owner where applicable, retested, the feature branches are integrated in order, the common workflow passes on main, QA approves that exact candidate, and deployment and live Jira acceptance are verified.
 
 ## Test categories
 
@@ -108,6 +108,8 @@ The ground-truth file is an evaluation reference only. Do not pass its expected 
 | B06 | A possible match is displayed | It is never shown as a confirmed Jira link |
 | B07 | A cluster has a confirmed link | The UI does not claim the linked issue resolved the customer problem |
 | B08 | The analysis window excludes old engineering issues | Old history does not silently become a current possible match |
+| B09 | Jira returns the same issue key on overlapping search pages | Duplicate source records are deduplicated before analysis; conflicting material fields produce an incomplete-source warning and cannot create a false uncovered result |
+| B10 | A reverse directional Jira link already exists for an engineering/customer pair | The adapter does not treat the reverse orientation as the requested relationship and creates the exact requested direction |
 
 ## Explanation and evidence
 
@@ -181,6 +183,8 @@ An analysis can identify and recommend several independent clusters. The MVP app
 | F28 | Assignment failed after issue creation | The saved issue is reused and assignment is retried without creating another issue |
 | F29 | Some customer links failed | Existing links are retained and only missing links are retried |
 | F30 | Manager B repeats a completed approval created by manager A but cannot browse the target issue | Re-authorize the target issue in manager B's current-user Jira context and return a redacted already-processed result with no issue key, URL, assignment or link details when access is denied |
+| F31 | A completed approval's detailed record is compacted under the retention policy | The durable tombstone still prevents a repeated approval from creating another Jira issue |
+| F32 | Active-work issues are fetched for workload counts | The Jira request omits unused descriptions and retrieves only fields required for unresolved and overdue counts |
 
 ## Reliability and empty states
 

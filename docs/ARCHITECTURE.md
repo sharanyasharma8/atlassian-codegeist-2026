@@ -58,6 +58,8 @@ The analysis snapshot is scoped to the current Jira account and site and expires
 
 The resolver stores approval records in the Forge Custom Entity Store entity `efo-approval`. The initial reservation uses `FAIL_IF_EXISTS`. Active reservations use a five-minute logical lease. An expired, incomplete reservation can be reclaimed with a conditional transaction. Progress updates are conditional on the reservation token, preventing an older invocation from overwriting a newer reservation.
 
+**Open P2 retention finding:** completed approval records currently retain full intent, account identifiers, issue key/URL and assignment/link details indefinitely. A product/data owner must approve the detailed-field retention period. The intended minimization design is to compact completed operations to a durable tombstone that preserves site/project/cluster identity and terminal state for duplicate prevention. A short TTL on the whole approval record would weaken that guarantee.
+
 The shared contract and frontend limit approval to one cluster per invocation. A manager can submit a different cluster in another invocation using the same unexpired analysis snapshot. A repeated completed cluster returns its saved result.
 
 **Open P1 security finding:** the current completed-record replay path does not re-authorize visibility of the saved target issue in the requesting manager's Jira context before returning the issue key, browse URL and assignment/link details. Account 5 identified this as a potential issue-level-security disclosure when a second manager can see the source cluster but cannot browse the created issue. Do not release until the resolver performs a current-user target-issue read, returns a redacted already-processed response on 403, and passes the cross-manager regression. The live Jira issue-security acceptance test is also required.
@@ -66,7 +68,9 @@ The created Jira issue key is persisted immediately after creation and before as
 
 Each pending result exposes the persisted creation state: `status`, `outcomeUnknown`, `reconciliationRequired`, `code` and `message`. A create retry is offered only for a known failed outcome when both outcome flags are explicitly false. Ambiguous create outcomes and duplicate idempotency-marker matches require manual reconciliation, not an ordinary retry.
 
-The Jira issue label is a best-effort marker for recovering an uncertain create response. Marker search and issue creation are separate Jira requests, not one atomic Jira transaction. Jira search indexing can be delayed, and a network failure can leave the outcome ambiguous. The reservation flow is not an exactly-once guarantee. If multiple Jira issues carry the same marker, automated creation stops and an operator must inspect and reconcile the duplicates manually.
+The Jira issue label is a best-effort marker for recovering an uncertain create response. Marker search and issue creation are separate Jira requests, not one atomic Jira transaction.
+
+**Open P2 adapter findings:** search pagination must deduplicate repeated issue keys (or fail closed on conflicting records); active-work searches should omit descriptions unused by workload counts; and link retry preflight must compare both endpoints and inward/outward direction rather than treating a reverse directional relationship as already linked. These cases require adapter regressions before integration. Jira search indexing can be delayed, and a network failure can leave the outcome ambiguous. The reservation flow is not an exactly-once guarantee. If multiple Jira issues carry the same marker, automated creation stops and an operator must inspect and reconcile the duplicates manually.
 
 The unit tests use a controlled storage harness and Jira request stubs. They do not prove deployed Forge Custom Entity Store transaction behavior. A live test site is still required.
 
