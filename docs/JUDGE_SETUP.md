@@ -2,13 +2,26 @@
 
 ## Release status
 
-The repository does not currently provide a verified production installation link. The original Forge CLI scaffold, its root manifest, package configuration and lockfile are not integrated into this repository. The feature implementation is still under review in separate pull requests. Production deployment, external sharing, installation on an independent Jira site and live Jira acceptance have not been verified.
+**Account 5's final verdict is FAIL. The release is not approved for judging.**
 
-The team has reported that the Forge app is registered in the Codegeist 2026 developer space. That registration has not been independently confirmed from the original scaffold in this repository. Preserve the existing app ID and generated files. Do not create or register a replacement app to fill the gap.
+The final verdict was issued against temporary QA PR #36, candidate commit 407aab5e85d92404c98f6201872aa07f8748e541. Its combined workflow [run 50778520876](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778520876) passed **150/150 tests, 0 failed, 0 skipped**. This verifies the included source-level test path, not the outstanding security, adapter, retention or live platform requirements. PR #36 was closed without merging.
 
-**Judge installation link:** No verified link is available.
+The accepted main baseline is a separate result: commit 0032b9b6a2bd5801e047a15c964c8cefe74dd6c5 passed 74/74 tests in [run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752). Independent PR #21, #28 and #23 runs are separate again. None of these counts should be added together.
 
-This guide describes the steps that must be completed before a judge can install and evaluate the app. It is not evidence that those steps have already passed.
+Two P1 release findings remain:
+
+- Completed approval replay can return a stored Jira issue key, URL and assignment/link details to a second manager without re-authorizing target-issue visibility in that manager's current Jira context.
+- Authenticated Forge CLI lint, deployment, installation on an independent Jira site and live Jira acceptance remain unverified.
+
+The P2 findings are duplicate Jira issue keys across pages, unnecessary active-work descriptions, reverse directional-link retry preflight, indefinite retention of detailed completed approval records, and PR #28's stale dependency on the old PR #21 head. The proposed retention approach is 90 days for detailed fields followed by a durable deduplication tombstone. This needs project and data-owner approval and is not implemented.
+
+PR #34 is still draft at head 1d98df45137b1cb10fc8297d70edeb15e874b639, based on PR #21 head ba022a557e3a947a53a2f13a774e2c7eaab0e404. Its successful [platform workflow run 50778821692](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778821692) passed structural manifest validation and the application test step, with 105/105 application tests reported by the PR. The authenticated Forge CLI lint and enforcement steps were **skipped** because FORGE_EMAIL and FORGE_API_TOKEN were not configured. Structural validation is not authenticated Forge lint.
+
+The repository does not yet have verified production deployment, external sharing, an independently tested installation link, independent Jira installation or live Jira read/write/recovery acceptance. No public demo video has been recorded or published. A verified judge installation link is not available.
+
+The original registered Forge scaffold and actual root manifest, package configuration and lockfile still need to be integrated and authenticated against the existing app. Preserve its actual app ID and generated files. Do not create or register a replacement app.
+
+This guide describes the remaining process. It is not evidence that the app is installed, deployed or ready for judges.
 
 ## What a judge needs
 
@@ -128,7 +141,11 @@ The resolver and adapter unit tests cover controlled versions of these cases. Th
 
 ## Acceptance status
 
-No deployment, external installation, live Jira read, approved Jira write, or live recovery test is currently verified. Account 5 has reported one P1 completed-approval replay authorization finding and two P2 Jira adapter findings; no final QA approval verdict has been issued. Do not publish this guide as proof of judge readiness until those findings are fixed and retested, the integrated CI and QA verdict pass, production distribution is verified, an independent Jira installation succeeds and live acceptance is recorded.
+The current release status is **FAIL / not approved**. Account 5's 150/150 candidate run did not clear the two P1 findings or the five P2 findings. In particular, the cross-manager issue-visibility replay, three adapter regressions and completed-record retention compaction were not covered by that passing result.
+
+No authenticated Forge CLI lint is verified. PR #34's latest successful structural-validation workflow skipped authenticated lint because the required credentials were not configured. No Forge deployment, independent Jira installation, live Jira reads, approved writes, issue-security replay or recovery test has been verified.
+
+Do not use this setup guide as proof of judge readiness. Publish a judge installation link only after production deployment, external sharing and a successful independent-site installation have been confirmed. Do not claim a public demo video or completed submission until the actual video is published and Devpost confirms submission.
 
 ## References
 
