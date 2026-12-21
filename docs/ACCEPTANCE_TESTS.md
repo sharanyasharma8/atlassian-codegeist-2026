@@ -2,17 +2,17 @@
 
 ## Verification status
 
-Keep each test result tied to its exact source and commit. These are independent records, not cumulative.
+Keep test evidence attached to its exact source and commit. These are independent results, not cumulative.
 
 ### Accepted main baseline
 
-Accepted main commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5` passed **74/74 tests, 0 failed** in [run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752).
+Accepted main commit 0032b9b6a2bd5801e047a15c964c8cefe74dd6c5 passed **74/74 tests, 0 failed** in [run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752).
 
 ### Independent feature branch results
 
-- PR #21 backend latest head `e473f9093499dc9fbf11b01abafcbe17e32b090b`: **109/109 application** and **9/9 contract**, [runs 50788784450](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788784450) and [50788784443](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788784443). Resolver code now performs current-user visibility preflight and returns the minimal redacted response. Resolver tests cover completed replay, denied pending/conflict paths and 90-day tombstone compaction. The real adapter method is not yet exported in PR #28, and Account 5 re-review remains pending.
-- PR #28 adapter latest head `d5bcc289d2480d2fd789bd565203023e29c8185c`: **118/118 application** and **9/9 contract**, [runs 50787139936](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50787139936) and [50787140321](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50787140321). This head contains page-key dedup/conflict handling, active-work field minimization and exact directional-link retry with targeted tests. It still lacks `checkEngineeringIssueVisibility({ issueKey })`; its base is old PR #21 head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02` rather than current `e473f909...`, so it is unmergeable and needs rebase/retest.
-- PR #23 frontend latest head `b420d590279d9f5d9e8b23a63b02530491577fac`: **110/110 application** and **9/9 contract**, [runs 50788489433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788489433) and [50788489487](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788489487). JSX build, frontend ESLint and the three frontend regression files passed. An intermediate duplicate-declaration build failure was fixed before this head. PR #23 contains all seven PR #20 commits. Its redacted-result UI is presentation only and does not implement the backend adapter method.
+- PR #21 backend head e473f9093499dc9fbf11b01abafcbe17e32b090b: **109/109 application** and **9/9 contract**, [runs 50788784450](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788784450) and [50788784443](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788784443). Resolver-side completed-replay visibility preflight and 90-day tombstone behavior pass branch tests. Account 5 has not issued a fresh independent verdict. The real adapter method is absent from PR #28. A no-issue-key pre-creation reservation privacy scenario is under investigation pending Account 2 reproduction/correction.
+- PR #28 adapter head d5bcc289d2480d2fd789bd565203023e29c8185c: **118/118 application** and **9/9 contract**, [runs 50787139936](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50787139936) and [50787140321](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50787140321). Implementation is present, QA coverage incomplete: no identical/conflicting duplicate-page regression, no active-work actual-request field assertion, and the reverse-direction link regression uses symmetric Relates rather than an asymmetric type. The agreed visibility adapter method is also absent. The branch is based on old PR #21 head dd9c1da4b70025c3725b1b478b58cb34e45d8a02, not current e473f909..., and is unmergeable until rebase and retest.
+- PR #23 frontend head b420d590279d9f5d9e8b23a63b02530491577fac: **110/110 application** and **9/9 contract**, [runs 50788489433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788489433) and [50788489487](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788489487). JSX build, frontend ESLint and the three frontend regression files passed. An intermediate duplicate-declaration build failure was fixed before this head. PR #23 contains all seven PR #20 commits. Its redacted-result UI is presentation only and does not implement the backend adapter method.
 
 ### Temporary integrated QA candidate and Account 5 verdict
 
@@ -20,27 +20,36 @@ Account 5's final independent verdict on temporary QA PR #36 remains:
 
 **VERDICT: FAIL — release is not approved.**
 
-The exact candidate was commit `407aab5e85d92404c98f6201872aa07f8748e541`, based on main `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5`. It combined PR #21 head `ba022a557e3a947a53a2f13a774e2c7eaab0e404`, PR #28 head `b540b9473f7715d7bec47665643f5571a37f1ec1`, PR #23 head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` (including PR #20), and PR #32 docs/CI snapshot `2da3b767a7079ad7448746fc9ff8b9072fcc2e81`.
+The exact candidate was 407aab5e85d92404c98f6201872aa07f8748e541, based on main 0032b9b6a2bd5801e047a15c964c8cefe74dd6c5. It combined PR #21 head ba022a557e3a947a53a2f13a774e2c7eaab0e404, PR #28 head b540b9473f7715d7bec47665643f5571a37f1ec1, PR #23 head cc837c66c521cf660edffdcc63d7af2f5f0e1ea0 (including PR #20), and PR #32 docs/CI snapshot 2da3b767a7079ad7448746fc9ff8b9072fcc2e81.
 
-[Combined workflow run 50778520876](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778520876) passed **150/150 tests, 0 failed, 0 skipped**. JSX bundling, frontend ESLint, backend/shared syntax and all combined contract, engine, fixture, resolver, adapter and frontend test groups succeeded. PR #36 was closed unmerged.
+[Combined workflow run 50778520876](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778520876) passed **150/150 tests, 0 failed, 0 skipped**. JSX bundling, frontend ESLint, backend/shared syntax and the combined contract, engine, fixture, resolver, adapter and frontend test groups all succeeded. PR #36 was closed unmerged.
 
-The 150-test run is not the accepted-main 74-test baseline, not the sum of independent branch runs and not the latest PR #21/#28/#23 heads. It used the earlier component snapshots, before the latest backend visibility/retention, adapter and frontend corrections. Passing tests did not clear the security or adapter findings. Account 5 has not issued a new verdict on those later heads.
+The 150-test run is not the accepted-main 74-test baseline, not the sum of independent branch runs and not the latest PR #21/#28/#23 heads. It used the older component snapshots, before the latest backend visibility/retention work, adapter changes and frontend privacy hardening. Passing tests did not clear the security or adapter findings. Account 5 has not issued a fresh verdict on those later heads.
 
-### PR #34 platform validation
+### PR #32 docs-only and PR #34 platform validation
 
-PR #34 remains draft at head `3e1b5aad4fd786bed34330de29ac5af07e417358`, based on old PR #21 head `ba022a557e3a947a53a2f13a774e2c7eaab0e404`, not current `e473f909...`. Its successful [platform workflow run 50786240549](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50786240549) passed structural manifest validation and **105/105 application tests**. The authenticated Forge CLI lint step and enforcement step were **skipped** because `FORGE_EMAIL` and `FORGE_API_TOKEN` were not configured. Authenticated lint, deployment, independent Jira installation and live Jira acceptance remain unverified.
+PR #32 docs-only head 853a62133f70bab57096d76c041ed01039f3dc74 passed **74/74 tests, 0 failed, 0 skipped** in [run 50790336434](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50790336434). The frontend entry point, ESLint configuration, three helper modules and three frontend regression files are absent from that checkout. This run does not verify JSX bundling, ESLint or frontend regression suites.
+
+PR #34 remains draft at head 3e1b5aad4fd786bed34330de29ac5af07e417358, based on old PR #21 head ba022a557e3a947a53a2f13a774e2c7eaab0e404, not current e473f909.... Its successful [platform workflow run 50786240549](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50786240549) passed structural manifest validation and 105/105 application tests. The authenticated Forge CLI lint step and enforcement step were **skipped** because FORGE_EMAIL and FORGE_API_TOKEN were not configured. Authenticated lint, Forge deployment, independent Jira installation and live Jira acceptance remain unverified.
 
 ### Findings and current disposition
 
-- **P1 completed approval replay:** PR #21's latest resolver adds authorization before returning saved issue-specific data and returns a minimal redacted response on denied or inconclusive checks. Tests pass on its latest branch head. The real adapter method `checkEngineeringIssueVisibility({ issueKey })` is still missing from PR #28, so end-to-end current-user visibility remains unverified. Account 5 re-review is pending.
+- **P1 completed approval replay:** PR #21 resolver-side visibility preflight and redacted response pass branch tests, but Account 5 has not re-issued an independent verdict and the real adapter method remains absent from PR #28. End-to-end current-user visibility is unverified.
+- **P1 pre-creation reservation privacy:** when no issue key exists, the target-issue visibility read cannot run. Account 4 identified possible leakage of reservation or saved intent details in pending/conflict responses. This is under investigation pending Account 2 reproduction/correction.
 - **P1 Forge/live acceptance:** PR #34's successful structural workflow skipped authenticated Forge lint. Deployment, independent installation, live Jira reads/writes, issue-level security, storage and recovery have not been verified.
-- **P2 duplicate issue keys across pages:** latest PR #28 deduplicates identical keys and marks the source incomplete for conflicting duplicate records. Targeted tests passed on head `d5bcc289...`; Account 5 re-review after rebase is pending.
-- **P2 active-work descriptions:** latest PR #28 requests only `assignee`, `status`, `resolution` and `duedate` for active work; an integration test asserts description is omitted. Passed on head `d5bcc289...`; Account 5 re-review after rebase is pending.
-- **P2 reverse directional links:** latest PR #28 checks the exact requested endpoint orientation and includes a reverse-direction regression. Passed on head `d5bcc289...`; Account 5 re-review after rebase is pending.
-- **P2 completed-record retention:** PR #21 now implements 90-day detail retention and compaction to a durable schema-version-3 tombstone. Its test verifies a compacted tombstone still prevents another create. Project/data-owner approval, Account 5 re-review and live Custom Entity Store/scheduled-trigger validation remain outstanding.
-- **P2 stale PR #28 base:** PR #28 still targets old backend head `dd9c1da...`, while PR #21 is at `e473f909...`. It is 6 commits ahead/5 behind and not mergeable. Rebase the adapter delta and rerun both workflows.
+- **P2 duplicate issue keys across pages:** implementation is present, but required identical/conflicting overlapping-page tests are missing. QA coverage incomplete.
+- **P2 active-work descriptions:** implementation is present, but the actual request-field assertion that description is omitted is missing. QA coverage incomplete.
+- **P2 reverse directional links:** implementation is present, but the reverse-link test uses symmetric Relates rather than an asymmetric link type. QA coverage incomplete.
+- **P2 completed-record retention:** PR #21 implements 90-day detail retention and durable tombstone compaction. The branch regression passes, but Account 5 re-review, project/data-owner approval and live Custom Entity Store/scheduled-trigger validation remain outstanding.
+- **P2 stale PR #28 base:** PR #28 still targets old backend head dd9c1da..., while PR #21 is at e473f909.... Rebase the adapter delta, add the missing regressions and rerun both workflows.
 
-Do not report the adapter changes or resolver visibility path as end-to-end QA-cleared until the real adapter method is implemented, the branches are rebased and Account 5 reviews the exact integrated head. Do not interpret 150/150 as security, retention, Forge or live Jira acceptance. The final verdict on candidate `407aab5` remains FAIL.
+### Strict integrated-release validation
+
+The consolidated application workflow retains conditional file inclusion for ordinary development. PR #32 adds a manual workflow_dispatch input named integrated-release. In that mode, a required-file preflight fails before tests if any frontend source/helper/test, frontend ESLint config, contract, engine, fixture, resolver or adapter file is missing. The test step then uses a fixed mandatory list containing approval-validation, approval-results, execution-pack, contracts, engine, fixtures, resolver and adapter suites. JSX bundling and ESLint/no-undef also run. No required suite can be silently omitted.
+
+This strict mode is configured but has not yet been executed on an integrated candidate. After the feature branches are assembled, run the Application module tests workflow against the exact candidate ref with validation_mode set to integrated-release. Record the candidate SHA, run URL, test count and skipped-step list. A successful docs-only 74-test run is not a substitute.
+
+Do not interpret 150/150 as security, retention, Forge or live Jira acceptance. The final verdict on candidate 407aab5 remains FAIL.
 
 ## Test categories
 
