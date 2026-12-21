@@ -6,18 +6,19 @@ The accepted main baseline is commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5`.
 
 The current feature branches have separate CI evidence:
 
-- PR #20 frontend approval validation: **77/77** application tests, [run 50645900171](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50645900171).
-- PR #21 current head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`: **103/103** application tests and **9/9** contract tests, [runs 50771613697](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613697) and [50771613724](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613724).
-- PR #23 current head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0`: **106/106** application tests and **9/9** contract tests, [runs 50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433) and [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409).
-- PR #28 head `7394487f09d393b25f52db375a79372234362401`: **103/103** application tests and **9/9** contract tests, [runs 50663324802](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324802) and [50663324689](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324689). These runs target an older PR #21 base; GitHub reports PR #28 as unmergeable. Rebase and rerun are required.
+- PR #21 head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`: **103/103** application tests and **9/9** contract tests, [runs 50771613697](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613697) and [50771613724](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613697).
+- PR #28 current head `b540b9473f7715d7bec47665643f5571a37f1ec1`, based on PR #21 head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`: **115/115** application tests and **9/9** contract tests, [runs 50775506684](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506684) and [50775506760](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506760). The PR is now mergeable and retains the five-file adapter delta.
+- PR #23 current head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0`: **106/106** application tests and **9/9** contract tests, [runs 50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433) and [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409). PR #23 contains all seven commits from PR #20, including frontend approval validation. PR #20 is not a separate integration dependency.
 
-These are independent branch results, not one integrated count. None is a final combined application result on `main`. Account 5's explicit final QA verdict has not been found in the reviewed PR #22 discussion. Do not describe the application as fully integrated or judge-ready until the feature PRs are rebased and integrated, a combined main workflow passes, QA approves the exact integrated candidate, and deployment and live Jira acceptance are verified.
+These are independent branch results, not one integrated count. None is a final combined application result on `main`. PR #32's earlier **74/74** run [50773180277](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50773180277) tested its original main-based documentation branch and the accepted-main source baseline only. It must not be described as validation of the current combined application.
+
+Account 5's explicit final QA verdict has not been found in the reviewed PR #22 discussion. Do not describe the application as fully integrated or judge-ready until PRs #21, #28 and #23 are integrated in order, the common workflow passes on main, QA approves the exact integrated candidate, and deployment and live Jira acceptance are verified.
 
 ## Test categories
 
 ### Fixture testing
 
-Synthetic records under fixtures/ exercise the analysis inputs and expected scenarios. tests/fixtures.test.mjs checks fixture integrity and ground-truth separation. The expected labels are evaluation references, not application results. Fixture tests do not connect to Jira.
+Synthetic records under `fixtures/` exercise the analysis inputs and expected scenarios. `tests/fixtures.test.mjs` checks fixture integrity and ground-truth separation. The expected labels are evaluation references, not application results. Fixture tests do not connect to Jira.
 
 ### Unit and CI testing
 
@@ -25,13 +26,23 @@ The accepted main baseline can be run with:
 
     node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs
 
-After PRs #20, #21, #23 and #28 are integrated, run the full local suite, including the frontend regression tests, with:
+After PRs #21, #28 and #23 are integrated, run the full local suite, including the three frontend regression tests, with:
 
     node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs src/frontend/approval-validation.test.mjs src/frontend/approval-results.test.mjs src/frontend/execution-pack.test.mjs
 
-PR #20 adds frontend approval validation tests. PR #21 adds reservation, concurrency and recovery tests. PR #23 adds approval-result and manual-reconciliation UI tests. PR #28 extends the Jira adapter tests for duplicate-marker and ambiguous-create outcomes. PR #25 has merged and its fixture test is now part of main. It runs the analysis through the application entry point and compares calculated outputs with separate ground truth. The full command is for the remaining integrated state after PRs #20, #21, #23 and #28 are present.
+PR #21 adds reservation, concurrency and recovery tests. PR #28 adds Jira adapter validation and actual-adapter-to-resolver regressions for duplicate markers and ambiguous create outcomes. PR #23 adds the frontend approval validation, result/reconciliation and execution-pack tests. PR #23 contains the full PR #20 commit series, so PR #20 is not required as a separate integration. PR #25 has merged and its fixture test compares calculated analysis output with separate ground truth.
 
-The sole integrated workflow is .github/workflows/app-module-tests.yml. On the accepted main baseline it uses Node 26, checks module syntax, runs the shared contract, engine, fixture, resolver and Jira adapter test files, and bundle-checks the frontend JSX. PR #22 proposes removing contract-tests.yml and engine-tests.yml because they rerun test files already covered by the application workflow. PRs #20 and #23 extend the same application workflow with frontend lint and approval regression tests. Those checks become part of main only after the feature changes merge. The integrated workflow is the source of truth for the combined test count. Unit tests use controlled inputs and stubbed Jira requests; they do not prove live Forge storage behavior or a Jira installation.
+The common `.github/workflows/app-module-tests.yml` workflow in PR #32 retains the frontend checks introduced in PR #23 while preserving README and docs path filters. It uses Node 26 and performs:
+
+1. A Forge UI JSX bundle check when the frontend source is present.
+2. An ESLint 10.17.0 undefined-variable check using `src/frontend/eslint.config.mjs` when the frontend source and configuration are present.
+3. Syntax checks for `approval-validation.mjs`, `approval-results.mjs`, `execution-pack.mjs` and the ESLint configuration when present.
+4. Shared contract, engine, fixture, resolver and Jira adapter syntax/test checks.
+5. Conditional inclusion of all three frontend regression tests: `approval-validation.test.mjs`, `approval-results.test.mjs` and `execution-pack.test.mjs`.
+
+The frontend lint and test entries are conditional while the source files are absent from the current main-based documentation branch. They execute after PR #23's frontend source is integrated. The earlier PR #32 **74/74** run validates the accepted-main code baseline, not the future combined application. The final count must come from the common workflow after all feature branches are integrated on main.
+
+Unit tests use controlled inputs and storage/Jira request harnesses. They do not prove live Forge storage behavior or a Jira installation.
 
 ### Live Forge and Jira acceptance
 
@@ -185,20 +196,8 @@ An analysis can identify and recommend several independent clusters. The MVP app
 
 ## Required automated test groups
 
-Once the resolver, Jira adapter and approval handlers are implemented, the smallest useful automated application suite should cover:
-
-1. Fixture integrity and ground-truth separation.
-2. Text normalization and ADF extraction.
-3. Clustering, explanation and ambiguous examples.
-4. Confirmed links versus possible matches versus no match.
-5. Historical assignee reconstruction.
-6. Workload counts and overdue calculations.
-7. Recommendation evidence and assignability.
-8. Resolver request validation and incomplete-coverage handling.
-9. Approval gating and snapshot ownership/expiry validation.
-10. Create, assign and link success and failure paths.
-11. Idempotency marker lookup and duplicate confirmation protection.
+The automated application suite covers fixture integrity, text normalization and ADF extraction, clustering and matching, developer evidence and workload counts, request validation, incomplete coverage, approval gating, snapshot ownership/expiry, create/assign/link outcomes and idempotency recovery.
 
 The complete live installation flow remains a manual acceptance test because it requires an Atlassian site and installation permissions.
 
-Do not report test counts, accuracy, coverage or performance until the tests have actually run.
+Do not report test counts, accuracy, coverage or performance beyond the recorded workflow evidence.
