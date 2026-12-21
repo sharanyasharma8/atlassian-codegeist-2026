@@ -9,20 +9,39 @@ This register separates repository implementation, branch CI, independent QA, Fo
 ## Accepted main baseline
 
 - Current `main`: `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5`.
-- Latest accepted-main application run: [50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752), **74/74 tests passed, 0 failed**.
-- This is the accepted main baseline, including PR #25's fixture analysis against independent ground truth. It does not include the open approval and UI result changes.
-- PR #22's docs-only head also passed its path-triggered application workflow at [50771004379](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771004379), **74/74**. That run still tests the 74-test application tree from its base; it is not a combined feature-branch integration run.
+- Accepted-main application run: [50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752), **74/74 tests passed, 0 failed**.
+- This is the accepted main baseline, including PR #25's fixture analysis against independent ground truth. It does not include the open approval, adapter and frontend result changes.
+- PR #32's current head `d4846a468106cfe765fb55449b06641ef0a0b7ad` passed **74/74 tests, 0 failed**, in [run 50776068672](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776068672). This validates the common workflow on the accepted-main source baseline. The frontend lint and regression tests were conditionally skipped because their feature files are not present on this main-based documentation branch. It is not a combined feature-branch integration run.
 
 ## Current feature pull requests
 
 | PR | Current head | Latest verified workflow result | Integration state |
 |---|---|---|---|
-| #20 Frontend approval validation | `bc18b59deac3abd3659669d1ab550fbd6d3129b2` | [50645900171](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50645900171), 77/77 application tests | Open, targets main |
 | #21 Approval reservation and recovery | `dd9c1da4b70025c3725b1b478b58cb34e45d8a02` | [50771613697](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613697), 103/103 application tests; [50771613724](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613724), 9/9 contract tests | Open, targets main |
-| #23 Approval result and recovery UI | `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` | [50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433), 106/106 application tests; [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409), 9/9 contract tests | Open and draft, targets main; must be rebased after backend and adapter integration |
-| #28 Jira adapter hardening | `7394487f09d393b25f52db375a79372234362401` | [50663324802](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324802), 103/103 application tests; [50663324689](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324689), 9/9 contract tests | Open, stacked on an older PR #21 head; GitHub reports it unmergeable. Rebase and rerun required |
+| #28 Jira adapter hardening | `b540b9473f7715d7bec47665643f5571a37f1ec1` | [50775506684](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506684), 115/115 application tests; [50775506760](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506760), 9/9 contract tests | Open and mergeable. Rebased on the current PR #21 head. Exact diff against PR #21 is five files. |
+| #23 Frontend approval and result/recovery UI | `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` | [50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433), 106/106 application tests; [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409), 9/9 contract tests | Open and draft. Must be rebased onto the integrated backend and adapter work. Includes every commit currently in PR #20. |
+| #20 Frontend approval validation | `bc18b59deac3abd3659669d1ab550fbd6d3129b2` | Its changes are included in PR #23's commit history and test workflow. | Superseded for integration purposes by PR #23. Do not merge #20 separately if #23 is integrated. |
 
-These are separate exact-head runs. Do not add the counts together or present them as the final integrated test total. PR #28's result is useful evidence for its recorded head, but it is not current integration evidence after PR #21 moved to `dd9c1da`. PR #28 is currently unmergeable until it is rebased and retested.
+PR #28 is no longer on the old adapter base and is no longer unmergeable. Its current base is PR #21 head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`. The current PR #28 head is `b540b9473f7715d7bec47665643f5571a37f1ec1`; it preserves the five-file adapter delta and passes 115/115 application and 9/9 contract tests.
+
+PR #23 contains all seven commits from PR #20, including frontend approval validation and single-submission protection. PR #23 also adds approval result, intent conflict, reconciliation and execution-pack UI. Use PR #23 as the frontend integration path and do not integrate PR #20 as a second copy.
+
+These are separate branch results. Do not add them together or publish them as the final integrated test total. A combined application workflow on main is still required after integration.
+
+## Common CI workflow
+
+PR #32 updates `.github/workflows/app-module-tests.yml` to preserve the frontend checks from PR #23 while retaining the documentation path filters from the earlier documentation work.
+
+The common workflow includes:
+
+- Node.js 26 and a Forge UI JSX bundle check.
+- ESLint 10.17.0 for undefined-variable checks when the frontend source and config are present.
+- Syntax checks for `approval-validation.mjs`, `approval-results.mjs`, `execution-pack.mjs` and the ESLint config when present.
+- Shared contract, engine, fixture, resolver and Jira adapter tests.
+- Conditional test entries for all three frontend regression files: `approval-validation.test.mjs`, `approval-results.test.mjs` and `execution-pack.test.mjs`.
+- README and docs path filters so documentation changes also run the application workflow.
+
+The frontend lint and test entries are conditional while their source files are absent from the current main-based documentation branch. Once PR #23's frontend source is integrated, these checks execute. The exact PR #32 baseline run does not validate feature code that is not present in its checkout.
 
 ## QA dependency
 
@@ -96,11 +115,11 @@ See [the submission checklist](SUBMISSION_CHECKLIST.md), [judge setup](JUDGE_SET
 
 ## Integration order
 
-1. Integrate PR #20 and the current PR #21 backend after review.
-2. Rebase PR #28 onto the current PR #21 head, preserve its five-file delta and rerun application and contract workflows.
-3. Rebase PR #23 onto the integrated backend and adapter main. Preserve the shared one-cluster limit and rerun all frontend/backend tests together.
-4. Rebase this documentation release branch onto the final integrated main and rerun its documentation-triggered application workflow.
-5. Obtain Account 5's final QA verdict for the exact integrated candidate.
+1. Integrate PR #21 approval reservation and recovery.
+2. Integrate PR #28, which is already rebased on PR #21 and passes 115/115 application plus 9/9 contract tests. Preserve its exact five-file scope.
+3. Rebase PR #23 onto the integrated backend and adapter main, then integrate its frontend validation and result/recovery UI. PR #23 includes PR #20, so do not integrate PR #20 separately.
+4. Integrate PR #32's consolidated documentation and common CI workflow after reviewing the final workflow path filters and frontend checks. PR #22 is superseded by PR #32 and should be closed only after PR #32 is accepted.
+5. Run the final common workflow on main and obtain Account 5's QA verdict for that exact integrated candidate.
 6. Recover and integrate the original Forge scaffold, validate, deploy and share the existing app.
 7. Run live Jira acceptance, record the real app demo, and complete the Devpost entry.
 

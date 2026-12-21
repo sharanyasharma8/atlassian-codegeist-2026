@@ -22,14 +22,13 @@ A Jira link proves that a relationship is recorded. It does not prove resolution
 
 The accepted main baseline is commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5`. Its integrated Node 26 application workflow passed **74 tests, 74 passed and 0 failed** in [run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752). That baseline includes PR #25's fixture analysis against independent ground truth.
 
-The approval, result-rendering and adapter hardening work remains in separate open pull requests. The latest branch-specific checks are:
+The approval, adapter hardening and frontend result work have separate branch CI evidence:
 
-- PR #20 frontend approval validation: **77/77** application tests, [run 50645900171](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50645900171).
 - PR #21 approval reservation and recovery head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`: **103/103** application tests and **9/9** contract tests, [runs 50771613697](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613697) and [50771613724](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613724).
-- PR #23 approval result UI head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0`: **106/106** application tests and **9/9** contract tests, [runs 50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433) and [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409).
-- PR #28 Jira adapter head `7394487f09d393b25f52db375a79372234362401`: **103/103** application tests and **9/9** contract tests, [runs 50663324802](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324802) and [50663324689](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324689). These runs are on an older PR #21 base. PR #28 currently requires rebase and rerun.
+- PR #28 Jira adapter head `b540b9473f7715d7bec47665643f5571a37f1ec1`, rebased on PR #21: **115/115** application tests and **9/9** contract tests, [runs 50775506684](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506684) and [50775506760](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506760). GitHub reports PR #28 as mergeable. Its diff against PR #21 is the intended five files.
+- PR #23 frontend approval and result/recovery UI head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0`: **106/106** application tests and **9/9** contract tests, [runs 50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433) and [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409). PR #23 contains all seven commits from PR #20, so PR #20's frontend validation is included and should not be integrated separately. PR #23 remains draft and must be rebased onto the integrated backend and adapter work.
 
-These counts are independent and must not be added together. There is no final combined workflow result on main after the feature branches. Account 5's final QA verdict has not yet been supplied.
+These are independent branch results, not one integrated total. PR #32's current head `d4846a468106cfe765fb55449b06641ef0a0b7ad` passed **74/74 tests, 0 failed**, in [run 50776068672](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776068672). This validates the common workflow on the accepted-main source baseline. The frontend lint and regression tests were conditionally skipped because those feature files are not present on this main-based documentation branch. It does not test the current combined application. There is no final combined workflow result on main. Account 5's final QA verdict has not yet been supplied.
 
 The team reports that the Forge app is registered in the Codegeist developer space. The original generated Forge CLI scaffold, verified root `manifest.yml`, `package.json` and package lockfile are not integrated in this repository. Production deployment, external sharing, judge installation, live Jira reads and live Jira writes have not been verified. Account 5's final QA verdict for the integrated candidate is also outstanding. Do not create a replacement app or invent an app ID.
 
@@ -43,7 +42,13 @@ The complete local suite for the reviewed feature branches, once integrated, is:
 
     node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs src/frontend/approval-validation.test.mjs src/frontend/approval-results.test.mjs src/frontend/execution-pack.test.mjs
 
-The application workflow uses Node 26, bundle-checks the frontend JSX when present, checks shared and backend syntax and runs the configured module tests. The branch workflow changes also include frontend lint and regression checks. Re-run the complete workflow on the final integrated main after PRs #20, #21, #28 and #23 are rebased and integrated in the agreed order.
+The common `.github/workflows/app-module-tests.yml` workflow in PR #32 retains the PR #23 frontend checks and adds the README and docs path filters from the documentation work. It uses Node 26, bundle-checks the Forge UI JSX, runs ESLint 10.17.0 for undefined-variable checks when the frontend files are present, syntax-checks the three frontend helper modules, and conditionally includes all three frontend regression tests:
+
+- `src/frontend/approval-validation.test.mjs`
+- `src/frontend/approval-results.test.mjs`
+- `src/frontend/execution-pack.test.mjs`
+
+The same application workflow runs the shared contract, engine, fixture, resolver and Jira adapter tests. The three frontend tests and ESLint step are conditional until their source and configuration files are present on the branch. After integration, the complete workflow must be rerun on main. The intended integration order is PR #21, PR #28, then PR #23 (which already includes PR #20), followed by the PR #32 documentation and common-workflow update.
 
 Fixture tests use Jira-shaped synthetic records and separate expected labels from analysis inputs. Fixtures are not automatically imported into Jira and do not prove live behavior.
 
