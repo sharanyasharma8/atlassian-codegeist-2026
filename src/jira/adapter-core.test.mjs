@@ -131,6 +131,105 @@ test("fetchDashboardIssues reports project failures and retrieval caps as incomp
   assert.ok(result.coverage.warnings.some((warning) => warning.includes("Browse permission missing")));
 });
 
+test("fetchDashboardIssues records authentication and exhausted transport failures as incomplete coverage", async () => {
+  for (const failureKind of ["unauthorized", "network"]) {
+    let customerAttempts = 0;
+    const { adapter } = makeClient((path, options) => {
+      if (path.includes("/search/jql")) {
+        const jql = JSON.parse(options.body).jql;
+        if (jql.includes("project = SUP")) {
+          customerAttempts += 1;
+          if (failureKind === "unauthorized") return response(401, { errorMessages: ["Authentication is required"] });
+          throw new Error("Temporary connection failure");
+        }
+        return response(200, { issues: [] });
+      }
+      if (path.includes("multiProjectSearch")) return response(200, []);
+      throw new Error(`Unexpected path ${path}`);
+    });
+    const result = await adapter.fetchDashboardIssues({
+      customerProjectKeys: ["SUP"], engineeringProjectKeys: ["ENG"], targetProjectKey: "ENG", lookbackDays: 90
+    });
+    assert.equal(result.coverage.analysisComplete, false, failureKind);
+    assert.deepEqual(result.coverage.customer.failedProjectKeys, ["SUP"], failureKind);
+    assert.ok(result.coverage.warnings.some(warning => failureKind === "unauthorized"
+      ? /Authentication is required/u.test(warning) : /Temporary connection failure/u.test(warning)), failureKind);
+    assert.equal(customerAttempts, failureKind === "network" ? 2 : 1);
+  }
+});
+
+test("fetchDashboardIssues marks a failed continuation page as incomplete instead of returning partial success", async () => {
+  const { adapter, calls } = makeClient((path, options) => {
+    if (path.includes("/search/jql")) {
+      const body = JSON.parse(options.body);
+      if (body.jql.includes("project = SUP")) {
+        if (!body.nextPageToken) return response(200, { issues: [issue("1", "SUP-1")], nextPageToken: "page-2" });
+        return response(403, { errorMessages: ["Browse permission was revoked during pagination"] });
+      }
+      return response(200, { issues: [] });
+    }
+    if (path.includes("multiProjectSearch")) return response(200, []);
+    throw new Error(`Unexpected path ${path}`);
+  });
+  const result = await adapter.fetchDashboardIssues({
+    customerProjectKeys: ["SUP"], engineeringProjectKeys: ["ENG"], targetProjectKey: "ENG", lookbackDays: 90
+  });
+  assert.equal(result.coverage.analysisComplete, false);
+  assert.deepEqual(result.coverage.customer.failedProjectKeys, ["SUP"]);
+  assert.deepEqual(result.customerIssues, []);
+  assert.ok(result.coverage.warnings.some(warning => /revoked during pagination/u.test(warning)));
+  assert.equal(calls.filter(call => call.path.includes("/search/jql") &&
+    JSON.parse(call.options.body).jql.includes("project = SUP")).length, 2);
+});
+
+test("fetchDashboardIssues marks a repeated JQL continuation token as truncated", async () => {
+  const { adapter } = makeClient((path, options) => {
+    if (path.includes("/search/jql")) {
+      const body = JSON.parse(options.body);
+      if (body.jql.includes("project = SUP")) return response(200, {
+        issues: [issue(body.nextPageToken ? "2" : "1", body.nextPageToken ? "SUP-2" : "SUP-1")],
+        nextPageToken: "same-token"
+      });
+      return response(200, { issues: [] });
+    }
+    if (path.includes("multiProjectSearch")) return response(200, []);
+    throw new Error(`Unexpected path ${path}`);
+  });
+  const result = await adapter.fetchDashboardIssues({
+    customerProjectKeys: ["SUP"], engineeringProjectKeys: ["ENG"], targetProjectKey: "ENG", lookbackDays: 90
+  });
+  assert.equal(result.coverage.analysisComplete, false);
+  assert.equal(result.coverage.customer.truncated, true);
+  assert.equal(result.customerIssues.length, 2);
+  assert.ok(result.coverage.warnings.some(warning => /repeated a search pagination token/u.test(warning)));
+});
+
+test("fetchDashboardIssues treats missing or malformed source issue links as incomplete coverage", async () => {
+  const invalidIssues = [];
+  const missingLinks = issue("1", "SUP-1");
+  delete missingLinks.fields.issuelinks;
+  invalidIssues.push(missingLinks);
+  invalidIssues.push(issue("2", "SUP-2", { issuelinks: "not-an-array" }));
+  invalidIssues.push(issue("3", "SUP-3", { issuelinks: [{ type: { name: "Relates" } }] }));
+  for (const malformedIssue of invalidIssues) {
+    const { adapter } = makeClient((path, options) => {
+      if (path.includes("/search/jql")) {
+        const jql = JSON.parse(options.body).jql;
+        return jql.includes("project = SUP") ? response(200, { issues: [malformedIssue] }) : response(200, { issues: [] });
+      }
+      if (path.includes("multiProjectSearch")) return response(200, []);
+      throw new Error(`Unexpected path ${path}`);
+    });
+    const result = await adapter.fetchDashboardIssues({
+      customerProjectKeys: ["SUP"], engineeringProjectKeys: ["ENG"], targetProjectKey: "ENG", lookbackDays: 90
+    });
+    assert.equal(result.coverage.analysisComplete, false);
+    assert.deepEqual(result.coverage.customer.failedProjectKeys, ["SUP"]);
+    assert.deepEqual(result.customerIssues, []);
+    assert.ok(result.coverage.warnings.some(warning => /issuelinks|issue-link data/u.test(warning)));
+  }
+});
+
 test("assignment history includes only assignee field transitions and changed account IDs", async () => {
   const historical = issue("30", "ENG-30", {
     status: { statusCategory: { key: "done" } },
@@ -147,7 +246,7 @@ test("assignment history includes only assignee field transitions and changed ac
       issueChangeLogs: [{
         issueId: "30",
         changeHistories: [{
-          created: "2026-05-01T10:00:00.000+0000",
+          created: Math.floor(Date.parse("2026-05-01T10:00:00.000Z") / 1000),
           author: { accountId: "admin" },
           items: [
             { field: "assignee", from: null, to: "dev-a" },
@@ -175,12 +274,295 @@ test("assignment history includes only assignee field transitions and changed ac
   });
 
   assert.deepEqual(result.historicalIssues[0].assignedAccountIds, ["dev-a", "dev-b"]);
-  assert.equal(result.historicalIssues[0].assignmentHistory.length, 3);
+  assert.deepEqual(result.historicalIssues[0].assignmentHistory, [
+    { accountId: "dev-a", assignedAt: "2026-05-01T10:00:00.000Z" },
+    { accountId: "dev-a", assignedAt: "2026-05-04T10:00:00.000Z" },
+    { accountId: "dev-b", assignedAt: "2026-05-04T10:00:00.000Z" }
+  ]);
   assert.deepEqual(result.developers, [
     { accountId: "dev-a", displayName: "Developer A" },
     { accountId: "dev-b", displayName: "Developer B" }
   ]);
   assert.equal(result.coverage.history.truncated, false);
+});
+
+test("assignment history follows bulkfetch nextPageToken and includes transitions from later pages", async () => {
+  const historical = issue("31", "ENG-31", {
+    status: { statusCategory: { key: "done" } },
+    resolution: { name: "Done" }
+  });
+  const bulkFetchBodies = [];
+  const { adapter } = makeClient((path, options) => {
+    if (path.includes("/search/jql")) {
+      const jql = JSON.parse(options.body).jql;
+      return jql.includes("resolution IS NOT EMPTY")
+        ? response(200, { issues: [historical] })
+        : response(200, { issues: [] });
+    }
+    if (path.includes("/changelog/bulkfetch")) {
+      const body = JSON.parse(options.body);
+      bulkFetchBodies.push(body);
+      if (!body.nextPageToken) {
+        return response(200, {
+          issueChangeLogs: [{
+            issueId: "31",
+            changeHistories: [{
+              created: "2026-05-01T10:00:00.000Z",
+              items: [{ field: "assignee", from: null, to: "dev-a" }]
+            }]
+          }],
+          nextPageToken: "history-page-2"
+        });
+      }
+      if (body.nextPageToken === "history-page-2") {
+        return response(200, {
+          issueChangeLogs: [{
+            issueId: "31",
+            changeHistories: [{
+              created: "2026-05-04T10:00:00.000Z",
+              items: [{ field: "assignee", from: "dev-a", to: "dev-b" }]
+            }]
+          }]
+        });
+      }
+      throw new Error(`Unexpected changelog token ${body.nextPageToken}`);
+    }
+    if (path.includes("multiProjectSearch")) {
+      return response(200, [
+        { accountId: "dev-a", displayName: "Developer A", active: true },
+        { accountId: "dev-b", displayName: "Developer B", active: true }
+      ]);
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.fetchDashboardIssues({
+    customerProjectKeys: ["SUP"],
+    engineeringProjectKeys: ["ENG"],
+    targetProjectKey: "ENG",
+    lookbackDays: 90
+  });
+
+  assert.equal(bulkFetchBodies.length, 2);
+  assert.equal(bulkFetchBodies[0].nextPageToken, undefined);
+  assert.equal(bulkFetchBodies[1].nextPageToken, "history-page-2");
+  assert.deepEqual(result.historicalIssues[0].assignmentHistory, [
+    { accountId: "dev-a", assignedAt: "2026-05-01T10:00:00.000Z" },
+    { accountId: "dev-a", assignedAt: "2026-05-04T10:00:00.000Z" },
+    { accountId: "dev-b", assignedAt: "2026-05-04T10:00:00.000Z" }
+  ]);
+  assert.deepEqual(result.historicalIssues[0].assignedAccountIds, ["dev-a", "dev-b"]);
+  assert.equal(result.coverage.history.truncated, false);
+  assert.equal(result.coverage.analysisComplete, true);
+});
+
+test("assignment history stops on a repeated bulkfetch token and marks history incomplete", async () => {
+  const historical = issue("32", "ENG-32", {
+    status: { statusCategory: { key: "done" } },
+    resolution: { name: "Done" }
+  });
+  const bulkFetchBodies = [];
+  const repeatedPage = {
+    issueChangeLogs: [{
+      issueId: "32",
+      changeHistories: [{
+        created: "2026-05-06T10:00:00.000Z",
+        items: [{ field: "assignee", from: null, to: "dev-a" }]
+      }]
+    }],
+    nextPageToken: "repeat-history-token"
+  };
+  const { adapter } = makeClient((path, options) => {
+    if (path.includes("/search/jql")) {
+      const jql = JSON.parse(options.body).jql;
+      return jql.includes("resolution IS NOT EMPTY")
+        ? response(200, { issues: [historical] })
+        : response(200, { issues: [] });
+    }
+    if (path.includes("/changelog/bulkfetch")) {
+      bulkFetchBodies.push(JSON.parse(options.body));
+      return response(200, repeatedPage);
+    }
+    if (path.includes("multiProjectSearch")) return response(200, []);
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.fetchDashboardIssues({
+    customerProjectKeys: ["SUP"],
+    engineeringProjectKeys: ["ENG"],
+    targetProjectKey: "ENG",
+    lookbackDays: 90
+  });
+
+  assert.equal(bulkFetchBodies.length, 2, "repeated tokens must stop pagination instead of looping");
+  assert.equal(bulkFetchBodies[0].nextPageToken, undefined);
+  assert.equal(bulkFetchBodies[1].nextPageToken, "repeat-history-token");
+  assert.equal(result.coverage.history.truncated, true);
+  assert.equal(result.coverage.analysisComplete, false);
+  assert.ok(result.coverage.history.warnings.some(
+    warning => /repeated a changelog pagination token/u.test(warning)
+  ));
+  assert.deepEqual(result.historicalIssues[0].assignmentHistory, [
+    { accountId: "dev-a", assignedAt: "2026-05-06T10:00:00.000Z" }
+  ], "duplicate page content should not duplicate assignment events");
+});
+
+test("fetchDashboardIssues marks malformed bulk changelog records as incomplete", async () => {
+  const historical = issue("30", "ENG-30", { status: { statusCategory: { key: "done" } }, resolution: { name: "Done" } });
+  const { adapter } = makeClient((path, options) => {
+    if (path.includes("/search/jql")) return JSON.parse(options.body).jql.includes("resolution IS NOT EMPTY")
+      ? response(200, { issues: [historical] }) : response(200, { issues: [] });
+    if (path.includes("/changelog/bulkfetch")) return response(200, {
+      issueChangeLogs: [{ issueId: "30", changeHistories: "malformed" }]
+    });
+    if (path.includes("multiProjectSearch")) return response(200, []);
+    throw new Error(`Unexpected path ${path}`);
+  });
+  const result = await adapter.fetchDashboardIssues({
+    customerProjectKeys: ["SUP"], engineeringProjectKeys: ["ENG"], targetProjectKey: "ENG", lookbackDays: 90
+  });
+  assert.equal(result.coverage.analysisComplete, false);
+  assert.equal(result.coverage.history.truncated, true);
+  assert.ok(result.coverage.history.warnings.some(warning => /malformed changelog history/u.test(warning)));
+});
+
+test("fetchDashboardIssues treats malformed assignable-user responses as incomplete history coverage", async () => {
+  const { adapter } = makeClient(path => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    if (path.includes("multiProjectSearch")) return response(200, { values: [] });
+    throw new Error(`Unexpected path ${path}`);
+  });
+  const result = await adapter.fetchDashboardIssues({
+    customerProjectKeys: ["SUP"], engineeringProjectKeys: ["ENG"], targetProjectKey: "ENG", lookbackDays: 90
+  });
+  assert.equal(result.coverage.analysisComplete, false);
+  assert.equal(result.coverage.history.truncated, true);
+  assert.ok(result.coverage.history.warnings.some(warning => /assignable-user search returned an invalid response/u.test(warning)));
+});
+
+test("checkEngineeringIssueVisibility requests only the issue key and validates an exact HTTP 200", async () => {
+  let request;
+  const { adapter, calls } = makeClient((path, options) => {
+    request = { path, options };
+    return response(200, {
+      id: "99",
+      key: "ENG-99",
+      fields: { summary: "Must not be returned", description: "Private issue content" }
+    });
+  });
+
+  const result = await adapter.checkEngineeringIssueVisibility({ issueKey: "ENG-99" });
+
+  assert.deepEqual(result, { visible: true });
+  assert.equal(request.path, "/rest/api/3/issue/ENG-99?fields=key");
+  assert.equal(request.options.method, "GET");
+  assert.equal(request.options.body, undefined);
+  assert.equal(calls.length, 1);
+});
+
+test("checkEngineeringIssueVisibility returns only a denied status for HTTP 403 and 404", async () => {
+  for (const status of [403, 404]) {
+    const { adapter, calls } = makeClient(() =>
+      response(status, { errorMessages: ["Sensitive Jira issue details must not escape."] })
+    );
+
+    assert.deepEqual(
+      await adapter.checkEngineeringIssueVisibility({ issueKey: "ENG-99" }),
+      { visible: false, status }
+    );
+    assert.equal(calls.length, 1);
+  }
+});
+
+test("checkEngineeringIssueVisibility throws a sanitized typed error on network failure", async () => {
+  const { adapter } = makeClient(() => {
+    throw new Error("private transport diagnostic");
+  });
+
+  await assert.rejects(
+    adapter.checkEngineeringIssueVisibility({ issueKey: "ENG-99" }),
+    (error) => {
+      assert.equal(error.name, "JiraVisibilityCheckError");
+      assert.equal(error.code, "jira_network_error");
+      assert.match(error.message, /could not be verified/u);
+      assert.doesNotMatch(error.message, /private transport diagnostic/u);
+      return true;
+    }
+  );
+});
+
+test("checkEngineeringIssueVisibility throws a sanitized typed error on HTTP 5xx", async () => {
+  const { adapter } = makeClient(() =>
+    response(503, { errorMessages: ["Sensitive Jira gateway details."] })
+  );
+
+  await assert.rejects(
+    adapter.checkEngineeringIssueVisibility({ issueKey: "ENG-99" }),
+    (error) => {
+      assert.equal(error.name, "JiraVisibilityCheckError");
+      assert.equal(error.status, 503);
+      assert.equal(error.code, "jira_service_error");
+      assert.match(error.message, /could not be verified/u);
+      assert.doesNotMatch(error.message, /Sensitive Jira gateway details/u);
+      return true;
+    }
+  );
+});
+
+test("checkEngineeringIssueVisibility rejects malformed and mismatched HTTP 200 bodies", async () => {
+  const invalidBodies = [
+    { id: "99", fields: { key: "ENG-99" } },
+    { id: "99", key: "ENG-100", fields: {} }
+  ];
+
+  for (const body of invalidBodies) {
+    const { adapter } = makeClient(() => response(200, body));
+    await assert.rejects(
+      adapter.checkEngineeringIssueVisibility({ issueKey: "ENG-99" }),
+      (error) => {
+        assert.equal(error.name, "JiraVisibilityCheckError");
+        assert.equal(error.status, 502);
+        assert.equal(error.code, "jira_visibility_invalid_response");
+        return true;
+      }
+    );
+  }
+});
+
+test("checkEngineeringIssueVisibility rejects an unreadable JSON success body", async () => {
+  const { adapter } = makeClient(() => ({
+    status: 200,
+    statusText: "OK",
+    ok: true,
+    headers: { get: () => null },
+    async text() {
+      return "{ malformed json";
+    }
+  }));
+
+  await assert.rejects(
+    adapter.checkEngineeringIssueVisibility({ issueKey: "ENG-99" }),
+    (error) => {
+      assert.equal(error.name, "JiraVisibilityCheckError");
+      assert.equal(error.status, 200);
+      assert.equal(error.code, "jira_visibility_invalid_response");
+      return true;
+    }
+  );
+});
+
+test("checkEngineeringIssueVisibility rejects unexpected successful statuses", async () => {
+  const { adapter } = makeClient(() => response(201, { key: "ENG-99" }));
+
+  await assert.rejects(
+    adapter.checkEngineeringIssueVisibility({ issueKey: "ENG-99" }),
+    (error) => {
+      assert.equal(error.name, "JiraVisibilityCheckError");
+      assert.equal(error.status, 201);
+      assert.equal(error.code, "jira_visibility_unexpected_status");
+      return true;
+    }
+  );
 });
 
 test("listProjects and assignable-user lookup use current-user search resources", async () => {
@@ -222,7 +604,7 @@ test("listProjects and assignable-user lookup use current-user search resources"
   assert.ok(calls[1].path.includes("projectKeys=ENG"));
 });
 
-test("createEngineeringIssue checks marker before create and reports assignment failure without losing issue", async () => {
+test("createEngineeringIssue persists the issue before the resolver attempts assignment", async () => {
   const { adapter, calls } = makeClient((path, options) => {
     if (path.includes("/search/jql")) return response(200, { issues: [] });
     if (path === "/rest/api/3/issue") return response(201, {
@@ -245,8 +627,8 @@ test("createEngineeringIssue checks marker before create and reports assignment 
 
   assert.equal(result.key, "ENG-99");
   assert.equal(result.issueUrl, "https://example.atlassian.net/browse/ENG-99");
-  assert.equal(result.assignment.success, false);
-  assert.equal(result.assignment.code, "jira_permission_denied");
+  assert.equal(result.assignment, undefined);
+  assert.equal(calls.some((call) => call.path.endsWith("/assignee")), false);
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 1);
   const createPayload = JSON.parse(calls.find((call) => call.path === "/rest/api/3/issue").options.body);
   assert.deepEqual(createPayload.fields.labels, ["efo-cluster-123"]);
@@ -272,8 +654,167 @@ test("createEngineeringIssue reuses an existing marker issue and does not create
 
   assert.equal(result.key, "ENG-88");
   assert.equal(result.reused, true);
-  assert.equal(result.assignment.success, true);
+  assert.equal(result.assignment, undefined);
+  assert.equal(calls.some((call) => call.path.endsWith("/assignee")), false);
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 0);
+});
+
+test("reconcileEngineeringIssue returns an inconclusive result for an empty marker search", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    throw new Error("An ambiguous create must not trigger another issue write.");
+  });
+
+  const result = await adapter.reconcileEngineeringIssue({
+    projectKey: "ENG",
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.status, "inconclusive");
+  assert.equal(result.code, "jira_marker_not_visible");
+  assert.match(result.message, /eventually consistent/u);
+  assert.equal(calls.some((call) => call.path === "/rest/api/3/issue"), false);
+});
+
+test("reconcileEngineeringIssue returns a visible marker match without creating an issue", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, {
+      issues: [{
+        id: "88",
+        key: "ENG-88",
+        self: "https://example.atlassian.net/rest/api/3/issue/ENG-88"
+      }]
+    });
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.reconcileEngineeringIssue({
+    projectKey: "ENG",
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.status, "found");
+  assert.equal(result.issue.key, "ENG-88");
+  assert.equal(result.issue.reused, true);
+  assert.equal(calls.some((call) => call.path === "/rest/api/3/issue"), false);
+});
+
+test("reconcileEngineeringIssue returns inconclusive when the marker search fails", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(403, { errorMessages: ["Browse permission missing"] });
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.reconcileEngineeringIssue({
+    projectKey: "ENG",
+    idempotencyMarker: "cluster-123"
+  });
+
+  assert.equal(result.status, "inconclusive");
+  assert.equal(result.code, "jira_permission_denied");
+  assert.equal(calls.some((call) => call.path === "/rest/api/3/issue"), false);
+});
+
+test("createEngineeringIssue marks a lost create response as an unknown outcome", async () => {
+  const { adapter } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    if (path === "/rest/api/3/issue") throw new Error("Socket closed after Jira accepted the request.");
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  await assert.rejects(
+    adapter.createEngineeringIssue({
+      projectKey: "ENG",
+      issueTypeId: "10020",
+      summary: "Investigate recurring issue",
+      description: { type: "doc", version: 1, content: [] },
+      idempotencyMarker: "cluster-123"
+    }),
+    (error) => {
+      assert.equal(error.code, "jira_network_error");
+      assert.equal(error.outcomeUnknown, true);
+      assert.equal(error.reconciliationRequired, false);
+      return true;
+    }
+  );
+});
+
+test("createEngineeringIssue marks a Jira 5xx create response for reconciliation", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    if (path === "/rest/api/3/issue") {
+      return response(500, { errorMessages: ["Jira gateway failed after accepting the request."] });
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  await assert.rejects(
+    adapter.createEngineeringIssue({
+      projectKey: "ENG",
+      issueTypeId: "10020",
+      summary: "Investigate recurring issue",
+      description: { type: "doc", version: 1, content: [] },
+      idempotencyMarker: "cluster-123"
+    }),
+    (error) => {
+      assert.equal(error.outcomeUnknown, true);
+      assert.equal(error.reconciliationRequired, false);
+      assert.equal(error.status, 500);
+      return true;
+    }
+  );
+  assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 1);
+});
+
+test("createEngineeringIssue marks a Jira 408 timeout for reconciliation without retrying", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(200, { issues: [] });
+    if (path === "/rest/api/3/issue") {
+      return response(408, { errorMessages: ["Jira gateway timed out."] });
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  await assert.rejects(
+    adapter.createEngineeringIssue({
+      projectKey: "ENG",
+      issueTypeId: "10020",
+      summary: "Investigate recurring issue",
+      description: { type: "doc", version: 1, content: [] },
+      idempotencyMarker: "cluster-123"
+    }),
+    (error) => {
+      assert.equal(error.status, 408);
+      assert.equal(error.outcomeUnknown, true);
+      assert.equal(error.reconciliationRequired, false);
+      return true;
+    }
+  );
+  assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 1);
+});
+
+test("createEngineeringIssue does not mark a failed preflight marker search as an unknown create", async () => {
+  const { adapter, calls } = makeClient((path) => {
+    if (path.includes("/search/jql")) return response(403, { errorMessages: ["Browse permission missing"] });
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  await assert.rejects(
+    adapter.createEngineeringIssue({
+      projectKey: "ENG",
+      issueTypeId: "10020",
+      summary: "Investigate recurring issue",
+      description: { type: "doc", version: 1, content: [] },
+      idempotencyMarker: "cluster-123"
+    }),
+    (error) => {
+      assert.equal(error.code, "jira_permission_denied");
+      assert.notEqual(error.outcomeUnknown, true);
+      assert.notEqual(error.reconciliationRequired, true);
+      return true;
+    }
+  );
+  assert.equal(calls.some((call) => call.path === "/rest/api/3/issue"), false);
 });
 
 test("linkCustomerIssues resolves relationship labels and preserves per-issue failures", async () => {
@@ -313,14 +854,15 @@ test("linkCustomerIssues skips relationships that already exist on retry", async
         key: "ENG-5",
         fields: {
           issuelinks: [{
-            type: { id: "1", name: "Relates" },
+            type: { id: "100", name: "Blocks" },
+            outwardIssue: { key: "ENG-5" },
             inwardIssue: { key: "SUP-1" }
           }]
         }
       });
     }
     if (path === "/rest/api/3/issueLinkType") return response(200, {
-      issueLinkTypes: [{ id: "1", name: "Relates", inward: "relates to", outward: "relates to" }]
+      issueLinkTypes: [{ id: "100", name: "Blocks", inward: "is blocked by", outward: "blocks" }]
     });
     throw new Error(`Unexpected write for existing link: ${path}`);
   });
@@ -328,7 +870,7 @@ test("linkCustomerIssues skips relationships that already exist on retry", async
   const result = await adapter.linkCustomerIssues({
     engineeringIssueKey: "ENG-5",
     customerIssueKeys: ["SUP-1"],
-    linkTypeName: "relates to"
+    linkTypeName: "blocks"
   });
 
   assert.deepEqual(result, [{
@@ -337,6 +879,47 @@ test("linkCustomerIssues skips relationships that already exist on retry", async
     alreadyLinked: true
   }]);
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issueLink").length, 0);
+});
+
+test("linkCustomerIssues does not treat a reverse-direction relationship as already linked", async () => {
+  const writeBodies = [];
+  const { adapter, calls } = makeClient((path, options) => {
+    if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) {
+      return response(200, {
+        key: "ENG-5",
+        fields: {
+          issuelinks: [{
+            type: { id: "100", name: "Blocks" },
+            // This is the reverse of the requested relationship:
+            // the customer issue is outward and engineering is inward.
+            outwardIssue: { key: "SUP-1" },
+            inwardIssue: { key: "ENG-5" }
+          }]
+        }
+      });
+    }
+    if (path === "/rest/api/3/issueLinkType") return response(200, {
+      issueLinkTypes: [{ id: "100", name: "Blocks", inward: "is blocked by", outward: "blocks" }]
+    });
+    if (path === "/rest/api/3/issueLink") {
+      writeBodies.push(JSON.parse(options.body));
+      return response(201, null);
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.linkCustomerIssues({
+    engineeringIssueKey: "ENG-5",
+    customerIssueKeys: ["SUP-1"],
+    linkTypeName: "blocks"
+  });
+
+  assert.deepEqual(result, [{ customerIssueKey: "SUP-1", success: true }]);
+  assert.equal(writeBodies.length, 1, "the reverse relationship must not satisfy the requested link");
+  assert.equal(writeBodies[0].type.name, "Blocks");
+  assert.deepEqual(writeBodies[0].outwardIssue, { key: "ENG-5" });
+  assert.deepEqual(writeBodies[0].inwardIssue, { key: "SUP-1" });
+  assert.equal(calls.filter((call) => call.path === "/rest/api/3/issueLink").length, 1);
 });
 
 test("429 failures expose retry-after and are not retried for writes", async () => {
@@ -394,7 +977,13 @@ test("multiple issues with the same idempotency marker stop duplicate creation",
     description: { type: "doc", version: 1, content: [] },
     assigneeAccountId: "dev-a",
     idempotencyMarker: "cluster-123"
-  }), /More than one Jira issue carries the idempotency marker/u);
+  }), (error) => {
+    assert.equal(error.code, "jira_duplicate_marker");
+    assert.equal(error.reconciliationRequired, true);
+    assert.notEqual(error.outcomeUnknown, true);
+    assert.match(error.message, /Manual duplicate reconciliation is required/u);
+    return true;
+  });
 
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issue").length, 0);
 });
@@ -592,7 +1181,11 @@ test("failed assignment can be retried without creating another engineering issu
     idempotencyMarker: "cluster-retry"
   });
   assert.equal(created.key, "ENG-99");
-  assert.equal(created.assignment.success, false);
+  assert.equal(created.assignment, undefined);
+  await assert.rejects(adapter.assignIssue({
+    issueKey: created.key,
+    assigneeAccountId: "dev-a"
+  }), /Assign permission missing/u);
 
   const retried = await adapter.assignIssue({
     issueKey: created.key,
