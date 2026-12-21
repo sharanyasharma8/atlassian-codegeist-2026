@@ -99,18 +99,36 @@ if (existsSync(deployWorkflowPath)) {
     deployWorkflow.on?.workflow_dispatch?.inputs?.jira_site?.required === true,
     "manual deployment must require an explicit Jira development site"
   );
-  const deploySteps = Object.values(deployWorkflow.jobs ?? {})
-    .flatMap((job) => job.steps ?? [])
-    .map((step) => step.run ?? "")
-    .join("\n");
-  requireValue(deploySteps.includes("FORGE_EMAIL") && deploySteps.includes("FORGE_API_TOKEN"),
-    "development deployment must use protected Forge credential secrets");
-  requireValue(deploySteps.includes("--environment development"),
-    "deployment and installation must explicitly target the development environment");
-  requireValue(deploySteps.includes("--site \"$JIRA_SITE\""),
-    "installation must target the supplied Jira site");
-  requireValue(!/--environment\s+(staging|production)|-e\s+(staging|production)/iu.test(deploySteps),
-    "deployment workflow must not target staging or production");
+  const installAction = deployWorkflow.on?.workflow_dispatch?.inputs?.installation_action;
+  requireValue(
+    installAction?.required === true &&
+      installAction?.type === "choice" &&
+      ["install", "upgrade"].every((item) => installAction.options?.includes(item)),
+    "manual deployment must distinguish first install from upgrade"
+  );
+  const deployJobSteps = Object.values(deployWorkflow.jobs ?? {})
+    .flatMap((job) => job.steps ?? []);
+  const deploySteps = deployJobSteps.map((step) => step.run ?? "").join("\n");
+  const hasProtectedForgeCredentials = deployJobSteps.some((step) =>
+    step.env?.FORGE_EMAIL === "${{ secrets.FORGE_EMAIL }}" &&
+    step.env?.FORGE_API_TOKEN === "${{ secrets.FORGE_API_TOKEN }}"
+  );
+  requireValue(
+    hasProtectedForgeCredentials,
+    "development deployment must use protected Forge credential secrets"
+  );
+  requireValue(
+    deploySteps.includes("--environment development"),
+    "deployment and installation must explicitly target the development environment"
+  );
+  requireValue(
+    deploySteps.includes("--site \"$JIRA_SITE\""),
+    "installation must target the supplied Jira site"
+  );
+  requireValue(
+    !/--environment\s+(staging|production)|-e\s+(staging|production)/iu.test(deploySteps),
+    "deployment workflow must not target staging or production"
+  );
 }
 
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
