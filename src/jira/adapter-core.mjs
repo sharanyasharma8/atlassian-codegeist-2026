@@ -7,21 +7,21 @@ const HISTORICAL_WINDOW_DAYS = 365;
 const MAX_PROJECTS_PER_RUN = 4;
 const MAX_LINKED_CUSTOMER_ISSUES = 25;
 const MAX_ASSIGNABLE_USERS = 1000;
-const ISSUE_FIELDS = [
-  "project",
-  "summary",
-  "description",
-  "status",
-  "priority",
-  "assignee",
-  "labels",
-  "components",
-  "issuelinks",
-  "resolution",
-  "duedate",
-  "created",
-  "updated"
+const CUSTOMER_ISSUE_FIELDS = [
+  "project", "summary", "description", "status", "priority", "assignee",
+  "labels", "components", "issuelinks", "resolution", "duedate", "created", "updated"
 ];
+const ENGINEERING_ISSUE_FIELDS = [
+  "project", "summary", "description", "status", "priority", "assignee",
+  "labels", "components", "issuelinks", "resolution", "duedate", "created", "updated"
+];
+const HISTORICAL_ISSUE_FIELDS = [
+  "project", "summary", "description", "status", "priority", "assignee",
+  "labels", "components", "issuelinks", "resolution", "duedate", "created", "updated"
+];
+// Workload aggregation uses only assignee, status/resolution and due date.
+// Text and relationship fields are deliberately omitted from this query.
+const ACTIVE_WORK_ISSUE_FIELDS = ["assignee", "status", "resolution", "duedate"];
 const PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9_]{0,19}$/u;
 const ISSUE_KEY_PATTERN = /^[A-Z][A-Z0-9_]{0,19}-\d+$/u;
 
@@ -90,6 +90,14 @@ function createJiraError(status, message, retryAfterSeconds = null) {
   error.status = status;
   error.code = errorCodeForStatus(status);
   error.retryAfterSeconds = retryAfterSeconds;
+  return error;
+}
+
+function createVisibilityCheckError(status, code = "jira_visibility_check_failed") {
+  const error = new Error("Jira issue visibility could not be verified for the current user.");
+  error.name = "JiraVisibilityCheckError";
+  if (Number.isInteger(status)) error.status = status;
+  error.code = code;
   return error;
 }
 
@@ -189,6 +197,89 @@ function addUniqueWarning(warnings, message) {
   if (message && !warnings.includes(message)) warnings.push(message);
 }
 
+function issueMaterialSignature(issue, rawIssue) {
+  const sortJson = (values) => values.sort((left, right) =>
+    JSON.stringify(left).localeCompare(JSON.stringify(right))
+  );
+  return JSON.stringify({
+    id: issue.id,
+    key: issue.key,
+    projectKey: issue.projectKey,
+    summary: issue.summary,
+    description: issue.description,
+    priority: issue.priority,
+    labels: [...issue.labels].sort(),
+    components: sortJson(issue.components.map((component) => ({
+      id: component.id,
+      name: component.name
+    }))),
+    issueLinks: sortJson((rawIssue.fields.issuelinks ?? []).map((link) => ({
+      type: link.type.name,
+      inwardIssueKey: link.inwardIssue?.key ?? null,
+      outwardIssueKey: link.outwardIssue?.key ?? null
+    }))),
+    statusCategoryKey: issue.statusCategoryKey,
+    resolution: issue.resolution,
+    assigneeAccountId: issue.assigneeAccountId,
+    dueDate: issue.dueDate
+  });
+}
+
+function normalizeChangelogTimestamp(value) {
+  let date;
+  if (typeof value === "number" && Number.isFinite(value)) {
+    date = new Date(Math.abs(value) < 1e12 ? value * 1000 : value);
+  } else if (typeof value === "string" && value.trim()) {
+    const text = value.trim();
+    if (/^-?\d+(?:\.\d+)?$/u.test(text)) {
+      const numeric = Number(text);
+      date = new Date(Math.abs(numeric) < 1e12 ? numeric * 1000 : numeric);
+    } else {
+      date = new Date(text);
+    }
+  }
+  return date && Number.isFinite(date.getTime()) ? date.toISOString() : null;
+}
+
+function validateIssueLinkSnapshot(issue, projectKey, { requireIssueLinks = true } = {}) {
+  if (!issue || typeof issue !== "object" || Array.isArray(issue) ||
+      issue.id == null || !String(issue.id).trim() ||
+      typeof issue.key !== "string" || !ISSUE_KEY_PATTERN.test(issue.key)) {
+    throw createJiraError(502, `Jira returned a malformed issue result for ${projectKey}.`);
+  }
+  const fields = issue.fields;
+  if (!fields || typeof fields !== "object" || Array.isArray(fields)) {
+    throw createJiraError(502, `Jira returned malformed fields for ${issue.key}.`);
+  }
+  if (!requireIssueLinks) return;
+  if (!Object.hasOwn(fields, "issuelinks") || !Array.isArray(fields.issuelinks)) {
+    throw createJiraError(502, `Jira did not return a verifiable issuelinks array for ${issue.key}.`);
+  }
+  for (const link of fields.issuelinks) {
+    const inwardKey = link?.inwardIssue?.key;
+    const outwardKey = link?.outwardIssue?.key;
+    const hasInwardIssue = typeof inwardKey === "string" && ISSUE_KEY_PATTERN.test(inwardKey);
+    const hasOutwardIssue = typeof outwardKey === "string" && ISSUE_KEY_PATTERN.test(outwardKey);
+    if (!link || typeof link !== "object" || Array.isArray(link) ||
+        typeof link.type?.name !== "string" || !link.type.name.trim() ||
+        hasInwardIssue === hasOutwardIssue) {
+      throw createJiraError(502, `Jira returned malformed issue-link data for ${issue.key}.`);
+    }
+  }
+}
+
+function matchesEngineeringOutwardCustomerInward(link, engineeringKey, customerKey) {
+  const inwardKey = link.inwardIssue?.key;
+  const outwardKey = link.outwardIssue?.key;
+  if (typeof inwardKey === "string" && typeof outwardKey === "string") {
+    return outwardKey === engineeringKey && inwardKey === customerKey;
+  }
+  // Jira's issue-link preflight returns the linked counterpart relative to
+  // the queried engineering issue. An inward counterpart is therefore the
+  // requested engineering-outward/customer-inward direction.
+  return typeof inwardKey === "string" && inwardKey === customerKey && outwardKey == null;
+}
+
 function makeMarkerLabel(marker) {
   const raw = requireString(marker, "idempotencyMarker");
   const safe = raw.toLowerCase().replace(/[^a-z0-9-]+/gu, "-").replace(/^-+|-+$/gu, "");
@@ -245,22 +336,39 @@ export function createJiraAdapter(requestJira, options = {}) {
         const error = new Error(`Jira request failed before a response was received: ${cause?.message ?? String(cause)}`);
         error.name = "JiraAdapterNetworkError";
         error.code = "jira_network_error";
+        error.outcomeUnknown = requestOptions.method === "POST" && path === "/rest/api/3/issue";
+        error.reconciliationRequired = false;
         throw error;
       }
 
-      if (response.status === 204) return null;
+      if (response.status === 204) {
+        return settings.includeStatus ? { status: response.status, body: null } : null;
+      }
       if (response.ok) {
         let bodyText = "";
         try {
           bodyText = await response.text();
         } catch {
-          throw createJiraError(response.status, "Jira response body could not be read.");
+          const error = createJiraError(response.status, "Jira response body could not be read.");
+          error.outcomeUnknown = requestOptions.method === "POST" && path === "/rest/api/3/issue";
+          error.reconciliationRequired = false;
+          throw error;
         }
-        if (!bodyText.trim()) return null;
+        if (!bodyText.trim()) {
+          return settings.includeStatus
+            ? { status: response.status, body: null }
+            : null;
+        }
         try {
-          return JSON.parse(bodyText);
+          const body = JSON.parse(bodyText);
+          return settings.includeStatus
+            ? { status: response.status, body }
+            : body;
         } catch {
-          throw createJiraError(response.status, "Jira returned an invalid JSON response.");
+          const error = createJiraError(response.status, "Jira returned an invalid JSON response.");
+          error.outcomeUnknown = requestOptions.method === "POST" && path === "/rest/api/3/issue";
+          error.reconciliationRequired = false;
+          throw error;
         }
       }
 
@@ -284,8 +392,46 @@ export function createJiraAdapter(requestJira, options = {}) {
       }
 
       const fallback = response.statusText || rawText.slice(0, 300) || "Jira request failed.";
-      throw createJiraError(status, readErrorMessage(payload, fallback), retryAfterSeconds);
+      const error = createJiraError(status, readErrorMessage(payload, fallback), retryAfterSeconds);
+      error.outcomeUnknown = requestOptions.method === "POST" &&
+        path === "/rest/api/3/issue" && (status === 408 || status >= 500);
+      error.reconciliationRequired = false;
+      throw error;
     }
+  }
+
+  async function checkEngineeringIssueVisibility({ issueKey } = {}) {
+    const key = requireIssueKey(issueKey);
+    let result;
+
+    try {
+      result = await requestJson(
+        `/rest/api/3/issue/${encodeURIComponent(key)}?fields=key`,
+        { method: "GET", headers: { Accept: "application/json" } },
+        { includeStatus: true }
+      );
+    } catch (error) {
+      if (error?.status === 403 || error?.status === 404) {
+        return { visible: false, status: error.status };
+      }
+      const code = error?.status === 200
+        ? "jira_visibility_invalid_response"
+        : error?.code;
+      throw createVisibilityCheckError(error?.status, code);
+    }
+
+    if (result?.status !== 200) {
+      throw createVisibilityCheckError(
+        result?.status,
+        "jira_visibility_unexpected_status"
+      );
+    }
+    if (!result.body || typeof result.body !== "object" ||
+        Array.isArray(result.body) || result.body.key !== key) {
+      throw createVisibilityCheckError(502, "jira_visibility_invalid_response");
+    }
+
+    return { visible: true };
   }
 
   async function searchIssues(jql, settings = {}) {
@@ -299,7 +445,7 @@ export function createJiraAdapter(requestJira, options = {}) {
       const body = {
         jql,
         maxResults: PAGE_SIZE,
-        fields: ISSUE_FIELDS
+        fields: settings.fields ?? ENGINEERING_ISSUE_FIELDS
       };
       if (nextPageToken) body.nextPageToken = nextPageToken;
 
@@ -344,26 +490,58 @@ export function createJiraAdapter(requestJira, options = {}) {
     return { issues, truncated, pagesFetched };
   }
 
-  async function searchProjects(projectKeys, makeJql, allowedLinkedProjectKeys, warnings) {
+  async function searchProjects(
+    projectKeys,
+    makeJql,
+    allowedLinkedProjectKeys,
+    warnings,
+    fields,
+    { requireIssueLinks = true } = {}
+  ) {
     const issues = [];
     const failedProjectKeys = [];
     let truncated = false;
 
     for (const projectKey of projectKeys) {
       try {
-        const result = await searchIssues(makeJql(projectKey), { projectKey, warnings });
-        issues.push(...result.issues.map((issue) => normalizeIssue(issue, allowedLinkedProjectKeys)));
+        const result = await searchIssues(makeJql(projectKey), {
+          projectKey,
+          warnings,
+          fields
+        });
+        const normalizedByKey = new Map();
+        const conflictingIssueKeys = new Set();
+        for (const rawIssue of result.issues) {
+          validateIssueLinkSnapshot(rawIssue, projectKey, { requireIssueLinks });
+          const normalized = normalizeIssue(rawIssue, allowedLinkedProjectKeys);
+          const signature = issueMaterialSignature(normalized, rawIssue);
+          const previous = normalizedByKey.get(normalized.key);
+          if (!previous) {
+            if (!conflictingIssueKeys.has(normalized.key)) {
+              normalizedByKey.set(normalized.key, { issue: normalized, signature });
+            }
+            continue;
+          }
+          if (previous.signature !== signature) {
+            normalizedByKey.delete(normalized.key);
+            conflictingIssueKeys.add(normalized.key);
+            addUniqueWarning(
+              warnings,
+              `${projectKey}: Jira returned duplicate issue key ${normalized.key} with conflicting material fields across search pages. The conflicting issue was excluded and this source is incomplete.`
+            );
+          }
+        }
+        if (conflictingIssueKeys.size > 0) failedProjectKeys.push(projectKey);
+        issues.push(...[...normalizedByKey.values()].map(({ issue }) => issue));
         if (result.truncated) {
           truncated = true;
           addUniqueWarning(warnings, `${projectKey} reached the ${MAX_ISSUES_PER_PROJECT}-issue retrieval limit for one data source.`);
         }
       } catch (error) {
-        if ([403, 404, 429].includes(error.status) || error.status >= 500) {
-          failedProjectKeys.push(projectKey);
-          addUniqueWarning(warnings, `${projectKey}: ${error.message}`);
-          continue;
-        }
-        throw error;
+        // A failed page, transport, authentication/permission response, or
+        // malformed Jira payload is never equivalent to a successful empty search.
+        failedProjectKeys.push(projectKey);
+        addUniqueWarning(warnings, `${projectKey}: ${error?.message ?? String(error)}`);
       }
     }
 
@@ -495,9 +673,13 @@ export function createJiraAdapter(requestJira, options = {}) {
     }
 
     const issueIds = historicalIssues.map((issue) => issue.id).filter(Boolean);
+    if (issueIds.length !== historicalIssues.length) {
+      truncated = true;
+      addUniqueWarning(warnings, "One or more historical Jira issues did not include an issue ID; assignment history is incomplete.");
+    }
     if (issueIds.length === 0) {
       addUniqueWarning(warnings, "No Jira issue IDs were available for assignment-history retrieval.");
-      return { issueCount: 0, truncated: true };
+      return { issueCount: historicalIssues.length, truncated: true };
     }
 
     for (let offset = 0; offset < issueIds.length; offset += 1000) {
@@ -529,19 +711,53 @@ export function createJiraAdapter(requestJira, options = {}) {
           }
           const issueChangeLogs = result.issueChangeLogs;
           for (const issueLog of issueChangeLogs) {
+            if (!issueLog || typeof issueLog !== "object" || Array.isArray(issueLog) ||
+                issueLog.issueId == null || !String(issueLog.issueId).trim()) {
+              truncated = true;
+              addUniqueWarning(warnings, "Jira returned a malformed issue changelog record. Assignment history is incomplete.");
+              continue;
+            }
             const issue = issuesById.get(String(issueLog.issueId));
-            if (!issue) continue;
+            if (!issue) {
+              truncated = true;
+              addUniqueWarning(warnings, "Jira returned a changelog for an issue outside the requested history set. Assignment history is incomplete.");
+              continue;
+            }
             const histories = Array.isArray(issueLog.changeHistories)
               ? issueLog.changeHistories
-              : Array.isArray(issueLog.values) ? issueLog.values : [];
-
+              : Array.isArray(issueLog.values) ? issueLog.values : null;
+            if (!histories) {
+              truncated = true;
+              addUniqueWarning(warnings, `Jira returned malformed changelog history for ${issue.key}. Assignment history is incomplete.`);
+              continue;
+            }
             for (const history of histories) {
-              const created = history.created ? new Date(history.created).toISOString() : null;
-              for (const item of Array.isArray(history.items) ? history.items : []) {
+              if (!history || typeof history !== "object" || Array.isArray(history) ||
+                  !Array.isArray(history.items)) {
+                truncated = true;
+                addUniqueWarning(warnings, `Jira returned malformed changelog items for ${issue.key}. Assignment history is incomplete.`);
+                continue;
+              }
+              const created = normalizeChangelogTimestamp(history.created);
+              for (const item of history.items) {
+                if (!item || typeof item !== "object" || Array.isArray(item) ||
+                    typeof item.field !== "string") {
+                  truncated = true;
+                  addUniqueWarning(warnings, `Jira returned a malformed changelog item for ${issue.key}. Assignment history is incomplete.`);
+                  continue;
+                }
                 if (item.field !== "assignee") continue;
-                const accountIds = new Set([item.from, item.to].filter((value) => typeof value === "string" && value));
+                if (!created) {
+                  truncated = true;
+                  addUniqueWarning(warnings, `Jira returned an invalid assignee-change timestamp for ${issue.key}. Assignment history is incomplete.`);
+                  continue;
+                }
+                if ([item.from, item.to].some(value => value != null && typeof value !== "string")) {
+                  truncated = true;
+                  addUniqueWarning(warnings, `Jira returned a malformed assignee change for ${issue.key}. Assignment history is incomplete.`);
+                }
+                const accountIds = new Set([item.from, item.to].filter(value => typeof value === "string" && value));
                 for (const accountId of accountIds) {
-                  if (!created) continue;
                   issue.assignmentHistory.push({ accountId, assignedAt: created });
                 }
               }
@@ -629,25 +845,30 @@ export function createJiraAdapter(requestJira, options = {}) {
       customerProjectKeys,
       (key) => `project = ${key} AND created >= -${lookbackDays}d ORDER BY created DESC`,
       engineeringScope,
-      warnings
+      warnings,
+      CUSTOMER_ISSUE_FIELDS
     );
     const engineering = await searchProjects(
       engineeringProjectKeys,
       (key) => `project = ${key} AND (resolution IS EMPTY OR resolved >= -${lookbackDays}d) ORDER BY updated DESC`,
       customerScope,
-      warnings
+      warnings,
+      ENGINEERING_ISSUE_FIELDS
     );
     const historical = await searchProjects(
       engineeringProjectKeys,
       (key) => `project = ${key} AND resolution IS NOT EMPTY AND resolved >= -${HISTORICAL_WINDOW_DAYS}d ORDER BY resolved DESC`,
       customerScope,
-      warnings
+      warnings,
+      HISTORICAL_ISSUE_FIELDS
     );
     const activeWork = await searchProjects(
       engineeringProjectKeys,
       (key) => `project = ${key} AND resolution IS EMPTY AND statusCategory != Done AND assignee IS NOT EMPTY ORDER BY updated DESC`,
       customerScope,
-      warnings
+      warnings,
+      ACTIVE_WORK_ISSUE_FIELDS,
+      { requireIssueLinks: false }
     );
 
     const historyResult = await fetchAssignmentHistory(historical.issues, warnings);
@@ -661,10 +882,13 @@ export function createJiraAdapter(requestJira, options = {}) {
       const assignableResult = await requestJson(`/rest/api/3/user/assignable/multiProjectSearch?${params.toString()}`, {
         headers: { Accept: "application/json" }
       }, { retryable: true });
+      if (!Array.isArray(assignableResult)) {
+        throw createJiraError(502, "Jira assignable-user search returned an invalid response.");
+      }
       const historyAccountIds = new Set(
         historical.issues.flatMap((issue) => issue.assignmentHistory.map((item) => item.accountId))
       );
-      developers = (Array.isArray(assignableResult) ? assignableResult : [])
+      developers = assignableResult
         .map(normalizeUser)
         .filter((user) => user && user.active && historyAccountIds.has(user.accountId))
         .map(({ accountId, displayName }) => ({ accountId, displayName }));
@@ -750,6 +974,57 @@ export function createJiraAdapter(requestJira, options = {}) {
     return result.issues;
   }
 
+  async function reconcileEngineeringIssue({ projectKey, idempotencyMarker } = {}) {
+    const key = requireProjectKey(projectKey);
+    const markerLabel = makeMarkerLabel(idempotencyMarker);
+    let matches;
+    try {
+      matches = await findIssueByMarker(key, markerLabel);
+    } catch (error) {
+      return {
+        status: "inconclusive",
+        code: error.code ?? "jira_marker_search_inconclusive",
+        message: "Jira's idempotency marker could not be checked: " + error.message
+      };
+    }
+
+    if (matches.length > 1) {
+      return {
+        status: "inconclusive",
+        code: "jira_duplicate_marker",
+        message: "Multiple Jira issues carry the same idempotency marker. Manual duplicate reconciliation is required."
+      };
+    }
+    if (matches.length === 0) {
+      return {
+        status: "inconclusive",
+        code: "jira_marker_not_visible",
+        message: "No issue with the marker is visible yet. Jira JQL search is eventually consistent; an empty search does not prove that the original create failed. No new issue was created."
+      };
+    }
+
+    const issue = matches[0];
+    if (typeof issue?.key !== "string" || !issue.key) {
+      return {
+        status: "inconclusive",
+        code: "jira_marker_result_invalid",
+        message: "Jira returned a marker match without a valid issue key. Manual reconciliation is required."
+      };
+    }
+
+    return {
+      status: "found",
+      issue: {
+        id: issue.id == null ? null : String(issue.id),
+        key: issue.key,
+        self: issue.self ?? null,
+        issueUrl: formatBrowseUrl(issue.self, issue.key),
+        idempotencyMarker: markerLabel,
+        reused: true
+      }
+    };
+  }
+
   async function assignIssue({ issueKey, assigneeAccountId } = {}) {
     const key = requireIssueKey(issueKey);
     const accountId = requireString(assigneeAccountId, "assigneeAccountId");
@@ -769,13 +1044,11 @@ export function createJiraAdapter(requestJira, options = {}) {
     issueTypeId,
     summary,
     description,
-    assigneeAccountId,
     idempotencyMarker
   } = {}) {
     const key = requireProjectKey(projectKey);
     const typeId = requireString(issueTypeId, "issueTypeId");
     const issueSummary = requireString(summary, "summary");
-    const accountId = requireString(assigneeAccountId, "assigneeAccountId");
     requireObject(description, "description");
     if (description.type !== "doc" || description.version !== 1 || !Array.isArray(description.content)) {
       throw new TypeError("description must be an Atlassian Document Format document.");
@@ -786,18 +1059,29 @@ export function createJiraAdapter(requestJira, options = {}) {
     try {
       existing = await findIssueByMarker(key, markerLabel);
     } catch (error) {
-      throw new Error(`Could not check the issue idempotency marker before creation: ${error.message}`);
+      const lookupError = new Error("Could not check the issue idempotency marker before creation: " + error.message);
+      lookupError.code = error.code ?? "jira_marker_search_inconclusive";
+      lookupError.status = error.status;
+      throw lookupError;
     }
 
     let issue;
     let reused = false;
+    let createAttempted = false;
     if (existing.length > 1) {
-      throw new Error(`More than one Jira issue carries the idempotency marker ${markerLabel}. Resolve the duplicate before retrying.`);
+      const error = new Error(
+        "More than one Jira issue carries the idempotency marker " + markerLabel +
+        ". Manual duplicate reconciliation is required; no new issue was created."
+      );
+      error.code = "jira_duplicate_marker";
+      error.reconciliationRequired = true;
+      throw error;
     }
     if (existing.length === 1) {
       issue = existing[0];
       reused = true;
     } else {
+      createAttempted = true;
       issue = await requestJson("/rest/api/3/issue", {
         method: "POST",
         headers: {
@@ -817,20 +1101,11 @@ export function createJiraAdapter(requestJira, options = {}) {
     }
 
     if (!issue?.key) {
-      throw new Error("Jira did not return an issue key after issue creation or marker lookup.");
-    }
-
-    let assignment;
-    try {
-      assignment = await assignIssue({ issueKey: issue.key, assigneeAccountId: accountId });
-    } catch (error) {
-      assignment = {
-        issueKey: issue.key,
-        assigneeAccountId: accountId,
-        success: false,
-        code: error.code ?? "jira_assignment_failed",
-        message: error.message
-      };
+      const error = new Error("Jira did not return an issue key after issue creation or marker lookup.");
+      error.outcomeUnknown = createAttempted;
+      error.reconciliationRequired = false;
+      error.code = "jira_create_response_missing_key";
+      throw error;
     }
 
     return {
@@ -838,10 +1113,8 @@ export function createJiraAdapter(requestJira, options = {}) {
       key: issue.key,
       self: issue.self ?? null,
       issueUrl: formatBrowseUrl(issue.self, issue.key),
-      assigneeAccountId: accountId,
       idempotencyMarker: markerLabel,
-      reused,
-      assignment
+      reused
     };
   }
 
@@ -889,11 +1162,16 @@ export function createJiraAdapter(requestJira, options = {}) {
 
         const inwardKey = link.inwardIssue?.key;
         const outwardKey = link.outwardIssue?.key;
+        const hasInwardIssue = link.inwardIssue != null;
+        const hasOutwardIssue = link.outwardIssue != null;
         const hasInwardKey = typeof inwardKey === "string" && ISSUE_KEY_PATTERN.test(inwardKey);
         const hasOutwardKey = typeof outwardKey === "string" && ISSUE_KEY_PATTERN.test(outwardKey);
 
-        // Jira returns the linked counterpart as inwardIssue OR outwardIssue.
-        return hasInwardKey === hasOutwardKey;
+        // Jira commonly returns only the linked counterpart, but accept a
+        // full two-endpoint representation so both ends can be checked.
+        return (!hasInwardIssue && !hasOutwardIssue) ||
+          (hasInwardIssue && !hasInwardKey) ||
+          (hasOutwardIssue && !hasOutwardKey);
       });
       if (malformedLink) {
         const error = createJiraError(
@@ -939,11 +1217,10 @@ export function createJiraAdapter(requestJira, options = {}) {
     }
 
     for (const customerIssueKey of customerKeys) {
-      const alreadyLinked = existingLinks.some((link) => {
-        const linkedIssueKey = link.inwardIssue?.key ?? link.outwardIssue?.key;
-        return linkedIssueKey === customerIssueKey &&
-          link.type.name === selectedType.name;
-      });
+      const alreadyLinked = existingLinks.some((link) =>
+        link.type.name === selectedType.name &&
+        matchesEngineeringOutwardCustomerInward(link, engineeringKey, customerIssueKey)
+      );
       if (alreadyLinked) {
         results.push({ customerIssueKey, success: true, alreadyLinked: true });
         continue;
@@ -985,11 +1262,13 @@ export function createJiraAdapter(requestJira, options = {}) {
   }
 
   return {
+    checkEngineeringIssueVisibility,
     listProjects,
     listAssignableUsers,
     listIssueTypes,
     listIssueLinkTypes,
     fetchDashboardIssues,
+    reconcileEngineeringIssue,
     createEngineeringIssue,
     assignIssue,
     linkCustomerIssues

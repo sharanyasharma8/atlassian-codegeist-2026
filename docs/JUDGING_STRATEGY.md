@@ -1,110 +1,117 @@
 # Judging strategy
 
-The official Codegeist 2026 rules define a Stage One pass or fail assessment for theme fit and reasonable use of the required APIs and SDKs. Eligible submissions that pass Stage One are assessed against five equally weighted criteria.
+This guide maps the Codegeist 2026 judging criteria to evidence the application should demonstrate. It does not predict judge scores or claim measured customer outcomes.
 
-This guide maps each criterion to evidence that Engineering Flow Orchestrator should show. It does not predict judge scores.
+The official judging criteria are Technological Implementation, Design, Potential Impact, Innovation/Idea and Presentation. A submission must also meet the installation, video, project-description and setup-instruction requirements.
 
 ## 1. Technological Implementation
 
-The application should demonstrate a working Forge integration and a non-trivial Jira workflow.
+The project should demonstrate a working Forge application and a non-trivial Jira workflow.
 
-Show:
+The installed application should show:
 
-- A live read from the selected customer and engineering projects.
-- Bounded issue retrieval using Jira enhanced JQL search.
-- Text normalization and clustering from issue summaries and descriptions.
-- A cluster explanation based on actual input records.
-- A real Jira relationship shown separately from a text-based possible match.
-- Historical assignee evidence from changelog assignee transitions.
+- A Jira global page implemented with Forge UI Kit.
+- Resolver calls for project options, creation metadata, analysis and manager approval.
+- Jira REST operations made in the current user's context.
+- Bounded issue retrieval with explicit incomplete-coverage warnings.
+- Text normalization, TF-IDF similarity, cosine comparison and customer issue clustering.
+- A real Jira issue relationship shown separately from a text-based possible match.
+- Historical assignee evidence derived from changelog assignee changes.
 - Raw unresolved and overdue assigned-work counts.
-- A recommendation with its supporting issue keys.
-- A manager-approved create, assign and link operation.
-- Correct handling of partial write failure and retry.
+- A manager-approved issue create, assignment and customer issue-link operation.
+- A persisted approval outcome and safe recovery behavior.
 
-Avoid:
-
-- Precomputed dashboard results.
-- Hardcoded cluster classifications.
-- A video-only prototype.
-- Treating a text match as an actual Jira link.
-- Claiming a write succeeded when one of its operations failed.
+CI and unit tests are useful supporting evidence, but they do not replace a working Forge deployment, installation or live Jira test.
 
 ## 2. Design
 
 The product should feel like a coherent Jira manager workflow.
 
-Show:
+Demonstrate:
 
-- Clear source and target project selection.
-- A visible analysis period.
+- Clear customer and engineering project selection.
+- A visible analysis lookback period.
 - Distinct confirmed, possible and no-match states.
-- A direct route from a cluster to its supporting issues.
-- Clear explanations for assignment recommendations.
-- Raw assigned-work indicators with their scope.
+- Cluster membership and explanation.
+- Historical assignment evidence linked to actual engineering issue keys.
+- Assigned-work indicators with project scope and analysis timestamp.
 - An editable owner before approval.
-- A readable issue preview.
-- Useful loading, empty, permission and error states.
+- A readable issue summary and execution-pack preview.
+- One cluster selected for each approval request.
+- Clear loading, empty, permission, partial-failure and reconciliation states.
 
-Avoid:
-
-- A general-purpose analytics dashboard that hides the action.
-- A developer leaderboard.
-- Unsupported expertise or capacity scores.
-- A write button that does not explain what will be created.
+The UI should never imply that analysis has already created Jira work or that a partial operation completed successfully.
 
 ## 3. Potential Impact
 
-Use one specific manager scenario.
+Use one concrete manager scenario.
 
-A team has recurring customer reports. Some reports already have an engineering relationship, some have only a possible candidate and others have no matching work in the analyzed projects and period. The manager needs to decide which uncovered clusters should become engineering work and who should receive each one.
+Customer support receives recurring reports about a service problem. Engineering tracks bugs and tasks in another Jira project. Some recurring reports already have a recorded engineering relationship, some have a text-based candidate and others have no qualifying match in the analyzed project and period.
+
+The manager needs to understand the evidence, decide which uncovered cluster should become engineering work and select an owner.
 
 Show:
 
-- The customer issues that form each cluster.
-- The existing engineering relationship or possible match.
-- The number and priority of linked customer issues.
-- The assignment history used by the recommendation.
-- The current assigned-work indicators.
-- The result of the manager-approved Jira write.
+- The customer reports that form the cluster.
+- The recorded Jira relationship or possible match.
+- A no-match result scoped to the selected data.
+- Historical assignment evidence for the recommended developer.
+- Current assigned-work indicators for the team.
+- The manager changing the owner and approving one cluster.
+- The created issue and supporting customer issue links.
 
-Impact evidence must be reported honestly. Counts from synthetic data demonstrate product behavior, not real customer impact. Do not claim time savings or improved resolution rates unless they have been measured in a documented test.
+Impact evidence must be reported honestly. Counts from synthetic data demonstrate product behavior, not real customer impact. Do not claim time savings, reduced backlog or improved resolution rates unless they have been measured in a documented test.
 
 ## 4. Innovation and Idea
 
 The differentiating workflow is the transition from recurring customer evidence to an explainable engineering allocation.
 
-The product must combine:
+The app combines:
 
 - Problem clusters with visible evidence.
 - Confirmed Jira relationships.
 - Possible engineering matches.
-- No-match results scoped to the analyzed data.
-- Historical assignment evidence.
+- No-match results limited to the analyzed project and period.
+- Historical assignee evidence.
 - Current assigned-work indicators.
-- One editable primary owner per independent cluster.
-- One manager-approved engineering issue per approved cluster.
+- An editable owner with a human approval gate.
+- Persisted create, assignment and link outcomes with conservative recovery.
 
-The innovation is not that the app uses TF-IDF or creates Jira issues. It is the way these evidence types are kept separate and combined to support a manager's allocation decision.
-
-Do not claim that the application discovers root causes, measures expertise or predicts developer availability.
+Do not describe text similarity as root-cause detection. Do not describe assignment history as expertise or assigned-work counts as availability.
 
 ## 5. Presentation
 
-The demonstration should show the actual application working on Jira.
+The public demonstration should show the actual app functioning in Jira and should remain shorter than five minutes.
 
 Recommended sequence:
 
-1. Explain the manager's problem.
-2. Select the two Jira projects and run a live analysis.
-3. Inspect a confirmed relationship, a possible match and a no-match cluster.
-4. Review the cluster explanation.
-5. Inspect historical assignment evidence and assigned-work counts.
-6. Edit the recommended owner.
+1. Explain why recurring customer problems are fragmented across projects.
+2. Select a customer-facing project, engineering project and lookback period.
+3. Run a live analysis and inspect the recurring clusters.
+4. Compare a confirmed Jira link, a possible match and a no-match result.
+5. Review assignment history and unresolved/overdue counts.
+6. Change the recommended owner for one uncovered cluster.
 7. Preview the engineering issue and execution pack.
-8. Explicitly approve the write.
-9. Open the created issue and show its customer issue links.
+8. Approve the one-cluster request.
+9. Open the created issue and verify the owner, description and customer issue links.
+10. Show safe recovery only if a controlled live recovery case has passed acceptance. Otherwise describe it as an implementation behavior and state that live recovery remains unverified.
 
-Aim for approximately four minutes and thirty seconds. Keep the video under five minutes and make it publicly visible on YouTube.
+Do not substitute fixture output, screenshots or slides for the working application.
+
+## Release evidence still required
+
+Current component evidence is positive, but it is not integrated release evidence:
+
+- PR #21 backend `d5d529c7e231ae370d8d61675a953f3f9722a747`: 115/115 application and 9/9 contract tests. Account 5 resolver/security review PASS.
+- PR #28 adapter `bc42fed71d628bdef9f5f7a191576f63b9219352`: 138/138 application and 9/9 contract tests. Account 5 review PASS, including real adapter-to-resolver 403 redaction, duplicate-page handling, field minimization and asymmetric link direction.
+- PR #23 frontend `596f95f0e8dcab1f005152127724096b97d09bad`: 111/111 application and 9/9 contract tests. JSX, ESLint/no-undef and frontend checks passed. Account 5 frontend privacy review PASS.
+- PR #34 platform `9f61602b613515690944205d5fd533ebf602071d`: structural manifest validation and 115/115 tests passed in run 50796467950. Account 5 manifest/schema review PASS, including originatingAccountId, both indexes, daily trigger, retention export and timeout. Authenticated Forge CLI lint was skipped because protected credentials were unavailable.
+
+PR #32 now requires the platform manifest, package files, root entry point, validator and both Forge workflows in strict mode. It runs `npm ci`, `npm run validate:manifest`, the validator test, JSX bundling, ESLint/no-undef, syntax checks and the eight application/frontend test groups. This strict mode has not yet been run on a combined candidate.
+
+Account 5's historical FAIL verdict applies only to candidate `407aab5e85d92404c98f6201872aa07f8748e541`, which passed 150/150 on an older integration snapshot. Preserve it as a historical candidate verdict; it is not a review of the current branches.
+
+Account 5 must assemble the integrated candidate from the reviewed component heads. Then run strict `workflow_dispatch` on that exact SHA and obtain a new independent verdict. Authenticated Forge CLI lint, deployment, Custom Entity Store persistence/index activation, scheduled retention, external sharing, independent Jira installation, live Jira acceptance, installation link and public demo remain outstanding. The project remains **FAIL / NOT READY**.
 
 ## Official judging source
 
