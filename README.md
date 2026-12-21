@@ -69,7 +69,7 @@ The analysis-engine tests exercise clustering, match classification, historical 
 
 The engine's normalized input contract and decision rules are documented in [src/engine/README.md](src/engine/README.md). The Jira adapter must convert Jira REST records into that contract.
 
-The end-to-end application acceptance plan is in [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md). It includes approval gating, partial write failures and duplicate confirmation checks. These write-path checks remain manual acceptance requirements until the Jira adapter, resolver and approval handlers are implemented and can be exercised on an installed Jira site.
+The end-to-end application acceptance plan is in [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md). It covers approval gating, partial write failures, duplicate confirmation and recovery. The resolver, adapter and approval handlers are integrated and covered by automated tests; the corresponding hosted Jira write-path scenarios still require an installed non-production app and live acceptance.
 
 Do not interpret fixture and engine unit tests as proof that the full Forge application has passed installation or live Jira testing.
 
@@ -85,9 +85,9 @@ Do not interpret fixture and engine unit tests as proof that the full Forge appl
 
 ## Installation
 
-The production Forge installation link and final configuration steps will be added after the application is deployed and sharing is enabled.
+A judge installation link has not been issued. The app still requires authenticated Forge CLI lint, an explicitly authorized non-production deployment, installation verification and external sharing before a judge link can be created.
 
-See [Judge setup instructions](docs/JUDGE_SETUP.md). The document contains placeholders that must be replaced and tested before submission.
+See [Judge setup instructions](docs/JUDGE_SETUP.md) for test prerequisites and the live acceptance procedure.
 
 ## Limitations
 
@@ -98,54 +98,49 @@ See [Judge setup instructions](docs/JUDGE_SETUP.md). The document contains place
 - Assigned-work counts do not prove availability.
 - Results are limited to accessible issues in the selected projects and analysis periods.
 
-## Project status
+## Integrated source and release status
 
-### Accepted main baseline
+**Release status: BLOCKED / NOT READY FOR JUDGE INSTALLATION.** Integrated source is on `main` at `0ff10f8e40983577faaabc104d51749fdb573457`. PRs #21, #28, #34, #32 and #23 are merged. This is an integrated source baseline, not proof of an installed or hosted release.
 
-Accepted pre-integration baseline: `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5` (74/74 in run [50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752)). Current main after PR #21, PR #28 and PR #34 is `c2ca230100d20c3764d8c9af7702e07b717b85c5`. PR #28's post-merge Application run [50817745386](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817745386) passed 139/139 on the preceding main; PR #34's exact-head platform runs each passed 140/140. No post-merge integrated application result on `c2ca230...` is recorded.
+### Integrated PR lineage
 
-### Latest component branch tips
+| PR | Scope | Source / merge commit |
+|---|---|---|
+| #21 | Resolver reservation, authorization and recovery | Merge commit `2e88302f9914f92aebc6a78c8e63c08e34c96f29` |
+| #28 | Jira adapter hardening and bounded API audit | Source head `265e53e97afd612f7c3d3b96099cb5658dddb5e0`; merge commit `1010aa95d7beadd2e29c0cc17c52dfc21bdeb7c7` |
+| #34 | Forge platform configuration and validation | Source head `8c44ef2393f782d7ff38a704a6a437939435bea7`; merge commit `c2ca230100d20c3764d8c9af7702e07b717b85c5` |
+| #32 | Consolidated application workflow and judge documentation | Source head `3cd8dda435a2161afcac68435930a52a16d045e7`; merge commit `7b9156636aed28bee00edcc57a5aef28c9db0d23` |
+| #23 | Frontend approval and recovery result states | Source head `a66aa5aca3c44b3502326bb37f415339f60e79d7`; merge commit / current main `0ff10f8e40983577faaabc104d51749fdb573457` |
 
-These are current branch references. Branch-level results and independent reviews are not combined into one candidate result.
+### Automated evidence: keep the three scopes separate
 
-- **Backend PR #21:** merged into main at `2e88302f9914f92aebc6a78c8e63c08e34c96f29`. Its resolver/security review remains anchored to runtime `d5d529c7e231ae370d8d61675a953f3f9722a747`; exact branch CI before merge passed 115/115 application and 9/9 contract tests ([50804246902](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50804246902), [50804246821](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50804246821)).
-- **Adapter PR #28:** merged to main at `1010aa95d7beadd2e29c0cc17c52dfc21bdeb7c7` from exact head `265e53e97afd612f7c3d3b96099cb5658dddb5e0` (five adapter-owned files). Exact-head Application runs [50808404879](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50808404879) and [50808540798](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50808540798), plus post-merge main run [50817745386](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817745386), each passed 139/139 with zero failures or skips. Account 5 recorded an exact-head source-review PASS.
-- **Frontend PR #23:** frozen head `596f95f0e8dcab1f005152127724096b97d09bad`. Its branch checks passed **111/111 application** and **9/9 contracts** ([50796368064](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50796368064), [50796368253](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50796368253)); Account 5's frontend privacy review is PASS.
-- **Forge platform PR #34:** merged to main at `c2ca230100d20c3764d8c9af7702e07b717b85c5` from exact head `8c44ef2393f782d7ff38a704a6a437939435bea7`; nine platform-owned files only. Exact-head Forge platform runs [50817848598](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817848598) and [50817858950](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817858950) each passed 140/140 and structural manifest validation. Account 5's exact-head source review is PASS ([comment 6442439627](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/34#issuecomment-6442439627)). Authenticated Forge CLI lint was skipped; deployment and live Jira acceptance remain unverified.
-- **PR #32 consolidated workflow/docs:** clean single-commit rebase at `a836ed0c348e1c8c6a110a10fe1fdba9b3e3d316`, direct parent `c2ca230100d20c3764d8c9af7702e07b717b85c5`, exactly 13 paths. Exact-head normal Application run [50828276016](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50828276016) passed 139/139 across contracts, engine, fixtures, resolver and Jira adapter. JSX/ESLint were conditionally skipped because PR #23 frontend files are not yet integrated; strict mode requires them once the frontend is integrated.
+Account 5 recorded **PASS — independent source/security review** on the exact PR #23 source head `a66aa5aca3c44b3502326bb37f415339f60e79d7` ([review](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/23#pullrequestreview-6443841173)). That verdict applies to that frontend head and does not certify hosted behavior, deployment or final-main release readiness.
 
-### Account 5 reviewed disposable candidates: candidate-specific PASS results
+| Evidence | Exact source | Result | What it proves |
+|---|---|---|---|
+| PR #23 Application run [50830609951](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50830609951) | PR head `a66aa5aca3c44b3502326bb37f415339f60e79d7` | **176/176**, 0 failed, 0 skipped | Normal PR-event application/frontend checks. |
+| PR-head strict integrated-release run [50831283165](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50831283165) | PR head `a66aa5aca3c44b3502326bb37f415339f60e79d7` | **176/176**, 0 failed, 0 skipped | Manual `workflow_dispatch` with `validation_mode=integrated-release`; required-file preflight, structural manifest validation, JSX build, ESLint/no-undef, syntax checks and all eight test groups passed. |
+| PR #23 Forge platform run [50830610054](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50830610054) | PR head `a66aa5aca3c44b3502326bb37f415339f60e79d7` | **140/140**, 0 failed, 0 skipped | Locked platform dependency install and structural manifest validation. Authenticated Forge CLI lint was skipped. |
+| Post-merge main Application run [50841256170](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50841256170) | Final main `0ff10f8e40983577faaabc104d51749fdb573457` | **176/176**, 0 failed, 0 skipped | Normal post-merge Application workflow on current main; not a strict dispatch. |
 
-PR #44 is a disposable draft QA candidate at `151fe39cf6aba01414ee8dcd4dcddbfbf5c78124`, based on accepted main `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5`. Its exact pinned inputs were:
+**Important distinction:** strict integrated-release validation passed on PR #23 head `a66aa5aca3c44b3502326bb37f415339f60e79d7`, but has **not** been run on final main `0ff10f8e40983577faaabc104d51749fdb573457` after PR #23. It must be repeated on the main SHA produced after this documentation PR merges. The 176/176 main Application run is not a substitute for that strict run.
 
-- Backend runtime: `d5d529c7e231ae370d8d61675a953f3f9722a747`.
-- Adapter production implementation: `bc42fed71d628bdef9f5f7a191576f63b9219352`.
-- Platform: `9f61602b613515690944205d5fd533ebf602071d` (the later `17816971...` change added the manifest-regression test to the Forge workflow path filters; it is not the platform pin in PR #44).
-- Frontend: `596f95f0e8dcab1f005152127724096b97d09bad`.
-- Release documentation snapshot: `d98b1c270fcadd4d27387737dd90a3c0058524b5`.
+### Current release blockers
 
-Candidate application run [50801872777](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50801872777) passed **175/175 application/frontend tests**, plus **1/1 manifest regression**, zero failures and zero skips. The separate platform run [50801872767](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50801872767) passed **139/139**, zero failures and zero skips. Authenticated Forge CLI lint was skipped. Account 5's final independent source/security review is **PASS** on this exact candidate. The strict run was a candidate-specific `pull_request` event, not a manual `workflow_dispatch` of PR #32's current workflow. PR #44 remains disposable, open and unmerged; do not merge it.
+- [ ] Authenticated Forge CLI lint with protected Forge credentials.
+- [ ] Strict `workflow_dispatch` integrated-release run on final main after this docs PR merges.
+- [ ] Explicitly authorized deployment to a non-production Jira Cloud site.
+- [ ] Both Custom Entity Store indexes (`leaseExpiresAt` and `by-schema-status-completed-at`) observed in **ACTIVE** state.
+- [ ] Hosted Custom Entity Store reads/writes, conditional transactions, concurrency and persisted approval-state verification.
+- [ ] Live Jira acceptance with two separate managers, including permission/redaction behavior, create/assign/link and recovery.
+- [ ] A real scheduled retention-trigger execution and verification of persisted 90-day compaction/tombstones.
+- [ ] Explicit project/data-owner approval for the 90-day detailed-record retention policy.
+- [ ] An independently tested judge installation link created through Forge sharing.
+- [ ] A public YouTube demo of the installed app, shorter than five minutes.
+- [ ] Completed Devpost form and verified submission state.
+- [ ] Manual Jira global-page launch verification after install.
 
-### PR #49 source-review PASS on exact candidate only
-
-PR #49 is a disposable draft at exact head `8505ef63c8849644f3176f8aabba78e9054fada6`. Its Application module tests workflow [50808355862](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50808355862) and Forge platform validation workflow [50808356127](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50808356127) completed successfully. Account 5 recorded **PASS — independent source review** on this exact SHA ([comment 6441613733](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/49#issuecomment-6441613733)). This PASS covers the candidate's source/integration review only; it is not final main-branch, deployment or release approval. The application run was a normal PR-event check rather than PR #32's manual strict dispatch, and authenticated Forge CLI lint was skipped in the platform run. PR #49 remains a disposable draft and must not be merged.
-
-### Older refreshed candidates PR #46/#47: fixture failures
-
-PR #46 candidate `a381dfab10aac6ee8f0826c21c296dac9586b6cd` and PR #47 candidate `07e04a6846f873c15614fa83619ec2c40b8eebc3` were refreshed with the newer `6492fae...` adapter-owned test overlay and later platform/workflow snapshots. Both failed one integration test:
-
-- PR #46 application [50803177879](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50803177879): **175/176 passed, 1 failed, 0 skipped**; platform [50803177908](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50803177908): **139/140 passed, 1 failed, 0 skipped**.
-- PR #47 application [50803614237](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50803614237): **175/176 passed, 1 failed, 0 skipped**; platform [50803614364](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50803614364): **139/140 passed, 1 failed, 0 skipped**.
-
-The same failing test is `actual Jira adapter completes a manager-approved write after assignment and link retries` in `src/resolvers/core.test.mjs` at line 2513. The fixture submits `Blocks` while its resolver metadata stub only provides `Relates`, so approval is rejected before issue creation and `created.length` is 0 instead of 1. Account 5 identified this as a test-harness metadata mismatch, not a changed production resolver or adapter implementation. Correct the adapter-owned fixture and rerun. **No Account 5 final verdict is recorded for PR #46 or #47.** PR #47 is disposable and must not be merged.
-
-### Historical integrated candidate
-
-PR #36 candidate `407aab5e85d92404c98f6201872aa07f8748e541` passed 150/150 in [50778520876](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778520876), but Account 5's final verdict for that exact older candidate was **FAIL — release not approved**. PR #36 is closed and unmerged. Preserve the historical FAIL; it does not override the later PR #44 PASS and does not apply to #46/#47.
-
-### Current release status
-
-**BLOCKED / NOT READY.** PR #34 is integrated at `c2ca230100d20c3764d8c9af7702e07b717b85c5` after Account 5's exact-head PASS. PR #49 also has an Account 5 source-review PASS
+Fixture tests, in-memory storage tests, adapter request harnesses, structural manifest validation and CI runs are automated software evidence. They are **not** hosted acceptance and must not be presented as live Jira behavior.
 
 ## Testing
 
