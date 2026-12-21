@@ -160,41 +160,20 @@ function isApprovalTombstone(record, operationKey) {
 }
 
 function addRedactedAlreadyProcessedResponse(clusterId, response) {
-  const message = "This approval was already processed, but its result is not available in your current Jira user context.";
-  response.pending.push({
+  response.created.push({
     clusterId,
-    status: "already_processed",
-    redacted: true,
-    creation: {
-      status: "completed",
-      outcomeUnknown: false,
-      reconciliationRequired: false,
-      code: null,
-      message: null
-    },
-    note: message
-  });
-  response.failures.push({
-    clusterId,
-    stage: "authorization",
-    code: "approval_result_redacted",
-    message
+    status: "completed",
+    alreadyProcessed: true,
+    redacted: true
   });
 }
 
 function addCompactedAlreadyProcessedResponse(clusterId, response) {
-  response.pending.push({
+  response.created.push({
     clusterId,
-    status: "already_processed",
-    redacted: true,
-    creation: {
-      status: "completed",
-      outcomeUnknown: false,
-      reconciliationRequired: false,
-      code: null,
-      message: null
-    },
-    note: "This approval was already processed. Detailed results expired under the 90-day retention policy; no new issue was created."
+    status: "completed",
+    alreadyProcessed: true,
+    redacted: true
   });
 }
 

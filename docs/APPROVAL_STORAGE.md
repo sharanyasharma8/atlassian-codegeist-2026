@@ -100,7 +100,7 @@ The repository currently has no root `manifest.yml`, so the scheduled trigger ca
 
 ## Approval response contract
 
-A replay whose saved issue is not visible in the current Jira user context returns `pending[].status: "already_processed"` and `failures[].code: "approval_result_redacted"`. It omits issue keys and URLs, saved assignee data, issue-link results and conflict details. A replay after detail compaction returns the same redacted `already_processed` state without an authorization lookup because the tombstone contains no issue-specific data.
+A replay whose saved issue is not visible in the current Jira user context returns one minimal `created[]` acknowledgement: `{ clusterId, status: "completed", alreadyProcessed: true, redacted: true }`. It does not return a companion pending, failure or conflict entry. It omits issue keys and URLs, saved assignee data, issue-link results and conflict details. A replay after detail compaction returns the same redacted acknowledgement without an authorization lookup because the tombstone contains no issue-specific data.
 
 Every valid `approveRecommendations` invocation returns the same top-level shape:
 

@@ -1412,12 +1412,16 @@ test("completed approval replay rechecks issue visibility for the requesting man
   );
   const deniedJson = JSON.stringify(denied);
 
-  assert.equal(denied.created.length, 0);
-  assert.equal(denied.conflicts.length, 0);
-  assert.equal(denied.pending.length, 1);
-  assert.equal(denied.pending[0].status, "already_processed");
-  assert.equal(denied.pending[0].redacted, true);
-  assert.equal(denied.failures[0].code, "approval_result_redacted");
+  assert.equal(denied.created.length, 1);
+  assert.deepEqual(denied.created[0], {
+    clusterId: cluster.id,
+    status: "completed",
+    alreadyProcessed: true,
+    redacted: true
+  });
+  assert.deepEqual(denied.pending, []);
+  assert.deepEqual(denied.conflicts, []);
+  assert.deepEqual(denied.failures, []);
   for (const secret of [
     "ENG-99",
     "https://example.atlassian.net/browse/ENG-99",
@@ -1489,8 +1493,9 @@ test("pending and conflict approval replays redact saved issue details when visi
     approvalPayload(managerBAnalysis.analysisId),
     secondManager
   );
-  assert.equal(pendingReplay.pending[0].status, "already_processed");
-  assert.equal(pendingReplay.created.length, 0);
+  assert.equal(pendingReplay.created[0].redacted, true);
+  assert.equal(pendingReplay.created[0].alreadyProcessed, true);
+  assert.deepEqual(pendingReplay.pending, []);
   assert.equal(JSON.stringify(pendingReplay).includes("ENG-99"), false);
   assert.equal(JSON.stringify(pendingReplay).includes("dev-1"), false);
 
@@ -1501,8 +1506,9 @@ test("pending and conflict approval replays redact saved issue details when visi
     secondManager
   );
   assert.equal(conflictReplay.conflicts.length, 0);
-  assert.equal(conflictReplay.created.length, 0);
-  assert.equal(conflictReplay.pending[0].status, "already_processed");
+  assert.equal(conflictReplay.created[0].redacted, true);
+  assert.equal(conflictReplay.created[0].alreadyProcessed, true);
+  assert.deepEqual(conflictReplay.pending, []);
   assert.equal(JSON.stringify(conflictReplay).includes("ENG-99"), false);
   assert.equal(JSON.stringify(conflictReplay).includes("dev-1"), false);
 });
@@ -1567,9 +1573,10 @@ test("90-day compaction replaces completed details with a durable deduplication 
   for (const field of ["cloudId","clusterId","analysisId","reservedByAccountId","intent","issueKey","issueUrl","assignment","links"]) {
     assert.equal(tombstone[field], undefined, field);
   }
-  assert.equal(replay.created.length, 0);
-  assert.equal(replay.pending[0].status, "already_processed");
-  assert.equal(replay.pending[0].redacted, true);
+  assert.equal(replay.created.length, 1);
+  assert.equal(replay.created[0].redacted, true);
+  assert.equal(replay.created[0].alreadyProcessed, true);
+  assert.deepEqual(replay.pending, []);
   assert.equal(JSON.stringify(replay).includes("ENG-99"), false);
   assert.equal(JSON.stringify(replay).includes("https://example.atlassian.net/browse/ENG-99"), false);
   assert.equal(createCalls, 1);
