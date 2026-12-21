@@ -93,6 +93,14 @@ function createJiraError(status, message, retryAfterSeconds = null) {
   return error;
 }
 
+function createVisibilityCheckError(status, code = "jira_visibility_check_failed") {
+  const error = new Error("Jira issue visibility could not be verified for the current user.");
+  error.name = "JiraVisibilityCheckError";
+  if (Number.isInteger(status)) error.status = status;
+  error.code = code;
+  return error;
+}
+
 function wait(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
@@ -333,7 +341,9 @@ export function createJiraAdapter(requestJira, options = {}) {
         throw error;
       }
 
-      if (response.status === 204) return null;
+      if (response.status === 204) {
+        return settings.includeStatus ? { status: response.status, body: null } : null;
+      }
       if (response.ok) {
         let bodyText = "";
         try {
@@ -344,9 +354,16 @@ export function createJiraAdapter(requestJira, options = {}) {
           error.reconciliationRequired = false;
           throw error;
         }
-        if (!bodyText.trim()) return null;
+        if (!bodyText.trim()) {
+          return settings.includeStatus
+            ? { status: response.status, body: null }
+            : null;
+        }
         try {
-          return JSON.parse(bodyText);
+          const body = JSON.parse(bodyText);
+          return settings.includeStatus
+            ? { status: response.status, body }
+            : body;
         } catch {
           const error = createJiraError(response.status, "Jira returned an invalid JSON response.");
           error.outcomeUnknown = requestOptions.method === "POST" && path === "/rest/api/3/issue";
@@ -381,6 +398,37 @@ export function createJiraAdapter(requestJira, options = {}) {
       error.reconciliationRequired = false;
       throw error;
     }
+  }
+
+  async function checkEngineeringIssueVisibility({ issueKey } = {}) {
+    const key = requireIssueKey(issueKey);
+    let result;
+
+    try {
+      result = await requestJson(
+        `/rest/api/3/issue/${encodeURIComponent(key)}?fields=key`,
+        { headers: { Accept: "application/json" } },
+        { includeStatus: true }
+      );
+    } catch (error) {
+      if (error?.status === 403 || error?.status === 404) {
+        return { visible: false, status: error.status };
+      }
+      throw createVisibilityCheckError(error?.status, error?.code);
+    }
+
+    if (result?.status !== 200) {
+      throw createVisibilityCheckError(
+        result?.status,
+        "jira_visibility_unexpected_status"
+      );
+    }
+    if (!result.body || typeof result.body !== "object" ||
+        Array.isArray(result.body) || result.body.key !== key) {
+      throw createVisibilityCheckError(502, "jira_visibility_invalid_response");
+    }
+
+    return { visible: true };
   }
 
   async function searchIssues(jql, settings = {}) {
@@ -1211,6 +1259,7 @@ export function createJiraAdapter(requestJira, options = {}) {
   }
 
   return {
+    checkEngineeringIssueVisibility,
     listProjects,
     listAssignableUsers,
     listIssueTypes,
