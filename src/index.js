@@ -1,1 +1,1 @@
-export { handler } from "./resolvers/index.js";
+export { handler, runApprovalRetention } from "./resolvers/index.js";
