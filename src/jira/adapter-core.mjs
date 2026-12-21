@@ -25,6 +25,84 @@ const ACTIVE_WORK_ISSUE_FIELDS = ["assignee", "status", "resolution", "duedate"]
 const PROJECT_KEY_PATTERN = /^[A-Z][A-Z0-9_]{0,19}$/u;
 const ISSUE_KEY_PATTERN = /^[A-Z][A-Z0-9_]{0,19}-\d+$/u;
 
+const TRUSTED_JIRA_ROUTE_RULES = [
+  { pattern: /^\/rest\/api\/3\/search\/jql$/u, query: [] },
+  { pattern: /^\/rest\/api\/3\/project\/search$/u, query: ["startAt", "maxResults", "orderBy", "query"] },
+  { pattern: /^\/rest\/api\/3\/user\/assignable\/multiProjectSearch$/u, query: ["projectKeys", "startAt", "maxResults", "query"] },
+  { pattern: /^\/rest\/api\/3\/issue\/createmeta\/[A-Z][A-Z0-9_]{0,19}\/issuetypes$/u, query: ["startAt", "maxResults"] },
+  { pattern: /^\/rest\/api\/3\/issue\/[A-Z][A-Z0-9_]{0,19}-\d+$/u, query: ["fields"] },
+  { pattern: /^\/rest\/api\/3\/issue\/[A-Z][A-Z0-9_]{0,19}-\d+\/assignee$/u, query: [] },
+  { pattern: /^\/rest\/api\/3\/issueLinkType$/u, query: [] },
+  { pattern: /^\/rest\/api\/3\/changelog\/bulkfetch$/u, query: [] },
+  { pattern: /^\/rest\/api\/3\/issue$/u, query: [] },
+  { pattern: /^\/rest\/api\/3\/issueLink$/u, query: [] }
+];
+
+export function validateJiraRoutePath(path) {
+  if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") ||
+      path.includes("\\") || path.includes("#") ||
+      /[\u0000-\u001f\u007f]/u.test(path)) {
+    throw new TypeError("Jira API path must be a safe relative route.");
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(path, "https://forge-route.invalid");
+  } catch {
+    throw new TypeError("Jira API path is malformed.");
+  }
+
+  if (parsed.origin !== "https://forge-route.invalid" || parsed.hash) {
+    throw new TypeError("Jira API path must remain on the Jira REST API origin.");
+  }
+
+  const rule = TRUSTED_JIRA_ROUTE_RULES.find((candidate) => candidate.pattern.test(parsed.pathname));
+  if (!rule) {
+    throw new TypeError("Jira API path is not an approved EFO endpoint.");
+  }
+
+  const seenParameters = new Set();
+  for (const [name] of parsed.searchParams) {
+    if (!rule.query.includes(name) || seenParameters.has(name)) {
+      throw new TypeError("Jira API path contains an unapproved or repeated query parameter.");
+    }
+    seenParameters.add(name);
+  }
+
+  for (const name of ["startAt", "maxResults"]) {
+    if (seenParameters.has(name)) {
+      const value = parsed.searchParams.get(name);
+      if (!/^\d+$/u.test(value) || !Number.isSafeInteger(Number(value))) {
+        throw new TypeError("Jira pagination parameters must be non-negative integers.");
+      }
+    }
+  }
+
+  if (seenParameters.has("maxResults")) {
+    const maxResults = Number(parsed.searchParams.get("maxResults"));
+    if (maxResults < 1 || maxResults > MAX_ASSIGNABLE_USERS) {
+      throw new TypeError("Jira maxResults is outside the supported EFO limit.");
+    }
+  }
+
+  if (seenParameters.has("orderBy") && parsed.searchParams.get("orderBy") !== "key") {
+    throw new TypeError("Jira project ordering is not approved.");
+  }
+
+  if (seenParameters.has("projectKeys") &&
+      !PROJECT_KEY_PATTERN.test(parsed.searchParams.get("projectKeys"))) {
+    throw new TypeError("Jira projectKeys must contain one validated project key.");
+  }
+
+  if (seenParameters.has("fields") &&
+      !["key", "issuelinks"].includes(parsed.searchParams.get("fields"))) {
+    throw new TypeError("Jira issue fields selection is not approved.");
+  }
+
+  return path;
+}
+
+
 function requireObject(value, name) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new TypeError(`${name} must be an object.`);
@@ -320,6 +398,7 @@ export function createJiraAdapter(requestJira, options = {}) {
   const retryDelayMs = Number.isInteger(options.retryDelayMs) ? options.retryDelayMs : 250;
 
   async function requestJson(path, requestOptions = {}, settings = {}) {
+    validateJiraRoutePath(path);
     const retryable = settings.retryable === true;
     let attempt = 0;
 
