@@ -22,7 +22,7 @@ The official rules require all of the following:
 6. A project category selection and any applicable bonus-prize selection and supporting write-up.
 7. Detailed judge setup instructions for every configuration step and integration needed to run the app.
 
-Submission materials must be in English or include English translations. The video must not include third-party trademarks or copyrighted music or material unless permission has been obtained. The project must be original work and comply with applicable third-party licences and intellectual property rights. If the entry is made for a team or organisation, one authorised representative must submit it.
+Submission materials must be in English or include English translations. The video must not include third-party trademarks or copyrighted music or material unless permission has been obtained. The project must be the entrant's original work product, solely owned by the entrant, and comply with applicable third-party licences and intellectual property rights. If the entry is made for a team or organisation, one authorised representative must submit it. Confirm that the entrant also meets the official eligibility requirements before submitting.
 
 ## Category and bonus-prize fit
 
