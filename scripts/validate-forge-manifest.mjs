@@ -96,18 +96,35 @@ if (existsSync(deployWorkflowPath)) {
     "Forge deployment workflow must be manually triggered only"
   );
   requireValue(
-    deployWorkflow.on?.workflow_dispatch?.inputs?.jira_site?.required === true,
+    deployWorkflow.permissions?.contents === "read",
+    "development deployment workflow must use least-privilege contents: read permissions"
+  );
+  const inputs = deployWorkflow.on?.workflow_dispatch?.inputs ?? {};
+  requireValue(
+    inputs.jira_site?.required === true && inputs.jira_site?.type === "string",
     "manual deployment must require an explicit Jira development site"
   );
-  const installAction = deployWorkflow.on?.workflow_dispatch?.inputs?.installation_action;
+  const installAction = inputs.installation_action;
   requireValue(
     installAction?.required === true &&
       installAction?.type === "choice" &&
       ["install", "upgrade"].every((item) => installAction.options?.includes(item)),
     "manual deployment must distinguish first install from upgrade"
   );
-  const deployJobSteps = Object.values(deployWorkflow.jobs ?? {})
-    .flatMap((job) => job.steps ?? []);
+  const authorization = inputs.confirm_authorized_nonprod;
+  requireValue(
+    authorization?.required === true &&
+      authorization?.type === "boolean" &&
+      authorization?.default === false,
+    "manual deployment must require explicit non-production-site and scope authorization"
+  );
+  const jobs = Object.values(deployWorkflow.jobs ?? {});
+  requireValue(jobs.length === 1, "development deploy workflow must have one controlled job");
+  requireValue(
+    jobs[0]?.if === "github.ref == 'refs/heads/main'",
+    "development deploy job must run only from main after integration"
+  );
+  const deployJobSteps = jobs.flatMap((job) => job.steps ?? []);
   const deploySteps = deployJobSteps.map((step) => step.run ?? "").join("\n");
   const hasProtectedForgeCredentials = deployJobSteps.some((step) =>
     step.env?.FORGE_EMAIL === "${{ secrets.FORGE_EMAIL }}" &&
@@ -118,16 +135,47 @@ if (existsSync(deployWorkflowPath)) {
     "development deployment must use protected Forge credential secrets"
   );
   requireValue(
-    deploySteps.includes("--environment development"),
-    "deployment and installation must explicitly target the development environment"
+    deploySteps.includes("npx --yes @forge/cli@16.2.0 lint --non-interactive"),
+    "deployment workflow must run authenticated Forge CLI lint before deploy"
   );
   requireValue(
-    deploySteps.includes("--site \"$JIRA_SITE\""),
-    "installation must target the supplied Jira site"
+    deploySteps.includes("deploy --non-interactive --environment development"),
+    "deployment workflow must explicitly target the development environment"
+  );
+  requireValue(
+    deploySteps.includes("storage entities indexes list -e development"),
+    "deployment workflow must verify Custom Entity Store index registration in development"
+  );
+  requireValue(
+    deploySteps.includes("efo-approval") &&
+      deploySteps.includes("leaseExpiresAt") &&
+      deploySteps.includes("ACTIVE"),
+    "deployment workflow must wait for the efo-approval leaseExpiresAt index to become ACTIVE"
+  );
+  requireValue(
+    deploySteps.includes("--confirm-scopes"),
+    "installation workflow must only auto-confirm scopes after explicit manual authorization"
+  );
+  requireValue(
+    deploySteps.includes("--site \"$JIRA_SITE\"") &&
+      deploySteps.includes("install list --non-interactive --environment development --json"),
+    "installation must target the supplied Jira site and verify the development installation"
+  );
+  requireValue(
+    deploySteps.includes("deploy list --non-interactive --environment development --json"),
+    "deployment workflow must capture the development deployment record"
   );
   requireValue(
     !/--environment\s+(staging|production)|-e\s+(staging|production)/iu.test(deploySteps),
     "deployment workflow must not target staging or production"
+  );
+  requireValue(
+    deployJobSteps.some((step) => step.uses === "actions/upload-artifact@v4"),
+    "development deployment must retain its execution evidence artifact"
+  );
+  requireValue(
+    deploySteps.includes("NOT VERIFIED") || deploySteps.includes("manual"),
+    "automated deployment report must not claim that the Jira UI app launch was tested"
   );
 }
 
