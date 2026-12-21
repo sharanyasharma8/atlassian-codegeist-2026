@@ -30,6 +30,16 @@ on:
       - fixtures/**
       - README.md
       - docs/**
+  workflow_dispatch:
+    inputs:
+      validation_mode:
+        description: Run the strict complete-suite gate on an integrated release candidate.
+        type: choice
+        options:
+          - development
+          - integrated-release
+        default: development
+        required: true
 
 permissions:
   contents: read
@@ -37,24 +47,75 @@ permissions:
 jobs:
   modules:
     runs-on: ubuntu-latest
+    env:
+      VALIDATION_MODE: ${{ inputs.validation_mode || 'development' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 26
+      - name: Require complete integrated-release source and regression suites
+        if: github.event_name == 'workflow_dispatch' && inputs.validation_mode == 'integrated-release'
+        run: |
+          required_files=(
+            src/frontend/index.jsx
+            src/frontend/eslint.config.mjs
+            src/frontend/approval-validation.mjs
+            src/frontend/approval-validation.test.mjs
+            src/frontend/approval-results.mjs
+            src/frontend/approval-results.test.mjs
+            src/frontend/execution-pack.mjs
+            src/frontend/execution-pack.test.mjs
+            src/shared/contracts.mjs
+            tests/contracts.test.mjs
+            src/engine/index.mjs
+            src/engine/analysis.test.mjs
+            tests/fixtures.test.mjs
+            src/resolvers/index.js
+            src/resolvers/core.mjs
+            src/resolvers/core.test.mjs
+            src/jira/adapter.js
+            src/jira/adapter-core.mjs
+            src/jira/adapter-core.test.mjs
+          )
+          missing=()
+          for file in "${required_files[@]}"; do
+            if [ ! -f "$file" ]; then
+              missing+=("$file")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            printf 'Integrated-release validation is missing required files:\n'
+            printf ' - %s\n' "${missing[@]}"
+            exit 1
+          fi
+          echo "All required integrated-release source and regression files are present."
       - name: Build-check Forge UI JSX when present
         run: |
           if [ -f src/frontend/index.jsx ]; then
             npx --yes esbuild src/frontend/index.jsx --bundle --loader:.jsx=jsx --format=esm --external:react --external:@forge/react --external:@forge/bridge --outfile=/tmp/forge-frontend-check.js
+          elif [ "$VALIDATION_MODE" = "integrated-release" ]; then
+            echo "Integrated-release mode requires src/frontend/index.jsx."
+            exit 1
+          else
+            echo "Frontend JSX is not present on this branch; skipping the development-mode build check."
           fi
       - name: Check frontend for undefined variables
         run: |
           if [ -f src/frontend/index.jsx ] && [ -f src/frontend/eslint.config.mjs ]; then
             npx --yes eslint@10.17.0 --no-config-lookup --config src/frontend/eslint.config.mjs src/frontend/index.jsx
+          elif [ "$VALIDATION_MODE" = "integrated-release" ]; then
+            echo "Integrated-release mode requires the frontend entry point and ESLint configuration."
+            exit 1
+          else
+            echo "Frontend entry point or ESLint configuration is not present; skipping the development-mode ESLint check."
           fi
           for file in src/frontend/approval-validation.mjs src/frontend/approval-results.mjs src/frontend/execution-pack.mjs src/frontend/eslint.config.mjs; do
             if [ -f "$file" ]; then
               node --check "$file"
+            elif [ "$VALIDATION_MODE" = "integrated-release" ]; then
+              echo "Integrated-release mode is missing required frontend module: $file"
+              exit 1
             fi
           done
       - name: Check shared and backend module syntax
@@ -75,24 +136,40 @@ jobs:
           fi
       - name: Run shared contract, engine, fixture, resolver, adapter and frontend tests
         run: |
-          test_files=(
-            tests/contracts.test.mjs
-            src/engine/analysis.test.mjs
-            tests/fixtures.test.mjs
-          )
-          if [ -f src/resolvers/core.test.mjs ]; then
-            test_files+=(src/resolvers/core.test.mjs)
+          if [ "$VALIDATION_MODE" = "integrated-release" ]; then
+            test_files=(
+              tests/contracts.test.mjs
+              src/engine/analysis.test.mjs
+              tests/fixtures.test.mjs
+              src/resolvers/core.test.mjs
+              src/jira/adapter-core.test.mjs
+              src/frontend/approval-validation.test.mjs
+              src/frontend/approval-results.test.mjs
+              src/frontend/execution-pack.test.mjs
+            )
+            echo "Integrated-release mode: all required test suites are mandatory."
+          else
+            test_files=(
+              tests/contracts.test.mjs
+              src/engine/analysis.test.mjs
+              tests/fixtures.test.mjs
+            )
+            if [ -f src/resolvers/core.test.mjs ]; then
+              test_files+=(src/resolvers/core.test.mjs)
+            fi
+            if [ -f src/jira/adapter-core.test.mjs ]; then
+              test_files+=(src/jira/adapter-core.test.mjs)
+            fi
+            if [ -f src/frontend/approval-validation.test.mjs ]; then
+              test_files+=(src/frontend/approval-validation.test.mjs)
+            fi
+            if [ -f src/frontend/approval-results.test.mjs ]; then
+              test_files+=(src/frontend/approval-results.test.mjs)
+            fi
+            if [ -f src/frontend/execution-pack.test.mjs ]; then
+              test_files+=(src/frontend/execution-pack.test.mjs)
+            fi
+            echo "Development mode: optional suites are included when present."
           fi
-          if [ -f src/jira/adapter-core.test.mjs ]; then
-            test_files+=(src/jira/adapter-core.test.mjs)
-          fi
-          if [ -f src/frontend/approval-validation.test.mjs ]; then
-            test_files+=(src/frontend/approval-validation.test.mjs)
-          fi
-          if [ -f src/frontend/approval-results.test.mjs ]; then
-            test_files+=(src/frontend/approval-results.test.mjs)
-          fi
-          if [ -f src/frontend/execution-pack.test.mjs ]; then
-            test_files+=(src/frontend/execution-pack.test.mjs)
-          fi
+          printf 'Test suites: %s\n' "${test_files[*]}"
           node --test "${test_files[@]}"
