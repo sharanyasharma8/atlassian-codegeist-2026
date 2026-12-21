@@ -50,7 +50,7 @@ The common `.github/workflows/app-module-tests.yml` workflow in PR #32 retains t
 - `src/frontend/approval-results.test.mjs`
 - `src/frontend/execution-pack.test.mjs`
 
-The same application workflow runs the shared contract, engine, fixture, resolver and Jira adapter tests. The three frontend tests and ESLint step are conditional until their source and configuration files are present on the branch. After integration, the complete workflow must be rerun on main. The integration order is PR #21 after the P1 replay-authorization fix, PR #28 after rebase and both P2 adapter fixes, PR #23 (which includes PR #20), then the PR #32 documentation and common-workflow update. Run the combined workflow and obtain Account 5's final verdict on that exact main head.
+The same application workflow runs the shared contract, engine, fixture, resolver and Jira adapter tests. The three frontend tests and ESLint step are conditional until their source and configuration files are present on the branch. After integration, the complete workflow must be rerun on main. The integration order is PR #21 after the P1 replay-authorization fix, PR #28 after rebase and all three P2 adapter fixes, plus the PR #21 retention/tombstone decision, PR #23 (which includes PR #20), then the PR #32 documentation and common-workflow update. Run the combined workflow and obtain Account 5's final verdict on that exact main head.
 
 Fixture tests use Jira-shaped synthetic records and separate expected labels from analysis inputs. Fixtures are not automatically imported into Jira and do not prove live behavior.
 
