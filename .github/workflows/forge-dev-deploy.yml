@@ -1,0 +1,213 @@
+name: Deploy Forge app to development
+
+on:
+  workflow_dispatch:
+    inputs:
+      jira_site:
+        description: "Authorized non-production Jira Cloud site (hostname or https URL)"
+        required: true
+        type: string
+      installation_action:
+        description: "Install for the first time or upgrade an existing development installation"
+        required: true
+        type: choice
+        options:
+          - install
+          - upgrade
+        default: install
+      confirm_authorized_nonprod:
+        description: "Confirm this is an authorized non-production test site and approve the manifest scopes"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-development:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - name: Validate deployment credentials and explicit authorization
+        id: inputs
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+          RAW_JIRA_SITE: ${{ inputs.jira_site }}
+          INSTALLATION_ACTION: ${{ inputs.installation_action }}
+          CONFIRM_AUTHORIZED_NONPROD: ${{ inputs.confirm_authorized_nonprod }}
+        shell: bash
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Development deployment is allowed only from main after platform and backend PRs are merged."
+            exit 1
+          fi
+          if [ -z "$FORGE_EMAIL" ] || [ -z "$FORGE_API_TOKEN" ]; then
+            echo "::error::Configure FORGE_EMAIL and FORGE_API_TOKEN as protected GitHub Actions secrets."
+            exit 1
+          fi
+          if [ "$CONFIRM_AUTHORIZED_NONPROD" != "true" ]; then
+            echo "::error::Confirm that the target is an authorized non-production test Jira site."
+            exit 1
+          fi
+          if [[ "$INSTALLATION_ACTION" != "install" && "$INSTALLATION_ACTION" != "upgrade" ]]; then
+            echo "::error::Installation action must be install or upgrade."
+            exit 1
+          fi
+
+          site="$RAW_JIRA_SITE"
+          site="${site#https://}"
+          site="${site#http://}"
+          site="${site%%/*}"
+          site="${site,,}"
+
+          if [[ ! "$site" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?\.atlassian\.net$ ]]; then
+            echo "::error::Enter a Jira Cloud hostname such as example.atlassian.net."
+            exit 1
+          fi
+
+          echo "jira_site=$site" >> "$GITHUB_OUTPUT"
+      - name: Install locked application dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Validate app manifest
+        run: npm run validate:manifest
+      - name: Run authenticated Forge manifest lint
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+          FORGE_NON_INTERACTIVE: "on"
+        run: |
+          npx --yes @forge/cli@16.2.0 settings set usage-analytics false
+          npx --yes @forge/cli@16.2.0 lint --non-interactive
+      - name: Deploy existing app to development
+        id: deploy
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+          FORGE_NON_INTERACTIVE: "on"
+        run: |
+          mkdir -p forge-deployment-evidence
+          printf 'app_id=%s\n' 'ari:cloud:ecosystem::app/ed3a0350-dd58-41c3-83cc-bcb94700a564' > forge-deployment-evidence/context.txt
+          printf 'commit=%s\n' "$GITHUB_SHA" >> forge-deployment-evidence/context.txt
+          printf 'target_environment=development\n' >> forge-deployment-evidence/context.txt
+          printf 'jira_site=%s\n' "${{ steps.inputs.outputs.jira_site }}" >> forge-deployment-evidence/context.txt
+          date -u +"recorded_at_utc=%Y-%m-%dT%H:%M:%SZ" >> forge-deployment-evidence/context.txt
+
+          npx --yes @forge/cli@16.2.0 deploy --non-interactive --environment development
+          npx --yes @forge/cli@16.2.0 deploy list --non-interactive --environment development --json > forge-deployment-evidence/deployments.json
+      - name: Wait for both efo-approval indexes to become active
+        id: entity-index
+        timeout-minutes: 25
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+          FORGE_NON_INTERACTIVE: "on"
+        shell: bash
+        run: |
+          mkdir -p forge-deployment-evidence
+          index_file="forge-deployment-evidence/entity-indexes.txt"
+          attempt=0
+          max_attempts=40
+
+          while [ "$attempt" -lt "$max_attempts" ]; do
+            attempt=$((attempt + 1))
+            output="$(npx --yes @forge/cli@16.2.0 storage entities indexes list -e development 2>&1)" || {
+              printf '%s\n' "$output" | tee "$index_file"
+              echo "::error::Could not query Custom Entity Store index status."
+              exit 1
+            }
+            printf '%s\n' "$output" | tee "$index_file"
+
+            if printf '%s\n' "$output" | awk -F'|' '
+              /efo-approval/ && /leaseExpiresAt/ && /ACTIVE/ { lease = 1 }
+              /efo-approval/ && /by-schema-status-completed-at/ && /ACTIVE/ { retention = 1 }
+              END { exit !(lease && retention) }
+            '; then
+              echo "Both efo-approval indexes are ACTIVE."
+              exit 0
+            fi
+
+            echo "Waiting for leaseExpiresAt and by-schema-status-completed-at indexes (attempt $attempt/$max_attempts)."
+            sleep 30
+          done
+
+          echo "::error::Both efo-approval indexes did not become ACTIVE within 20 minutes. Installation was not attempted."
+          exit 1
+      - name: Install or upgrade on the authorized development Jira site
+        id: install
+        env:
+          FORGE_EMAIL: ${{ secrets.FORGE_EMAIL }}
+          FORGE_API_TOKEN: ${{ secrets.FORGE_API_TOKEN }}
+          FORGE_NON_INTERACTIVE: "on"
+          JIRA_SITE: ${{ steps.inputs.outputs.jira_site }}
+          INSTALLATION_ACTION: ${{ inputs.installation_action }}
+        shell: bash
+        run: |
+          if [ "$INSTALLATION_ACTION" = "upgrade" ]; then
+            npx --yes @forge/cli@16.2.0 install \
+              --non-interactive \
+              --upgrade all \
+              --confirm-scopes \
+              --site "$JIRA_SITE" \
+              --product jira \
+              --environment development
+          else
+            npx --yes @forge/cli@16.2.0 install \
+              --non-interactive \
+              --confirm-scopes \
+              --site "$JIRA_SITE" \
+              --product jira \
+              --environment development
+          fi
+
+          npx --yes @forge/cli@16.2.0 install list --non-interactive --environment development --json > forge-deployment-evidence/installations.json
+          if ! grep -Fqi "$JIRA_SITE" forge-deployment-evidence/installations.json; then
+            echo "::error::Forge install command returned, but install list did not confirm the selected Jira site."
+            cat forge-deployment-evidence/installations.json
+            exit 1
+          fi
+          echo "The development installation is listed for $JIRA_SITE."
+      - name: Record deployment and installation outcomes
+        if: always()
+        env:
+          DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
+          ENTITY_INDEX_OUTCOME: ${{ steps.entity-index.outcome }}
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+          JIRA_SITE: ${{ steps.inputs.outputs.jira_site }}
+        run: |
+          mkdir -p forge-deployment-evidence
+          {
+            echo "## Forge development deployment evidence"
+            echo "- App ID: `ari:cloud:ecosystem::app/ed3a0350-dd58-41c3-83cc-bcb94700a564`"
+            echo "- Git commit: `$GITHUB_SHA`"
+            echo "- Environment: `development`"
+            echo "- Jira site: `$JIRA_SITE`"
+            echo "- Deploy command outcome: `$DEPLOY_OUTCOME`"
+            echo "- efo-approval / leaseExpiresAt and by-schema-status-completed-at index outcome: `$ENTITY_INDEX_OUTCOME`"
+            echo "- Install/list verification outcome: `$INSTALL_OUTCOME`"
+            echo "- App launch in Jira UI: **NOT VERIFIED by automation; manual test required.**"
+          } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "app_id=ari:cloud:ecosystem::app/ed3a0350-dd58-41c3-83cc-bcb94700a564"
+            echo "commit=$GITHUB_SHA"
+            echo "environment=development"
+            echo "jira_site=$JIRA_SITE"
+            echo "deploy_outcome=$DEPLOY_OUTCOME"
+            echo "entity_index_outcome=$ENTITY_INDEX_OUTCOME"
+            echo "install_outcome=$INSTALL_OUTCOME"
+            echo "app_launch=manual_verification_required"
+          } > forge-deployment-evidence/outcomes.txt
+      - name: Upload deployment evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: forge-development-evidence-${{ github.run_id }}
+          path: forge-deployment-evidence/
+          if-no-files-found: warn
+          retention-days: 30

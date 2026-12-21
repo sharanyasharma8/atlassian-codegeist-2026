@@ -2,172 +2,101 @@
 
 ## Product workflow
 
-Engineering Flow Orchestrator is a manager-facing Jira application. It connects customer-facing issues with engineering work and helps a manager allocate uncovered problem clusters.
+Engineering Flow Orchestrator connects customer-facing Jira issues with engineering work and helps a manager allocate uncovered problem clusters.
 
-The workflow is:
+The current manager UI selects one customer-facing project, one engineering project and a lookback period. The shared request contract allows a maximum of four selected projects in the backend, but the current frontend exposes one customer project and one engineering project.
 
-1. Retrieve customer-facing issues from a selected project and analysis period.
-2. Retrieve engineering issues from a selected project and analysis period.
-3. Normalize issue summaries and descriptions.
-4. Group similar customer issues into explainable clusters.
-5. Inspect actual Jira issue relationships.
-6. Compare clusters with engineering issue text to find possible matches.
-7. Retrieve relevant historical assignment evidence and current assigned-work indicators.
-8. Recommend one primary developer for each uncovered cluster.
-9. Let the manager edit the owner.
-10. Create one engineering issue per approved cluster, assign it, link the supporting customer issues and add an execution pack.
+1. Retrieve accessible customer-facing and engineering issues for the selected period.
+2. Normalize issue summaries and descriptions.
+3. Group similar customer issues into explainable clusters.
+4. Inspect recorded Jira issue relationships.
+5. Compare clusters with engineering issue text to identify possible matches.
+6. Retrieve historical assignee changes and current assigned-work indicators.
+7. Recommend one primary owner for each eligible uncovered cluster.
+8. Let the manager edit the owner and review the issue preview and execution pack.
+9. Approve one cluster per invocation. Each approval creates at most one engineering issue, assigns the selected owner and links supporting customer issues.
 
-The shared implementation contract is documented in [the implementation contract](https://github.com/sharanyasharma8/atlassian-codegeist-2026/blob/main/docs/IMPLEMENTATION_CONTRACT.md). It is the source of truth for resolver names, request shapes and normalized data. The architecture uses a Jira global page, UI Kit with native rendering and one Forge resolver module.
+The reviewed frontend source uses Forge UI Kit components and the Forge bridge. The resolver source uses Forge Resolver. Draft PR #34 now contains a candidate Forge manifest, but it is not integrated into accepted main, still needs the originatingAccountId entity attribute and has not been authenticated against Forge or independently deployed.
 
 ## Evidence types
 
-The application must keep these evidence types separate.
-
 ### Customer issue cluster
 
-A group of customer-facing issues that the analysis considers similar. Each cluster should include its issue keys, a representative summary and a short explanation based on shared terms or other visible evidence.
+A group of customer-facing issues that the analysis considers similar. Each cluster includes issue keys, a representative summary and an explanation based on visible evidence.
 
 ### Confirmed engineering relationship
 
-A relationship recorded in Jira. It proves that the issues are linked. It does not prove that the customer problem has been resolved.
-
-The application should inspect the link type and project of the linked issue. It should not treat every issue link as an engineering relationship.
+A relationship recorded in Jira. It proves that the issues are linked. It does not prove that the customer problem has been resolved. The application checks the link type and linked issue project before treating a link as an engineering relationship.
 
 ### Possible engineering match
 
-A text-based candidate found by comparing a customer cluster with engineering issues. It is not a Jira relationship. The UI must label it as a suggestion and show the candidate issue key and reason.
+A text-based candidate found by comparing a customer cluster with engineering issues. It is not a Jira relationship. The UI labels it as a suggestion and shows the candidate issue key and matching evidence.
 
 ### No matching engineering work found
 
-This means no qualifying candidate was found in the selected engineering project and analysis window. It does not establish that no work exists elsewhere in the organization.
+No qualifying candidate was found in the selected engineering project and analysis period. This does not establish that no work exists elsewhere in the organisation or outside the selected period.
 
-## Analysis engine
+## Analysis and developer evidence
 
-The current analysis engine is a pure JavaScript module at `src/engine/index.mjs`. Its public functions are:
+The analysis engine is a pure JavaScript module at `src/engine/index.mjs`. It normalizes issue text, extracts content from Jira descriptions, builds TF-IDF vectors, compares cosine similarity and clusters customer issues. It then compares each customer cluster with engineering candidates and builds developer summaries.
 
-- `normalizeText` and `tokenize`
-- `cosineSimilarity`
-- `clusterCustomerIssues`
-- `matchEngineeringCoverage`
-- `buildDeveloperSummaries`
-- `recommendDevelopers`
-- `analyzeEngineeringFlow`
+Historical assignment evidence is reconstructed from changelog items whose changed field is assignee. A changelog author is not automatically a developer who worked on the issue. Status, priority, comment and description changes are not assignment history.
 
-The normalized input contract is documented in [src/engine/README.md](../src/engine/README.md). The Jira adapter must convert Jira REST records and Atlassian Document Format descriptions into that contract.
+The recommendation explanation retains developer account IDs, engineering issue keys and assignment timestamps. Assignment history is evidence of previous involvement, not proof of expertise.
 
-## Text analysis
+Current assigned-work indicators are calculated from issues currently assigned in the selected engineering project. They count unresolved assigned issues and overdue unresolved assigned issues at the analysis time. They are not a measure of capacity, availability or remaining bandwidth.
 
-The baseline uses text normalization, TF-IDF and cosine similarity. It does not require an external model provider.
+The recommendation may consider relevant assignment history, similarity and assignability. The manager can change the proposed owner before approval. The execution pack distinguishes the original recommended developer and the historical issues supporting that recommendation from the manager-selected final owner. It records the selected owner's unresolved and overdue assigned-work counts at analysis time.
 
-The pipeline should:
+## Approval reservation and write recovery
 
-- Extract text from Jira summaries and Atlassian Document Format descriptions.
-- Normalize whitespace and case.
-- Tokenize consistently.
-- Remove common stop words.
-- Build vectors over the bounded input set.
-- Compare support issues and engineering candidates.
-- Group support issues using a representative or centroid comparison.
-- Keep singleton and ambiguous records visible as controls during evaluation.
+The approval implementation is on open PR #21 and is not yet part of the accepted main baseline. It preserves a global SHA-256 reservation key derived from Jira site, target project and cluster, independent of manager and analysis ID. Reservations use a five-minute logical lease, conditional claims, reservation-token-guarded writes, and separate creation, assignment and link recovery states.
 
-A similarity score is a text-similarity measure. It is not a probability that two issues have the same root cause.
+The frozen backend head is d5d529c7e231ae370d8d61675a953f3f9722a747. Its application and shared-contract workflows passed 115/115 and 9/9. Account 5's independent resolver/security review is PASS, not final release sign-off.
 
-The current engine uses deterministic complete-linkage merging, informative shared terms and label overlap as guardrails. Its starting thresholds are documented in [src/engine/README.md](../src/engine/README.md). The labelled fixtures are used by `src/engine/analysis.test.mjs` to check the expected cluster and coverage states.
+The no-issue-key privacy path uses immutable originatingAccountId. During a held create, only the originating manager may receive the saved pending/conflict intent. A different manager gets one minimal redacted created[] acknowledgement, with no same-cluster pending, failure or conflict details. If an issue key exists, the resolver checks visibility in the requesting manager's current Jira context. Only a plain object containing exactly visible: true authorizes saved issue details. Denied, thrown, malformed, non-plain or extended results fail closed. Tests cover completed replay, pending/conflict denial, claim-loser denial, expired-reservation denial, immutable origin ownership and tombstone duplicate prevention.
 
-The final similarity threshold must be evaluated against labelled examples. Thresholds should not be selected only to make the demo look clean.
+PR #28 head 686e2694c30672fa7a31dc7240ceb11b77a563c0 implements and exports the matching read-only checkEngineeringIssueVisibility({ issueKey }) adapter method using api.asUser().requestJira(). Its 125/125 application and 9/9 contract tests pass. Account 5 also marked the method tests and three adapter P2 regression areas PASS. The branch is still based on an older PR #21 commit and one real adapter-to-resolver visibility-denial regression remains outstanding. Resolver tests currently mock the adapter method, while adapter tests validate its HTTP behavior separately.
 
-## Developer assignment evidence
-
-Historical assignment evidence should be reconstructed from changelog items where the changed field is `assignee`.
-
-A changelog author is not automatically a developer who worked on the issue. Status, priority, comment or description changes must not be counted as assignment history unless the approved specification defines a separate evidence type.
-
-The application should retain:
-
-- Developer account ID.
-- Engineering issue key.
-- Previous and new assignee values.
-- Assignment timestamp.
-- Relevant component, label or cluster context.
-
-The recommendation explanation should refer to recorded assignment evidence. Assignment history is evidence of previous involvement, not proof of expertise.
-
-## Current assigned-work indicators
-
-Workload information should be calculated from issues currently assigned to a developer in the selected engineering project.
-
-At minimum, report:
-
-- Number of unresolved assigned issues.
-- Number of overdue unresolved assigned issues.
-- The project and analysis date used for the count.
-
-Do not label these values as capacity, availability or remaining bandwidth.
-
-## Allocation
-
-For every uncovered problem cluster, recommend one primary developer.
-
-The current analysis engine ranks candidates using the available historical evidence and similarity, then uses raw assigned-work indicators as tie-breakers. The adapter must provide the assignment history defined by the shared contract. Do not add a recency score unless it is implemented and tested in the engine.
-
-The recommendation should consider:
-
-- Relevant historical assignments and similarity to the cluster.
-- Current unresolved assigned-work count.
-- Current overdue assigned-work count.
-- Other cluster recommendations already made in the same allocation run.
-- Whether the developer can be assigned in the target project.
-
-The manager must be able to edit the proposed owner before approval.
-
-Do not create separate investigation, review or testing tasks automatically. One independent problem cluster produces at most one new engineering issue.
-
-## Write workflow
-
-No Jira write should occur during analysis or recommendation.
-
-The frontend must call the `approveRecommendations` resolver only after explicit manager confirmation. The resolver must validate the stored analysis snapshot, current account and site, selected target project, cluster eligibility, issue type, link type and assignable owner before any Jira write.
-
-For each approved cluster, the application must:
-
-1. Create exactly one engineering issue.
-2. Assign the selected developer.
-3. Add the structured execution pack as Atlassian Document Format.
-4. Link the relevant customer issues.
-5. Report create, assignment and per-issue link results separately.
-
-Issue creation, assignment and linking are separate operations. The UI must report partial success accurately and must not create another issue when the manager retries a failed link operation.
-
-Use the stable cluster ID as part of the idempotency marker and retain a short-lived approval record in Forge KVS. Before retrying an uncertain create, look up the marker and reuse the created issue. A retry must not create a second issue for the same approved cluster.
+The backend implements 90-day detailed-record retention after completion and conditional compaction into a schema-version-3 tombstone containing only schema version, record type, operation hash, terminal status and completion timestamp. Cursor and tombstone unit tests pass. Project/data-owner approval and live Custom Entity Store transactions, index behavior and scheduled retention execution remain unverified.
 
 ## Test data path
 
-Synthetic fixtures are source records, not precomputed analysis results. The current engine fixture integration tests are in `src/engine/analysis.test.mjs`, and fixture integrity tests are in `tests/fixtures.test.mjs`.
+Synthetic fixtures are source records, not precomputed analysis results. Fixture ground truth remains separate from application inputs. The same normalization, clustering, matching and recommendation functions are used for fixture and normalized Jira inputs.
 
-The fixture loader should feed the same normalization, clustering, matching and recommendation functions used for Jira data. Only the data source should change.
+Fixture tests validate the synthetic data and its ground-truth separation. Unit tests validate module behavior using controlled inputs and stubbed Jira responses. Neither type proves that the app is deployed or that live Jira permissions and Forge storage transactions work on a real site. The fixture files are not an automatic Jira import.
 
-The fixture ground truth must remain outside the analysis input.
+## Forge and Jira platform requirements
 
-The analysis engine is tested in `src/engine/analysis.test.mjs`. The resolver contract and shared request validation are integrated on main. Resolver, Jira adapter, frontend and write-path tests remain dependent on their implementation.
+The current Forge platform candidate is open draft PR #34 at aedcbbeeba81c3cc99760c57385ff0a69c7043d4. Its branch restores a root manifest.yml, package.json, package lockfile, Jira global-page wiring, resolver and daily retention trigger while preserving the registered App ID and existing scopes. These files are not integrated into accepted main.
 
-## Platform considerations
+The draft manifest's efo-approval entity includes retention attributes and indexes but is missing originatingAccountId: string, which the frozen resolver now persists and checks for no-issue-key replay. PR #34 is still based on the older backend head ba022a557e3a947a53a2f13a774e2c7eaab0e404; rebase it onto the final backend/adapter stack, add the schema attribute and require it in structural validation before integration.
 
-Use the `jira:globalPage` Forge module with UI Kit native rendering and one resolver module. The frontend must call the resolver through `invoke`, not call Jira REST directly.
+Platform run 50791364306 passed locked npm ci, structural validation and 108 application tests. Authenticated Forge CLI lint was explicitly skipped because the Forge credentials were not configured. No authenticated lint, deployment, index activation, installation or manual app launch has been verified.
 
-Use Jira REST APIs in the current user's permission context through `api.asUser().requestJira()`. The adapter should use `POST /rest/api/3/search/jql` with `nextPageToken` and `POST /rest/api/3/changelog/bulkfetch` filtered to assignee changes. Do not use the older `/rest/api/3/search` endpoint.
+The reviewed source uses:
 
-The shared contract specifies `nodejs26.x`, classic scopes `read:jira-work`, `write:jira-work` and `read:jira-user`, plus `storage:app` when Forge KVS is used. Confirm the final manifest against the actual API calls. Use KVS only for minimal analysis snapshots, expiry and idempotency records. Do not persist full issue descriptions.
+- Forge UI Kit and the Forge bridge in the Jira page frontend.
+- Forge Resolver functions for project options, metadata, dashboard analysis and approval.
+- Jira REST requests through api.asUser().requestJira(), preserving the current user's Jira permissions.
+- Forge KVS for short-lived analysis snapshots.
+- Forge Custom Entity Store access for approval reservation records.
 
-User-initiated Forge invocations have a 25-second runtime limit. Keep searches bounded, request only required fields, use bulk changelog retrieval and return explicit truncation or permission warnings. Never present incomplete retrieval as a complete no-match result.
+The adapter uses Jira project search, enhanced JQL issue search with pagination, bulk changelog retrieval, assignable-user lookup, project-scoped issue-type metadata, issue-link-type metadata, issue creation, assignment and issue-link APIs.
 
-Issue creation and linking require appropriate project permissions. Issue linking must be enabled on the Jira site.
+The current code bounds project selection, issue retrieval and link operations. The Jira adapter request-count audit is a source-level request-count analysis, not a live latency benchmark. Measure dashboard and approval timings on the installed app before making a performance guarantee.
 
 ## Known limitations
 
 - Text similarity can produce false positives and false negatives.
-- Similar issue descriptions do not establish a common root cause.
-- Jira links establish a recorded relationship, not resolution.
-- Assignment history does not establish expertise.
-- Assigned issue counts do not establish capacity or availability.
-- Restricted issues may be absent from search results.
-- Results apply only to the selected projects, accessible issues and analysis period.
+- A Jira issue link proves a recorded relationship, not resolution.
+- Assignment history is evidence of previous involvement, not expertise.
+- Assigned-work counts are recorded workload indicators, not capacity or availability.
+- Results are limited to issues visible to the current user in selected projects and periods.
+- The manager approves one cluster per invocation.
+- Reservation and marker recovery reduce duplicate risk but cannot guarantee exactly-once Jira writes.
+- The no-issue-key cross-manager privacy correction and existing-issue visibility authorization pass backend resolver tests and Account 5 review on PR #21. Real adapter-to-resolver visibility denial remains unverified until the rebased PR #28 integration regression passes.
+- Adapter duplicate-page handling, active-work field minimization and asymmetric directional-link tests pass Account 5 review on PR #28. The branch still requires rebase and the real visibility integration regression.
+- The 90-day retention and tombstone logic pass backend unit tests, but project/data-owner approval and live Forge Custom Entity Store behavior remain outstanding.
+- PR #34's manifest is a draft candidate, not accepted main or a deployed configuration. It lacks the originatingAccountId entity attribute.
+- No integrated-release workflow has been run on the exact current combined candidate. The project remains FAIL / NOT READY.

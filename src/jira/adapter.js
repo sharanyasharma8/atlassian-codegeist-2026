@@ -9,11 +9,13 @@ const adapter = createJiraAdapter((path, options) =>
 );
 
 export const {
+  checkEngineeringIssueVisibility,
   listProjects,
   listAssignableUsers,
   listIssueTypes,
   listIssueLinkTypes,
   fetchDashboardIssues,
+  reconcileEngineeringIssue,
   createEngineeringIssue,
   assignIssue,
   linkCustomerIssues
