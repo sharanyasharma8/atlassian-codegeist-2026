@@ -64,6 +64,7 @@ The exact attribute and index declaration must be checked against the latest sou
 - A snapshot expires after 30 minutes.
 - Approval operations are keyed by Jira site, target project and cluster ID. The operation key uses a SHA-256 digest of that tuple.
 - A repeated approval for a completed cluster returns the saved result. The current completed-record replay path has an open P1 QA finding: it does not yet re-authorize the target issue in the requesting manager's Jira context before returning stored issue-specific details. Keep the global reservation key for duplicate prevention, but redact the saved result when the replaying manager cannot browse the target issue. See the release blocker register.
+- **Open P2 retention finding:** the MVP currently retains full completed records indefinitely, including saved intent, account identifiers, issue key/URL and assignment/link details. There is no TTL or automatic compaction. Before release, a product/data owner must approve a retention period for detailed fields. Completed operations should then be compacted to a durable deduplication tombstone that preserves operation identity and terminal state long enough to prevent another Jira create. Do not put a short TTL on the entire approval record.
 - Different clusters from the same valid snapshot may be approved in separate invocations.
 - The MVP accepts at most one approved cluster per invocation. The shared contract and frontend use the same one-cluster limit.
 - Active approval reservations use a five-minute logical lease.
