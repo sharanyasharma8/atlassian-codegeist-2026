@@ -1317,6 +1317,7 @@ test("adapter deduplicates identical issue keys across search pages before analy
   );
   assert.deepEqual(activeWorkRequest.body.fields, ["assignee", "status", "resolution", "duedate"]);
   assert.equal(activeWorkRequest.body.fields.includes("description"), false);
+  assert.equal(activeWorkRequest.body.fields.includes("issuelinks"), false);
 });
 
 test("conflicting duplicate issue keys are excluded and make source coverage incomplete", async () => {
