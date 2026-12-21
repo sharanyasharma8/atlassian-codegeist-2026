@@ -101,7 +101,7 @@ jobs:
 
           npx --yes @forge/cli@16.2.0 deploy --non-interactive --environment development
           npx --yes @forge/cli@16.2.0 deploy list --non-interactive --environment development --json > forge-deployment-evidence/deployments.json
-      - name: Wait for efo-approval index registration
+      - name: Wait for both efo-approval indexes to become active
         id: entity-index
         timeout-minutes: 25
         env:
@@ -125,18 +125,19 @@ jobs:
             printf '%s\n' "$output" | tee "$index_file"
 
             if printf '%s\n' "$output" | awk -F'|' '
-              /efo-approval/ && /leaseExpiresAt/ && /ACTIVE/ { found = 1 }
-              END { exit !found }
+              /efo-approval/ && /leaseExpiresAt/ && /ACTIVE/ { lease = 1 }
+              /efo-approval/ && /by-schema-status-completed-at/ && /ACTIVE/ { retention = 1 }
+              END { exit !(lease && retention) }
             '; then
-              echo "The efo-approval leaseExpiresAt index is ACTIVE."
+              echo "Both efo-approval indexes are ACTIVE."
               exit 0
             fi
 
-            echo "Waiting for efo-approval leaseExpiresAt index (attempt $attempt/$max_attempts)."
+            echo "Waiting for leaseExpiresAt and by-schema-status-completed-at indexes (attempt $attempt/$max_attempts)."
             sleep 30
           done
 
-          echo "::error::The efo-approval leaseExpiresAt index did not become ACTIVE within 20 minutes. Installation was not attempted."
+          echo "::error::Both efo-approval indexes did not become ACTIVE within 20 minutes. Installation was not attempted."
           exit 1
       - name: Install or upgrade on the authorized development Jira site
         id: install
@@ -188,7 +189,7 @@ jobs:
             echo "- Environment: `development`"
             echo "- Jira site: `$JIRA_SITE`"
             echo "- Deploy command outcome: `$DEPLOY_OUTCOME`"
-            echo "- efo-approval / leaseExpiresAt index outcome: `$ENTITY_INDEX_OUTCOME`"
+            echo "- efo-approval / leaseExpiresAt and by-schema-status-completed-at index outcome: `$ENTITY_INDEX_OUTCOME`"
             echo "- Install/list verification outcome: `$INSTALL_OUTCOME`"
             echo "- App launch in Jira UI: **NOT VERIFIED by automation; manual test required.**"
           } >> "$GITHUB_STEP_SUMMARY"
