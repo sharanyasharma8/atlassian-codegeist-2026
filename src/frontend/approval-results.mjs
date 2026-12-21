@@ -42,7 +42,8 @@ function deriveReconciliationRequired(createdResults, pending, failures) {
         issueKey: item.issueKey,
         code: item.creation.code,
         message: item.creation.message,
-        outcomeUnknown: item.creation.outcomeUnknown === true
+        outcomeUnknown: item.creation.outcomeUnknown === true,
+        reconciliationRequired: item.creation.reconciliationRequired === true
       });
     }
   }
@@ -73,11 +74,13 @@ function deriveReconciliationRequired(createdResults, pending, failures) {
     if (failure?.stage === "reconcile") {
       // The pending creation record is authoritative. The reconcile stage
       // alone cannot distinguish an unknown outcome from a duplicate marker.
+      const persisted = byCluster.get(failure.clusterId) ?? {};
       add({
         clusterId: failure.clusterId,
         stage: failure.stage,
-        code: failure.code,
-        message: failure.message
+        // Creation state is authoritative; the stage failure only fills gaps.
+        code: persisted.code ?? failure.code,
+        message: persisted.message ?? failure.message
       });
     }
   }
