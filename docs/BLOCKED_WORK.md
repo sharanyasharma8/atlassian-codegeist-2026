@@ -8,7 +8,7 @@ This register separates repository implementation, branch CI, independent QA, Fo
 
 ## Evidence ledger
 
-Test counts are exact-head evidence. Do not add them together or present them as one cumulative total.
+Test counts are exact-head evidence. Do not add them together or present them as a cumulative total.
 
 ### Accepted main baseline
 
@@ -20,24 +20,34 @@ Test counts are exact-head evidence. Do not add them together or present them as
 
 | PR | Current exact head | Latest independent CI | State |
 |---|---|---|---|
-| #21 approval backend | `ba022a557e3a947a53a2f13a774e2c7eaab0e404` | [50776844402](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776844402): 106/106 application; [50776844434](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776844434): 9/9 contract | Open. Completed-approval replay P1 remains. Detailed completed-record retention remains unresolved. |
-| #28 Jira adapter | `d5bcc289d2480d2fd789bd565203023e29c8185c` | [50787139936](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50787139936): 118/118 application; [50787140321](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50787140321): 9/9 contract | Open and not mergeable. Base still points to old PR #21 head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`, not current backend `ba022a557e3a947a53a2f13a774e2c7eaab0e404`. Rebase and rerun. |
-| #23 frontend | `b420d590279d9f5d9e8b23a63b02530491577fac` | [50788489433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788489433): 110/110 application; [50788489487](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788489487): 9/9 contract | Open and draft. JSX, frontend ESLint and all three frontend regression files passed. Includes PR #20. Backend redaction authorization remains a separate dependency. |
+| #21 approval backend | `e473f9093499dc9fbf11b01abafcbe17e32b090b` | [50788784450](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788784450): 109/109 application; [50788784443](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788784443): 9/9 contract | Resolver visibility preflight and 90-day tombstone are implemented and unit-tested. The real adapter method is absent from PR #28, so adapter-to-resolver security is not yet verified. Account 5 re-review pending. |
+| #28 Jira adapter | `d5bcc289d2480d2fd789bd565203023e29c8185c` | [50787139936](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50787139936): 118/118 application; [50787140321](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50787140321): 9/9 contract | Contains the three adapter corrections and tests, but does not export `checkEngineeringIssueVisibility`. Based on old PR #21 head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`; current backend is `e473f9093499dc9fbf11b01abafcbe17e32b090b`. GitHub reports 6 ahead/5 behind and not mergeable. Rebase and rerun. |
+| #23 frontend | `b420d590279d9f5d9e8b23a63b02530491577fac` | [50788489433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788489433): 110/110 application; [50788489487](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788489487): 9/9 contract | Open and draft. JSX, ESLint and all three frontend regression files passed. Includes PR #20. Redacted-result presentation does not replace the backend adapter visibility check. |
 
-PR #28's latest head is four commits beyond the older `b540b9473f7715d7bec47665643f5571a37f1ec1` adapter snapshot included in the temporary QA candidate. The latest PR #28 code now includes:
-- issue-key deduplication across search pages, with conflicting duplicate records excluded and the project marked incomplete;
-- a per-source active-work field list limited to `assignee`, `status`, `resolution` and `duedate`;
-- exact engineering-outward/customer-inward relationship matching, including a reverse-direction regression.
+### PR #28 adapter corrections after the QA candidate
 
-The latest PR #28 test tree contains targeted coverage for identical and conflicting duplicate issue keys, the active-work request field list and reverse directional-link retry. Those tests passed in run 50787139936. These are improvements after the temporary QA candidate, not an Account 5 clearance. Account 5 must review the rebased exact head.
+The latest PR #28 code and tests now address the three adapter findings from Account 5's review:
+
+- **Duplicate Jira issue keys across pages:** identical issue keys are deduplicated before engine input. Conflicting material records are excluded, the source is marked incomplete and a warning is emitted. Tests cover identical and conflicting duplicates and verify incomplete coverage.
+- **Active-work descriptions:** active-work requests now ask only for `assignee`, `status`, `resolution` and `duedate`. An integration test asserts the exact fields and verifies that `description` is absent.
+- **Reverse directional-link retry:** only the requested engineering-outward/customer-inward endpoint orientation suppresses a retry. A reverse-direction regression is present.
+
+These corrections passed the latest PR #28 run with 118/118 application tests and 9/9 contract tests. They post-date candidate `407aab5`; Account 5 must re-review the rebased adapter branch before these findings are recorded as QA-cleared.
+
+### PR #21 resolver and retention update
+
+The latest PR #21 head `e473f9093499dc9fbf11b01abafcbe17e32b090b` adds `authorizeSavedIssue()` and calls the visibility check before returning saved issue-specific results across completed, pending/conflict, claim-race and recovery paths. The adapter call is `checkEngineeringIssueVisibility({ issueKey })`. Denied or inconclusive checks return a minimal redacted acknowledgement. Resolver tests cover completed cross-manager replay, denied pending/conflict replay and the redaction response.
+
+The same head implements the 90-day detail-retention design: completed records older than 90 days are compacted to a schema-version-3 deduplication tombstone holding operation identity, terminal status and completion time. A test verifies compaction and confirms the tombstone still prevents a second create. Exact-head CI passed 109/109 application and 9/9 contract tests.
+
+The adapter method is not yet exported by PR #28, and these backend tests stub the dependency. Account 5 has been asked to re-review PR #21 head `e473f909...`; there is no new QA verdict yet. Project/data-owner approval and live Custom Entity Store/scheduled-trigger verification are also outstanding.
 
 ### PR #32 docs and consolidated workflow
 
-- PR #32 is the preferred release documentation and application workflow path. Current head: `6544483e992b4494ef96f073fe9d3e9a8be91b6b`.
-- [Run 50787121286](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50787121286) passed **74/74 tests, 0 failed, 0 skipped** on the docs-only PR #32 checkout.
-- The docs-only checkout lacks frontend source/configuration. The conditional JSX build, ESLint and three frontend test inclusions therefore do not execute there. The workflow retains these steps, and the temporary integrated candidate below exercised them successfully.
+- PR #32 is the preferred release documentation and application workflow path.
+- The docs-only application workflow has passed **74/74 tests, 0 failed, 0 skipped**. Its checkout lacks the frontend source/configuration, so conditional frontend ESLint and frontend regression tests do not execute on this docs-only branch.
 - The consolidated workflow retains Node.js 26, JSX bundling, ESLint 10.17.0, shared/backend syntax checks, contract, engine, fixture, resolver, adapter and all three frontend regression test files, plus README/docs path triggers.
-- The standalone contract and engine workflow files were removed only after their test groups were included in this consolidated workflow and the integrated candidate executed the replacement.
+- The standalone contract and engine workflow files were removed only after their test groups were included in this consolidated workflow and exercised on the integrated candidate.
 
 ### Temporary integrated QA candidate and final verdict
 
@@ -54,56 +64,45 @@ Account 5's final independent verdict on temporary QA PR #36 was:
 - [Combined workflow 50778520876](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778520876): **150/150 passed, 0 failed, 0 skipped**. JSX bundle, frontend ESLint, syntax checks and all combined test groups succeeded.
 - PR #36 was closed unmerged.
 
-This 150-test result belongs only to candidate `407aab5`. It is not the 74-test accepted-main baseline, not the sum of separate feature branch runs, and not the current PR #28/#23 heads or main. It used PR #28's earlier `b540b947...` snapshot; it did not execute the later PR #28 deduplication, active-work field minimization and direction-specific retry changes. The passing tests did not clear the security or adapter findings.
+This 150-test result belongs only to candidate `407aab5`. It is not the 74-test accepted-main baseline, not the sum of separate feature branch runs, and not the current PR #21/#28/#23 heads or main. It used old branch snapshots, before the later replay authorization, retention, adapter and frontend updates. Passing tests did not clear the security or adapter findings.
 
-## Account 5 final QA findings and subsequent code progress
+## Account 5 final QA findings and current status
 
-The final FAIL report identified **two P1 findings and five P2 findings**. The final verdict remains in force for candidate `407aab5`. No new Account 5 verdict has been issued for the newer PR #28 and PR #23 heads.
+The final FAIL report identified **two P1 findings and five P2 findings** on candidate `407aab5`. The verdict remains attached to that exact candidate. Later branch changes are not a new QA verdict.
 
-### P1 — completed approval replay does not re-authorize the requesting manager
+### P1 — completed approval replay authorization
 
-The completed operation is reserved by Jira site, target project and cluster. Manager B can submit the same intent after Manager A completed it. PR #21's current resolver still returns stored issue-specific data without verifying target issue visibility in Manager B's Jira permission context. This can disclose issue key, browse URL and assignment/link results under issue-level security.
+The original candidate exposed saved issue-specific details without checking target issue visibility in the requesting manager's Jira context.
 
-Required:
-- Preserve the global site/project/cluster reservation key.
-- Read/check the target issue in the requesting manager's current Jira context before returning saved issue details.
-- On 403/404, return a minimal redacted already-processed response without issue key, URL, assignment/link data or execution-pack content. Fail closed on other inconclusive errors.
-- Add the cross-manager regression and test conflict/pending replay paths that can expose saved details.
+The latest PR #21 backend now preserves the global site/project/cluster reservation key and calls `checkEngineeringIssueVisibility({ issueKey })` before returning saved details. Denied or inconclusive checks return one minimal `created[]` acknowledgement with `redacted: true`. Completed replay, pending/conflict redaction and the 90-day tombstone have resolver tests on PR #21 head `e473f909...`; its application/contract runs passed 109/109 and 9/9.
 
-PR #23's latest frontend now safely renders a redacted response, but PR #21 has not implemented the backend visibility preflight. The frontend change does not close this P1.
+**End-to-end gate remains open:** PR #28's current adapter still does not implement/export `checkEngineeringIssueVisibility({ issueKey })`. The current resolver tests stub this method. Implement and test the real current-user Jira GET (200 exact-key match, redacted 403/404, typed fail-closed errors), rebase PR #28, run adapter-to-resolver no-leak tests and obtain Account 5 re-review. The earlier 407aab5 verdict remains FAIL.
 
 ### P1 — authenticated Forge lint, deployment and independent Jira acceptance remain unverified
 
-PR #34 latest head is `3e1b5aad4fd786bed34330de29ac5af07e417358`, based on PR #21 head `ba022a557e3a947a53a2f13a774e2c7eaab0e404`. Its successful [platform workflow 50786240549](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50786240549) passed structural manifest validation and **105/105 application tests**. The step "Validate manifest with authenticated Forge CLI" and its enforcement step were **skipped** because `FORGE_EMAIL` and `FORGE_API_TOKEN` were not configured.
+PR #34 latest head is `3e1b5aad4fd786bed34330de29ac5af07e417358`, still based on PR #21's old head `ba022a557e3a947a53a2f13a774e2c7eaab0e404`. Its successful [platform workflow 50786240549](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50786240549) passed structural manifest validation and 105/105 application tests. The authenticated Forge CLI lint and enforcement steps were **skipped** because `FORGE_EMAIL` and `FORGE_API_TOKEN` were not configured. Rebase PR #34 after the adapter/backend stack is frozen. No authenticated lint, deployment, independent Jira installation or live Jira read/write acceptance is evidenced.
 
-No authenticated Forge lint, deployment, independent Jira installation or live Jira read/write/permission/recovery acceptance is evidenced. The successful structural workflow is not authenticated lint or deployment evidence.
+### P2 — duplicate Jira issue keys across pages
 
-### P2 — duplicate Jira issue keys across search pages
+The latest PR #28 head deduplicates identical keys and excludes conflicting records while marking source coverage incomplete. Identical/conflicting duplicate tests passed in its 118-test application run. Account 5 re-review is pending after rebase.
 
-Account 5 found overlapping page results could reach the engine twice and abort analysis. The latest PR #28 head now deduplicates identical issue keys and excludes conflicting records while marking the source incomplete. Regression coverage was added for identical and conflicting duplicates in `src/resolvers/core.test.mjs`; the latest 118-test application run passed. This is not yet independently QA-cleared because the update post-dates candidate `407aab5` and the branch still needs rebase/review.
+### P2 — unnecessary active-work descriptions
 
-### P2 — active-work search requests unnecessary descriptions
+The latest PR #28 head requests only assignee, status, resolution and due date for active-work. The exact request-field regression asserts description is omitted. It passed in the 118-test application run. Account 5 re-review is pending after rebase.
 
-Account 5 found the active-work request used the shared field list, including description. The latest PR #28 head now requests only `assignee`, `status`, `resolution` and `duedate` for active-work. The resolver integration test asserts the exact field list and that description is absent. This post-candidate correction passed in run 50787139936; Account 5 re-review remains outstanding.
+### P2 — reverse directional-link retry
 
-### P2 — directional link retry preflight ignores direction
+The latest PR #28 head checks the exact engineering-outward/customer-inward orientation and includes a reverse-direction retry regression. It passed in the 118-test application run. Account 5 re-review is pending after rebase.
 
-Account 5 found a reverse relationship could be reported as already linked. The latest PR #28 head now compares exact engineering-outward/customer-inward orientation. `src/jira/adapter-core.test.mjs` includes a reverse-direction regression, which passed in the latest 118-test application run. Account 5 re-review remains outstanding.
+### P2 — detailed completed approval retention
 
-### P2 — detailed completed approval records are retained indefinitely
+The latest PR #21 head implements the proposed 90-day retention policy. After 90 days, the detailed record is conditionally compacted to a durable schema-version-3 tombstone containing the operation hash, terminal status and completion timestamp. The resolver test proves that a compacted tombstone prevents a duplicate create. Project and data-owner approval, Account 5 re-review and live Custom Entity Store/scheduled-trigger validation remain outstanding. Do not apply a short TTL to the whole approval record.
 
-Completed records currently retain detailed saved intent, account identifiers, issue key/URL, assignment/link results and execution-pack details indefinitely. Proposed policy, subject to project and data-owner approval:
-- Retain detailed saved intent and issue-specific fields for up to **90 days after terminal completion**.
-- Then compact to a durable tombstone containing the minimum operation identity and terminal state needed to prevent another create for the same site/project/cluster operation.
-- Do not apply a short TTL to the whole record or delete the tombstone at the detail-retention boundary.
-- Add a regression proving the compacted tombstone still blocks duplicate issue creation.
-- Obtain explicit project and data-owner approval for the 90-day detail period and the tombstone's final lifetime.
+### P2 — stale PR #28 base dependency
 
-This is a proposal only. Current storage has not implemented the policy or tombstone.
+PR #28 remains based on old PR #21 head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`, while current PR #21 is `e473f9093499dc9fbf11b01abafcbe17e32b090b`. It is 6 commits ahead and 5 behind and is not mergeable. Rebase the adapter delta onto the final reviewed backend, preserve all new regressions and rerun application and contract workflows.
 
-### P2 — PR #28 remains based on an obsolete PR #21 head
-
-PR #28 latest head `d5bcc289d2480d2fd789bd565203023e29c8185c` is still based on old PR #21 head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`; current PR #21 is `ba022a557e3a947a53a2f13a774e2c7eaab0e404`. GitHub reports PR #28 not mergeable. Rebase the five-file adapter delta and its tests onto the final backend head, then rerun application and contract CI and request Account 5 re-review. The latest pre-rebase runs are 118/118 and 9/9 only for the old-base head.
+PR #34 is separately still based on the previous PR #21 head `ba022a557e3a947a53a2f13a774e2c7eaab0e404`; rebase it after the backend/adapter stack is frozen.
 
 ## Forge source integration required
 
@@ -159,18 +158,18 @@ The Jira API request-count audit on PR #28 is a bounded control-flow/request-cou
 
 ## Submission materials
 
-- [ ] Resolve the P1 completed-approval replay authorization issue and add the cross-manager denied-read regression.
-- [ ] Complete authenticated Forge CLI lint, non-production deployment, independent Jira installation and live permission/storage/recovery acceptance.
-- [ ] Rebase PR #28 onto the final reviewed PR #21 head. Preserve the five-file delta, keep the new duplicate-key, active-work-field and direction regressions, and rerun application and contract CI.
-- [ ] Obtain Account 5 re-review of the latest PR #28 adapter changes. The 118/118 and 9/9 branch runs are not a QA signoff.
-- [ ] Obtain project and data-owner approval for the proposed 90-day detailed-field retention policy and durable tombstone. Implement compaction and test that the tombstone still prevents duplicate creation.
+- [ ] Complete the current-user adapter method `checkEngineeringIssueVisibility({ issueKey })` and real adapter-to-resolver 200/403/404/failure regressions.
+- [ ] Obtain Account 5 re-review of PR #21 head `e473f909...` and the rebased PR #28 adapter head; the verdict on temporary candidate `407aab5` remains FAIL.
+- [ ] Rebase PR #28 onto the final reviewed PR #21 head, preserve the three adapter corrections and tests, and rerun application and contract CI.
+- [ ] Rebase PR #34 onto the final backend/adapter stack, pass authenticated Forge CLI lint with protected secrets, then perform development deployment and independent Jira installation/live acceptance.
+- [ ] Obtain project and data-owner approval for the 90-day detailed-field retention and durable tombstone policy. Validate scheduled and opportunistic compaction against the real Custom Entity Store.
 - [ ] Rebase and integrate PR #23 after backend/adapter work. PR #23 contains PR #20; do not integrate PR #20 separately.
 - [ ] Retain PR #32 as the preferred documentation and consolidated CI path. Do not merge PR #22 as a separate copy.
-- [ ] Run the final common application workflow on main, with frontend ESLint and all three frontend regression files.
-- [ ] Obtain a new Account 5 verdict on the exact final integrated main head. The verdict on temporary candidate `407aab5e85d92404c98f6201872aa07f8748e541` is FAIL.
+- [ ] Run the final common application workflow on main, including frontend ESLint and all three frontend regression files.
+- [ ] Obtain a new Account 5 verdict on the exact final integrated main head.
 - [ ] Integrate and verify the original Forge scaffold and manifest/package configuration.
 - [ ] Verify external sharing and a real installation link through an independent Jira Cloud site.
-- [ ] Complete live Jira read, issue creation, assignment, linking, issue-security replay and recovery acceptance.
+- [ ] Complete live Jira reads, approved writes, issue-security replay and recovery acceptance.
 - [ ] Record and publish the actual application demo video under five minutes.
 - [ ] Complete Devpost fields and verify the entry is submitted.
 
@@ -178,14 +177,15 @@ See [the submission checklist](SUBMISSION_CHECKLIST.md), [judge setup](JUDGE_SET
 
 ## Integration order
 
-1. Resolve PR #21's completed-approval visibility P1. Keep global duplicate prevention, add the current-user target issue read and redacted response, and rerun backend tests.
-2. Obtain project and data-owner approval for the 90-day detailed-field retention proposal and durable tombstone design. Implement it and add the no-duplicate-create regression.
-3. Rebase PR #28 onto the final reviewed PR #21 head. Preserve its adapter changes and actual-adapter resolver tests, rerun the 118-test application and 9-test contract suites on the rebased exact head, then obtain Account 5 re-review.
-4. Rebase/integrate PR #23 after backend and adapter work. It contains PR #20; do not integrate #20 separately.
-5. Keep PR #34 stacked until the backend head is frozen. Run authenticated Forge CLI lint using protected credentials, then deploy to a non-production environment and complete independent Jira live acceptance. Its current successful structural-validation workflow skipped authenticated lint.
-6. Retain PR #32 as the preferred documentation and consolidated CI path. Do not merge PR #22 separately. Keep frontend ESLint and all three frontend regression files in the common workflow.
-7. Run the final combined workflow on main and obtain a new Account 5 verdict for that exact commit. The previous temporary candidate `407aab5` received a FAIL verdict despite passing 150/150 tests.
-8. Complete production deployment, external sharing, verified installation link, live Jira acceptance, public demo video and Devpost submission.
+1. Complete the real `checkEngineeringIssueVisibility({ issueKey })` read-only adapter method on PR #28, matching the resolver contract in PR #21. Preserve exact-key validation, 403/404 redaction and fail-closed transient-error behavior.
+2. Rebase PR #28 onto current PR #21 head `e473f909...`. Keep the duplicate-page, active-field and directional-link regressions; run application and contract workflows on the new exact head.
+3. Obtain Account 5 review of the exact PR #21 and rebased PR #28 heads, including cross-manager completed/pending/conflict/recovery redaction and the 90-day tombstone.
+4. Obtain project and data-owner approval for the 90-day detail-retention policy and validate compaction and tombstone durability in the real Custom Entity Store.
+5. Rebase PR #34 onto the final backend/adapter head, run authenticated Forge lint and deployment guard validation, then perform the development deployment and independent Jira installation checks.
+6. Rebase/integrate PR #23 after backend and adapter work. It contains PR #20; do not integrate #20 separately.
+7. Retain PR #32 as the preferred documentation and consolidated CI path. Do not merge PR #22 separately.
+8. Run the final combined workflow on main and obtain a new Account 5 verdict for that exact commit. Candidate `407aab5` remains a FAIL.
+9. Complete production deployment, external sharing, verified installation link, live Jira acceptance, public demo video and Devpost submission.
 
 No pull request is merged automatically by this register.
 
