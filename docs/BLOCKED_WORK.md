@@ -26,7 +26,7 @@ Branch results are exact-head evidence only. Do not add their counts together or
 
 ## Account 5 QA findings
 
-Account 5 has reported source-review findings on the current backend and adapter branches. These are open release blockers, not a final QA approval verdict.
+Account 5 has reported one P1 security finding and four P2 findings across the current backend and adapter branches. These are open release blockers, not a final QA approval verdict.
 
 ### P1 — completed approval replay does not re-authorize the requesting user
 
