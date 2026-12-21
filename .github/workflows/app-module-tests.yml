@@ -14,6 +14,8 @@ on:
       - src/frontend/**
       - tests/**
       - fixtures/**
+      - README.md
+      - docs/**
   pull_request:
     branches:
       - main
@@ -26,6 +28,8 @@ on:
       - src/frontend/**
       - tests/**
       - fixtures/**
+      - README.md
+      - docs/**
 
 permissions:
   contents: read
@@ -43,6 +47,13 @@ jobs:
           if [ -f src/frontend/index.jsx ]; then
             npx --yes esbuild src/frontend/index.jsx --bundle --loader:.jsx=jsx --format=esm --external:react --external:@forge/react --external:@forge/bridge --outfile=/tmp/forge-frontend-check.js
           fi
+      - name: Check frontend for undefined variables
+        run: |
+          npx --yes eslint@10.17.0 --no-config-lookup --config src/frontend/eslint.config.mjs src/frontend/index.jsx
+          node --check src/frontend/approval-validation.mjs
+          node --check src/frontend/approval-results.mjs
+          node --check src/frontend/execution-pack.mjs
+          node --check src/frontend/eslint.config.mjs
       - name: Check shared and backend module syntax
         run: |
           node --check src/shared/contracts.mjs
@@ -71,5 +82,14 @@ jobs:
           fi
           if [ -f src/jira/adapter-core.test.mjs ]; then
             test_files+=(src/jira/adapter-core.test.mjs)
+          fi
+          if [ -f src/frontend/approval-validation.test.mjs ]; then
+            test_files+=(src/frontend/approval-validation.test.mjs)
+          fi
+          if [ -f src/frontend/approval-results.test.mjs ]; then
+            test_files+=(src/frontend/approval-results.test.mjs)
+          fi
+          if [ -f src/frontend/execution-pack.test.mjs ]; then
+            test_files+=(src/frontend/execution-pack.test.mjs)
           fi
           node --test "${test_files[@]}"

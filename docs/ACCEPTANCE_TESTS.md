@@ -1,10 +1,45 @@
 # Acceptance test plan
 
-## Status
+## Verification status
 
-The shared contract, analysis engine, fixtures, Jira adapter, resolver handlers and manager-facing frontend are integrated into `main`. The latest Node 26 application workflow on `main` passed 73 tests with 73 passing and 0 failing, including adapter and resolver unit tests, and passed the frontend JSX build check.
+The accepted main baseline is commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5`. Its Node 26 application workflow passed **74 tests, 74 passed and 0 failed** in [run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752). It includes PR #25's fixture analysis against independent ground truth.
 
-The cases below remain live Jira/Forge acceptance requirements. The repository still has no registered Forge app ID, manifest or package lock, so installation, Forge lint/deploy and live Jira writes have not been verified. Unit tests do not prove that the app has been installed on a Jira site or that the current user's Jira permissions permit the requested operations. Do not describe these acceptance cases as completed until they have been run on an installed test site.
+The current feature branches have separate CI evidence:
+
+- PR #20 frontend approval validation: **77/77** application tests, [run 50645900171](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50645900171).
+- PR #21 current head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`: **103/103** application tests and **9/9** contract tests, [runs 50771613697](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613697) and [50771613724](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613724).
+- PR #23 current head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0`: **106/106** application tests and **9/9** contract tests, [runs 50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433) and [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409).
+- PR #28 head `7394487f09d393b25f52db375a79372234362401`: **103/103** application tests and **9/9** contract tests, [runs 50663324802](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324802) and [50663324689](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324689). These runs target an older PR #21 base; GitHub reports PR #28 as unmergeable. Rebase and rerun are required.
+
+These are independent branch results, not one integrated count. None is a final combined application result on `main`. Account 5's explicit final QA verdict has not been found in the reviewed PR #22 discussion. Do not describe the application as fully integrated or judge-ready until the feature PRs are rebased and integrated, a combined main workflow passes, QA approves the exact integrated candidate, and deployment and live Jira acceptance are verified.
+
+## Test categories
+
+### Fixture testing
+
+Synthetic records under fixtures/ exercise the analysis inputs and expected scenarios. tests/fixtures.test.mjs checks fixture integrity and ground-truth separation. The expected labels are evaluation references, not application results. Fixture tests do not connect to Jira.
+
+### Unit and CI testing
+
+The accepted main baseline can be run with:
+
+    node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs
+
+After PRs #20, #21, #23 and #28 are integrated, run the full local suite, including the frontend regression tests, with:
+
+    node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs src/frontend/approval-validation.test.mjs src/frontend/approval-results.test.mjs src/frontend/execution-pack.test.mjs
+
+PR #20 adds frontend approval validation tests. PR #21 adds reservation, concurrency and recovery tests. PR #23 adds approval-result and manual-reconciliation UI tests. PR #28 extends the Jira adapter tests for duplicate-marker and ambiguous-create outcomes. PR #25 has merged and its fixture test is now part of main. It runs the analysis through the application entry point and compares calculated outputs with separate ground truth. The full command is for the remaining integrated state after PRs #20, #21, #23 and #28 are present.
+
+The sole integrated workflow is .github/workflows/app-module-tests.yml. On the accepted main baseline it uses Node 26, checks module syntax, runs the shared contract, engine, fixture, resolver and Jira adapter test files, and bundle-checks the frontend JSX. PR #22 proposes removing contract-tests.yml and engine-tests.yml because they rerun test files already covered by the application workflow. PRs #20 and #23 extend the same application workflow with frontend lint and approval regression tests. Those checks become part of main only after the feature changes merge. The integrated workflow is the source of truth for the combined test count. Unit tests use controlled inputs and stubbed Jira requests; they do not prove live Forge storage behavior or a Jira installation.
+
+### Live Forge and Jira acceptance
+
+Live acceptance requires the generated Forge scaffold to be integrated and verified in this repository, followed by manifest validation, deployment, Jira Cloud installation, prepared Jira data and real user permissions. It must verify live Jira reads, approval reservation storage, issue creation, assignment, linking and recovery. These checks have not been run.
+
+The original local Forge CLI scaffold and its verified root manifest, package configuration and lockfile are not integrated into the repository. This source-integration blocker is separate from live Forge/Jira acceptance and the independent submission requirements tracked in [the blocked work register](BLOCKED_WORK.md).
+
+Do not describe fixture tests or unit/CI tests as live Jira acceptance. See [the judge setup](JUDGE_SETUP.md) and [the live acceptance checklist](../tests/ACCEPTANCE.md).
 
 ## Test data
 
@@ -99,6 +134,8 @@ The ground-truth file is an evaluation reference only. Do not pass its expected 
 
 ## Approval and Jira writes
 
+An analysis can identify and recommend several independent clusters. The MVP approval resolver accepts at most one approved cluster per invocation, so the manager submits a separate approval request for each cluster.
+
 | ID | Scenario | Expected result |
 |---|---|---|
 | F01 | Manager only runs analysis | No Jira write API is called |
@@ -106,7 +143,7 @@ The ground-truth file is an evaluation reference only. Do not pass its expected 
 | F03 | Manager edits the issue summary or description | Preview reflects the edited content |
 | F04 | Manager cancels the preview | No Jira write API is called |
 | F05 | Manager approves one uncovered cluster | Exactly one engineering issue is created for that cluster |
-| F06 | Manager approves multiple independent clusters | One issue is created per approved cluster, not arbitrary subtasks |
+| F06 | Manager approves an uncovered cluster | Exactly one cluster is approved in the request. Each additional independent cluster requires a separate approval request. Analysis may still identify and recommend multiple clusters across the overall result. |
 | F07 | Handoff is created | Supporting customer issue keys and evidence appear in the execution pack |
 | F08 | Issue creation fails | No issue-link request is sent and the error is shown |
 | F09 | Issue creation succeeds but assignment fails | Created issue key is preserved and the assignment failure is visible |
@@ -125,6 +162,11 @@ The ground-truth file is an evaluation reference only. Do not pass its expected 
 | F22 | Completed approval is submitted again | Existing result is returned without creating another issue |
 | F23 | Create request times out with an uncertain outcome | Idempotency marker is checked before any create retry |
 | F24 | Issue creation succeeds but assignment or linking fails | Created issue is preserved and only unfinished operations are retried |
+| F25 | Two managers approve the same site, target project and cluster concurrently | Only one invocation claims the active reservation and starts the Jira create path |
+| F26 | A completed approval is submitted again | The saved completed result is returned without another Jira write |
+| F27 | A create response is lost or ambiguous | The Jira marker is checked before a retry; ambiguous duplicates are surfaced for reconciliation |
+| F28 | Assignment failed after issue creation | The saved issue is reused and assignment is retried without creating another issue |
+| F29 | Some customer links failed | Existing links are retained and only missing links are retried |
 
 ## Reliability and empty states
 

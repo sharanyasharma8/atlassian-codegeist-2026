@@ -1,109 +1,67 @@
 # Engineering Flow Orchestrator
 
-Engineering Flow Orchestrator is a manager-facing Forge application in development. It is designed to turn recurring customer problems into explainable engineering work.
+Engineering Flow Orchestrator is a manager-facing Jira application designed to connect recurring customer problems with engineering work. It helps a manager inspect existing relationships, distinguish text-based possible matches from confirmed Jira links, and decide which uncovered problem clusters should become new engineering issues.
 
-It analyzes selected customer-facing and engineering Jira projects, groups similar customer issues and checks whether each problem has a recorded engineering relationship or a possible text match.
+The reviewed source uses Forge UI Kit, Forge Resolver and Jira REST APIs in the current user's permission context. Production deployment and live Jira acceptance have not been verified.
 
-For problem clusters without matching engineering work in the analyzed data, it uses relevant historical assignment records and current assigned-work indicators to recommend one primary developer. A manager can change the owner and approve the creation of one engineering issue for each selected cluster.
+## Workflow
 
-## Intended users
+1. Select one customer-facing Jira project, one engineering Jira project and a lookback period.
+2. Retrieve the projects and issues visible to the current Jira user.
+3. Group similar customer reports and show the evidence behind each cluster.
+4. Separate recorded Jira relationships from possible text matches.
+5. Identify clusters with no qualifying engineering match in the selected data.
+6. Review historical assignee changes and current unresolved and overdue assigned-work counts.
+7. Review or change the recommended owner.
+8. Preview the engineering issue and its execution pack.
+9. Explicitly approve one cluster. Each additional cluster requires a separate approval request.
 
-Engineering managers and technical leads who coordinate customer-facing problem resolution across support and engineering projects.
-
-## Main workflow
-
-1. Select the customer-facing and engineering projects.
-2. Retrieve issues within the selected analysis periods.
-3. Group similar customer issues and show the evidence behind each cluster.
-4. Distinguish confirmed Jira relationships from possible text matches.
-5. Identify clusters with no matching engineering work in the analyzed data.
-6. Review historical assignment evidence and current assigned-work indicators.
-7. Review and edit one recommended owner per uncovered cluster.
-8. Approve issue creation.
-9. Create, assign and link one engineering issue per approved cluster.
-10. Add a structured execution pack to each created issue.
-
-## Product accuracy
-
-- A Jira issue link confirms a recorded relationship. It does not prove resolution.
-- A text-similarity result is a possible match, not a confirmed relationship.
-- No matching engineering work means no qualifying match was found in the selected projects and analysis period.
-- Assignment history is evidence of previous involvement, not proof of expertise.
-- Assigned-work counts are indicators of recorded work, not capacity or availability.
-- Recommendations remain subject to manager review and approval.
-
-## Architecture
-
-The intended application uses an Atlassian Forge Jira global page and Jira Cloud REST APIs. The frontend calls the shared resolver API. Jira reads and writes run in the current user's permission context. The analysis path uses the same normalization, clustering, matching and recommendation functions for live Jira records and synthetic fixtures.
-
-The shared resolver and payload contract is documented in [the implementation contract](https://github.com/sharanyasharma8/atlassian-codegeist-2026/blob/main/docs/IMPLEMENTATION_CONTRACT.md).
-
-See [Architecture](docs/ARCHITECTURE.md) for the product data flow and evidence rules.
-
-## Synthetic data
-
-The synthetic Jira-shaped fixtures are in [fixtures](fixtures/README.md).
-
-They cover:
-
-- Recurring export timeout reports with a confirmed engineering relationship.
-- Inventory synchronization reports with a possible engineering match.
-- Delayed login-code reports with a possible engineering match.
-- Payment retry reports with no current engineering match.
-- Billing webhook reports with no current engineering match.
-- Ambiguous and unrelated control issues.
-- Historical assignment events.
-- Different current unresolved and overdue assigned-work counts.
-
-The expected labels are stored separately from the analysis inputs. They must not be loaded as application results.
-
-## Testing
-
-Run the analysis engine and fixture-integrity tests with Node's built-in test runner:
-
-```bash
-node --test src/engine/analysis.test.mjs tests/fixtures.test.mjs
-```
-
-The analysis-engine tests exercise clustering, match classification, historical assignment evidence, recommendations and assigned-work calculations against the synthetic fixtures. The fixture-integrity tests check issue relationships, ground-truth separation, synthetic user references, ADF descriptions and workload calculations.
-
-The engine's normalized input contract and decision rules are documented in [src/engine/README.md](src/engine/README.md). The Jira adapter must convert Jira REST records into that contract.
-
-The end-to-end application acceptance plan is in [docs/ACCEPTANCE_TESTS.md](docs/ACCEPTANCE_TESTS.md). It includes approval gating, partial write failures and duplicate confirmation checks. These write-path checks remain manual acceptance requirements until the Jira adapter, resolver and approval handlers are implemented and can be exercised on an installed Jira site.
-
-Do not interpret fixture and engine unit tests as proof that the full Forge application has passed installation or live Jira testing.
-
-## Documentation
-
-- [Architecture and data interpretation](docs/ARCHITECTURE.md)
-- [Acceptance test plan](docs/ACCEPTANCE_TESTS.md)
-- [Judging strategy](docs/JUDGING_STRATEGY.md)
-- [End-to-end acceptance checklist](tests/ACCEPTANCE.md)
-- [Judge setup instructions](docs/JUDGE_SETUP.md)
-- [Demo storyboard](docs/DEMO_STORYBOARD.md)
-- [Devpost submission copy](docs/SUBMISSION_COPY.md)
-
-## Installation
-
-The production Forge installation link and final configuration steps will be added after the application is deployed and sharing is enabled.
-
-See [Judge setup instructions](docs/JUDGE_SETUP.md). The document contains placeholders that must be replaced and tested before submission.
-
-## Limitations
-
-- Similarity can produce false positives and false negatives.
-- Similar descriptions do not prove a shared root cause.
-- Recorded links do not prove that a problem is resolved.
-- Assignment history does not prove expertise.
-- Assigned-work counts do not prove availability.
-- Results are limited to accessible issues in the selected projects and analysis periods.
+A Jira link proves that a relationship is recorded. It does not prove resolution. A text match is a candidate, not a confirmed relationship. Assignment history is evidence of previous involvement, not expertise. Assigned-work counts are not measures of capacity or availability.
 
 ## Project status
 
-The shared contract, request validators, analysis engine, synthetic fixtures, Jira adapter, resolver core and manager-facing Forge UI are integrated into `main`.
+The accepted main baseline is commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5`. Its integrated Node 26 application workflow passed **74 tests, 74 passed and 0 failed** in [run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752). That baseline includes PR #25's fixture analysis against independent ground truth.
 
-The latest Node 26 application workflow on `main` passed **73 tests with 73 passing and 0 failing**. It also passed the JSX build check for the frontend. These checks cover shared request validation, the analysis engine, fixture integrity, Jira adapter behaviour and resolver approval safeguards.
+The approval, result-rendering and adapter hardening work remains in separate open pull requests. The latest branch-specific checks are:
 
-The project is not yet deployable. There is no registered Forge app ID, `manifest.yml`, `package.json` or lockfile in this repository. The app must be registered once from an Atlassian Developer account before a deployable manifest can be completed. Forge lint/deploy and live Jira-site acceptance tests have not been run.
+- PR #20 frontend approval validation: **77/77** application tests, [run 50645900171](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50645900171).
+- PR #21 approval reservation and recovery head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`: **103/103** application tests and **9/9** contract tests, [runs 50771613697](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613697) and [50771613724](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613724).
+- PR #23 approval result UI head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0`: **106/106** application tests and **9/9** contract tests, [runs 50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433) and [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409).
+- PR #28 Jira adapter head `7394487f09d393b25f52db375a79372234362401`: **103/103** application tests and **9/9** contract tests, [runs 50663324802](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324802) and [50663324689](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324689). These runs are on an older PR #21 base. PR #28 currently requires rebase and rerun.
 
-Judge setup still needs a real installation link, a verified sample-data procedure and the public demo video. Synthetic repository fixtures do not automatically seed a Jira site.
+These counts are independent and must not be added together. There is no final combined workflow result on main after the feature branches. Account 5's final QA verdict has not yet been supplied.
+
+The team reports that the Forge app is registered in the Codegeist developer space. The original generated Forge CLI scaffold, verified root `manifest.yml`, `package.json` and package lockfile are not integrated in this repository. Production deployment, external sharing, judge installation, live Jira reads and live Jira writes have not been verified. Account 5's final QA verdict for the integrated candidate is also outstanding. Do not create a replacement app or invent an app ID.
+
+## Testing
+
+The accepted main baseline can be run with:
+
+    node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs
+
+The complete local suite for the reviewed feature branches, once integrated, is:
+
+    node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs src/frontend/approval-validation.test.mjs src/frontend/approval-results.test.mjs src/frontend/execution-pack.test.mjs
+
+The application workflow uses Node 26, bundle-checks the frontend JSX when present, checks shared and backend syntax and runs the configured module tests. The branch workflow changes also include frontend lint and regression checks. Re-run the complete workflow on the final integrated main after PRs #20, #21, #28 and #23 are rebased and integrated in the agreed order.
+
+Fixture tests use Jira-shaped synthetic records and separate expected labels from analysis inputs. Fixtures are not automatically imported into Jira and do not prove live behavior.
+
+## Architecture and evidence
+
+The frontend invokes shared resolver functions for project selection, project-scoped creation metadata, dashboard analysis and manager approval. Jira REST requests execute in the current user's permission context. The analysis engine uses the same text normalization, clustering, matching and recommendation functions for fixture records and normalized Jira records.
+
+The implementation contract is in [docs/IMPLEMENTATION_CONTRACT.md](docs/IMPLEMENTATION_CONTRACT.md). Data interpretation and implementation details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Approval reservations are documented in [docs/APPROVAL_STORAGE.md](docs/APPROVAL_STORAGE.md).
+
+## Judge materials
+
+- [Judge setup and installation procedure](docs/JUDGE_SETUP.md)
+- [Acceptance test plan](docs/ACCEPTANCE_TESTS.md)
+- [End-to-end acceptance checklist](tests/ACCEPTANCE.md)
+- [Demo storyboard](docs/DEMO_STORYBOARD.md)
+- [Judging strategy](docs/JUDGING_STRATEGY.md)
+- [Submission copy draft](docs/SUBMISSION_COPY.md)
+- [Codegeist submission checklist](docs/SUBMISSION_CHECKLIST.md)
+- [Release blockers and integration order](docs/BLOCKED_WORK.md)
+
+A verified production installation link and public YouTube video are not available. The project is not yet ready for judge installation or final submission.
