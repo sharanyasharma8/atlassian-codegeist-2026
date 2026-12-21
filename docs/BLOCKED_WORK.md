@@ -26,8 +26,8 @@ Keep each result attached to its exact source and commit. Do not add the counts 
 
 ### PR #32 documentation and consolidated workflow
 
-- PR #32 is the preferred documentation and common-CI path. Its head before this refresh was 65539e43dd6fd4e8e4aa71e04390a351673971179a.
-- [Run 50778427705](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778427705) passed **74/74** on the docs-only branch. Frontend checks were conditional and skipped because the frontend source and config were not present in that checkout.
+- PR #32 is the preferred documentation and common-CI path. Its head before this refresh was 18f2bbb5ac33c319df492df8a0928c4b4160cf82.
+- [Run 50786780748](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50786780748) passed **74/74** on the docs-only branch. Frontend checks were conditional and skipped because the frontend source and config were not present in that checkout.
 - The consolidated workflow retains JSX bundling, ESLint 10.17.0, the three frontend regression test files and the shared contract, engine, fixture, resolver and Jira adapter test groups. It retains README/docs path triggers.
 - The integrated candidate below executed all frontend checks and tests. The superseded standalone contract and engine workflow files were removed only after the consolidated replacement was exercised successfully.
 
@@ -66,7 +66,7 @@ Required correction:
 
 ### P1 — authenticated Forge lint, deployment and independent Jira acceptance remain unverified
 
-PR #34 is still draft at head 1d98df45137b1cb10fc8297d70edeb15e874b639, based on PR #21 head ba022a557e3a947a53a2f13a774e2c7eaab0e404. Its successful [platform workflow run 50778821692](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778821692) completed structural manifest validation and the application test step. The PR reports 105/105 application tests on that validation. However, the step named "Validate manifest with authenticated Forge CLI" was **skipped**, as was the enforcement step, because FORGE_EMAIL and FORGE_API_TOKEN were not configured.
+PR #34 is still draft at head 3e1b5aad4fd786bed34330de29ac5af07e417358, based on PR #21 head ba022a557e3a947a53a2f13a774e2c7eaab0e404. Its successful [platform workflow run 50786240549](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50786240549) completed structural manifest validation and the application test step. The PR reports 105/105 application tests on that validation. However, the step named "Validate manifest with authenticated Forge CLI" was **skipped**, as was the enforcement step, because FORGE_EMAIL and FORGE_API_TOKEN were not configured.
 
 Structural validation is not authenticated Forge lint. No authenticated lint, Forge deployment, independent Jira installation or live Jira read/write/security/recovery acceptance is evidenced.
 
