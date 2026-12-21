@@ -22,7 +22,7 @@ This register separates repository implementation, branch CI, independent QA, Fo
 | #23 Approval result and recovery UI | `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` | [50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433), 106/106 application tests; [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409), 9/9 contract tests | Open and draft, targets main; must be rebased after backend and adapter integration |
 | #28 Jira adapter hardening | `7394487f09d393b25f52db375a79372234362401` | [50663324802](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324802), 103/103 application tests; [50663324689](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50663324689), 9/9 contract tests | Open, stacked on an older PR #21 head; GitHub reports it unmergeable. Rebase and rerun required |
 
-These are separate exact-head runs. Do not add the counts together or present them as the final integrated test total. PR #28's result is useful evidence for its recorded head, but it is not current integration evidence after PR #21 moved to `a495884`.
+These are separate exact-head runs. Do not add the counts together or present them as the final integrated test total. PR #28's result is useful evidence for its recorded head, but it is not current integration evidence after PR #21 moved to `dd9c1da`. PR #28 is currently unmergeable until it is rebased and retested.
 
 ## QA dependency
 
