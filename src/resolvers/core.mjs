@@ -610,16 +610,17 @@ export function createResolverHandlers({
       if (snapshot) return snapshot;
       const analysisKey = scopedKey("analysis", identity, request.analysisId);
       snapshot = await store.get(analysisKey);
-      if (!snapshot || snapshot.schemaVersion !== 1) {
+      if (!snapshot || snapshot.schemaVersion !== 1 ||
+          snapshot.analysisId !== request.analysisId) {
         throw new Error("The analysis snapshot was not found. Run the analysis again.");
       }
       if (snapshot.accountId !== identity.accountId || snapshot.cloudId !== identity.cloudId) {
         throw new Error("This analysis belongs to a different Jira user or site.");
       }
-      if (snapshot.expiresAt <= now()) {
+      if (!Number.isFinite(snapshot.expiresAt) || snapshot.expiresAt <= now()) {
         throw new Error("The analysis snapshot has expired. Run the analysis again.");
       }
-      if (!snapshot.coverage?.analysisComplete) {
+      if (snapshot.coverage?.analysisComplete !== true) {
         throw new Error("Incomplete analysis cannot be approved for Jira issue creation.");
       }
       if (snapshot.scope.targetProjectKey !== request.targetProjectKey) {
