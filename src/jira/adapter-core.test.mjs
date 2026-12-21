@@ -755,6 +755,46 @@ test("linkCustomerIssues skips relationships that already exist on retry", async
   assert.equal(calls.filter((call) => call.path === "/rest/api/3/issueLink").length, 0);
 });
 
+test("linkCustomerIssues does not treat a reverse-direction relationship as already linked", async () => {
+  const writeBodies = [];
+  const { adapter, calls } = makeClient((path, options) => {
+    if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) {
+      return response(200, {
+        key: "ENG-5",
+        fields: {
+          issuelinks: [{
+            type: { id: "1", name: "Relates" },
+            // This is the reverse of the requested relationship:
+            // the customer issue is outward and engineering is inward.
+            outwardIssue: { key: "SUP-1" },
+            inwardIssue: { key: "ENG-5" }
+          }]
+        }
+      });
+    }
+    if (path === "/rest/api/3/issueLinkType") return response(200, {
+      issueLinkTypes: [{ id: "1", name: "Relates", inward: "relates to", outward: "relates to" }]
+    });
+    if (path === "/rest/api/3/issueLink") {
+      writeBodies.push(JSON.parse(options.body));
+      return response(201, null);
+    }
+    throw new Error(`Unexpected path ${path}`);
+  });
+
+  const result = await adapter.linkCustomerIssues({
+    engineeringIssueKey: "ENG-5",
+    customerIssueKeys: ["SUP-1"],
+    linkTypeName: "relates to"
+  });
+
+  assert.deepEqual(result, [{ customerIssueKey: "SUP-1", success: true }]);
+  assert.equal(writeBodies.length, 1, "the reverse relationship must not satisfy the requested link");
+  assert.deepEqual(writeBodies[0].outwardIssue, { key: "ENG-5" });
+  assert.deepEqual(writeBodies[0].inwardIssue, { key: "SUP-1" });
+  assert.equal(calls.filter((call) => call.path === "/rest/api/3/issueLink").length, 1);
+});
+
 test("429 failures expose retry-after and are not retried for writes", async () => {
   const { adapter, calls } = makeClient((path) => {
     if (path.startsWith("/rest/api/3/issue/ENG-5?fields=issuelinks")) return response(200, {
