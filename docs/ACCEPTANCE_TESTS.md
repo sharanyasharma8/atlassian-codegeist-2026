@@ -11,7 +11,7 @@ Accepted main commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5` passed **74/74 t
 ### Current independent feature and platform results
 
 - **PR #21 backend**, head `d5d529c7e231ae370d8d61675a953f3f9722a747`: **115/115 application** and **9/9 shared-contract tests**, [runs 50792512683](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50792512683) and [50792512665](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50792512665). Account 5's independent review marks resolver/security logic PASS, not final release sign-off. The no-key privacy correction uses immutable `originatingAccountId`; issue-key visibility checks fail closed; tests cover completed, pending/conflict, claim-loser and expired-reservation denial paths.
-- **PR #28 adapter**, head `bc42fed71d628bdef9f5f7a191576f63b9219352`: **138/138 application** and **9/9 shared-contract tests**, [runs 50796737682](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50796737682) and [50796737571](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50796737571). The current-user visibility API and direct 200/403/404/network/5xx/malformed-response tests pass. Account 5 marked the duplicate-page, active-work field and asymmetric `Blocks` direction regression areas PASS. One real adapter-to-resolver visibility-denial regression remains outstanding; PR #28 is still based on the old backend and is unmergeable pending rebase.
+- **PR #28 adapter**, head `bc42fed71d628bdef9f5f7a191576f63b9219352`: 138/138 application and 9/9 shared-contract tests passed in runs 50796737682 and 50796737571. The branch is directly based on frozen backend `d5d529c7...`; it includes exact-key visibility checks, overlapping-page duplicate regressions, active-work field minimization, asymmetric Blocks direction/idempotency and the real adapter-to-resolver 403 redaction test. The old-base/rebase blocker is resolved.
 - **PR #23 frontend**, head `596f95f0e8dcab1f005152127724096b97d09bad`: **111/111 application** and **9/9 shared-contract tests**, [runs 50796368064](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50796368064) and [50796368253](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50796368253). JSX bundling, frontend ESLint and all three frontend regression suites passed. Account 4 confirmed the no-key redaction response follows the sanitizer; Account 5's frontend privacy review is PASS. PR #23 remains draft.
 - **PR #34 platform**, head `9f61602b613515690944205d5fd533ebf602071d`: [run 50796467950](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50796467950) passed `npm ci`, structural manifest checks and **115 application tests, 0 failed, 0 skipped**. Authenticated Forge CLI lint was explicitly skipped because credentials were unavailable. The draft `efo-approval` entity schema lacks `originatingAccountId: string`, and the PR is based on an older backend head.
 - **PR #32 docs and workflow**, documentation revision `d98b1c270fcadd4d27387737dd90a3c0058524b5`: [run 50798713578](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50798713578) passed **74/74**. The JSX bundle passed. The required-file integrated-release preflight was skipped because the event was `pull_request`, not `workflow_dispatch`. The ESLint config and all three frontend helper/test pairs were absent. The executed test list contained contracts, engine, fixtures, resolver and adapter only. Later PR #32 changes are documentation-only; this run is not final frontend or integrated-release verification.
@@ -21,63 +21,33 @@ Accepted main commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5` passed **74/74 t
 - **Backend privacy and replay authorization: PASS at resolver level.** The exact no-key cross-manager path returns only `{ clusterId, status: "completed", alreadyProcessed: true, redacted: true }` in `created[]`, with no same-cluster companion pending, failure or conflict detail. Immutable `originatingAccountId` remains authoritative through lease recovery. Existing issue detail is disclosed only for an exact plain `{ visible: true }` result from the current-user adapter. Account 5 reviewed the final PR #21 head as PASS.
 - **Adapter visibility and P2 regressions: PASS at adapter level.** The adapter performs a read-only current-user issue GET selecting only `key`, validates the response key and handles denied or inconclusive responses without exposing issue details. Duplicate-page handling, active-work request fields and asymmetric direction/idempotency tests are present and reviewed PASS by Account 5.
 - **Frontend redacted-result presentation: PASS at branch level.** The frontend sanitizes the minimal response before building its view model and suppresses same-cluster issue-specific information. Account 4 confirmed the no-key contract; Account 5 reviewed the frontend privacy change as PASS.
-- **End-to-end visibility integration: BLOCKED.** PR #28 still needs rebasing on PR #21 and one test that wires the real adapter into resolver handlers, returns a current-user 403/404 for another manager and asserts the exact redacted response.
+- **End-to-end visibility integration: PASS at source/test level.** The rebased adapter test uses the real adapter visibility method, returns HTTP 403 to Manager B's current-user issue read, and asserts the exact redacted resolver response.
 - **Retention and platform behavior: PARTIALLY VERIFIED.** Backend unit tests cover 90-day detail retention, tombstone shape and cursor handling. Project/data-owner approval and real Forge Custom Entity Store/index/scheduled-trigger behavior remain unverified.
-- **Manifest integration: BLOCKED.** PR #34 has a draft manifest and lockfile but remains based on an older backend. Its `efo-approval` entity is missing `originatingAccountId: string`.
+- **Manifest/schema consistency: PASS at source level.** The candidate manifest and structural validator require `originatingAccountId: string` and declare both indexes plus the daily retention trigger.
 
 ### Historical integrated QA candidate and Account 5 verdict
 
 Account 5's final independent verdict on temporary PR #36 applies only to candidate `407aab5e85d92404c98f6201872aa07f8748e541`:
 
-- The candidate used older backend `d5d529c7e231ae370d8d61675a953f3f9722a747`, adapter `b540b9473f7715d7bec47665643f5571a37f1ec1`, frontend `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` and docs/CI `2da3b767a7079ad7448746fc9ff8b9072fcc2e81`.
+- The candidate used backend `ba022a557e3a947a53a2f13a774e2c7eaab0e404`, adapter `b540b9473f7715d7bec47665643f5571a37f1ec1`, frontend `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` and docs/CI `2da3b767a7079ad7448746fc9ff8b9072fcc2e81`.
 - [Run 50778520876](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778520876) passed **150/150 tests, 0 failed, 0 skipped**.
 - Account 5's verdict was **FAIL — release not approved**. PR #36 was closed unmerged.
 
 Preserve that historical verdict. It is not a verdict on the latest independent branch heads and does not replace a review of the next combined candidate.
 
-### PR #32 strict integrated-release validation
+### Strict integrated-release candidate validation
 
-The consolidated application workflow has a manual `workflow_dispatch` input `validation_mode=integrated-release`. Strict mode requires every frontend and backend source/test file, then runs JSX bundling, ESLint/no-undef and eight fixed suites: approval validation, approval results, execution pack, contracts, engine, fixtures, resolver and adapter. Missing files fail preflight instead of silently omitting suites.
+The disposable integration candidate is the disposable candidate on PR #44. The candidate-specific strict application check selected the Account 6 strict `integrated-release` branch and passed the required-file preflight, locked Forge dependency install, Forge manifest structural validation and schema regression (**1/1**), JSX bundle, frontend ESLint/no-undef, syntax checks and all eight mandatory application suites (**175/175 passed, 0 failed, 0 skipped**).
 
-Strict mode has not been run. No valid current combined candidate contains the frozen backend, rebased adapter, frontend and corrected platform manifest. The later audit branch `audit/account5-integrated-qa-20261221` at `237a91c61310f4bbdf8e9f1b710c43d403878348` is not a candidate: its resolver/adapter source differs from the latest branches, it has no root manifest, and its application workflow [50771644283](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771644283) failed. Do not run release validation against it.
+The separate Forge platform workflow also passed structural manifest validation and **139/139 tests, 0 failed, 0 skipped**. Its authenticated Forge CLI lint and enforcement steps were skipped because Forge credentials were unavailable.
 
-A successful docs-only 74-test run or the historical 150-test result is not a substitute for strict validation on the exact final candidate. Record the candidate SHA, workflow run, test count and skipped-step list when that dispatch is run.
-
-## Test categories
-
-### Fixture testing
-
-Synthetic records under `fixtures/` exercise the analysis inputs and expected scenarios. `tests/fixtures.test.mjs` checks fixture integrity and ground-truth separation. The expected labels are evaluation references, not application results. Fixture tests do not connect to Jira.
-
-### Unit and CI testing
-
-The accepted main baseline can be run with:
-
-    node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs
-
-After PR #21, rebased PR #28, PR #23 and corrected PR #34 are integrated into one candidate, run the full local suite, including all three frontend regression tests, with:
-
-    node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs src/frontend/approval-validation.test.mjs src/frontend/approval-results.test.mjs src/frontend/execution-pack.test.mjs
-
-PR #21 adds reservation, concurrency and recovery tests. PR #28 adds the direct Jira visibility adapter tests, duplicate-page/field-minimization/directional-link regressions and actual-adapter-to-resolver tests for duplicate-marker and ambiguous-create recovery. The additional real-adapter-to-resolver visibility-denial regression is still required after PR #28 is rebased onto PR #21. PR #23 adds the frontend approval validation, result/reconciliation and execution-pack tests. PR #23 contains the full PR #20 commit series, so PR #20 is not required as a separate integration. PR #25 has merged and its fixture test compares calculated analysis output with separate ground truth.
-
-The common `.github/workflows/app-module-tests.yml` workflow in PR #32 retains the frontend checks introduced in PR #23 while preserving README and docs path filters. It uses Node 26 and performs:
-
-1. A Forge UI JSX bundle check when the frontend source is present.
-2. An ESLint 10.17.0 undefined-variable check using `src/frontend/eslint.config.mjs` when the frontend source and configuration are present.
-3. Syntax checks for `approval-validation.mjs`, `approval-results.mjs`, `execution-pack.mjs` and the ESLint configuration when present.
-4. Shared contract, engine, fixture, resolver and Jira adapter syntax/test checks.
-5. Conditional inclusion of all three frontend regression tests: `approval-validation.test.mjs`, `approval-results.test.mjs` and `execution-pack.test.mjs`.
-
-The frontend lint and test entries remain conditional in ordinary development mode. PR #32 now provides manual `workflow_dispatch` input `validation_mode: integrated-release`. It fails if any required frontend entry/helper/test, ESLint configuration or backend suite file is absent, then runs JSX bundling, ESLint/no-undef and a fixed mandatory list containing approval validation, approval results, execution pack, contract, engine, fixture, resolver and adapter tests. Strict mode has been added but has not yet been executed on an integrated candidate.
-
-Unit tests use controlled inputs and storage/Jira request harnesses. They do not prove live Forge storage behavior or a Jira installation.
+**Dispatch qualification:** strict mode ran on the disposable candidate's PR event, not via the requested manual `workflow_dispatch`. The available GitHub connection exposes no workflow-dispatch action. The same strict validation steps passed on the exact candidate; the literal manual dispatch remains NOT TESTED.
 
 ### Live Forge and Jira acceptance
 
 Live acceptance requires the generated Forge scaffold to be integrated and verified in this repository, followed by manifest validation, deployment, Jira Cloud installation, prepared Jira data and real user permissions. It must verify live Jira reads, approval reservation storage, issue creation, assignment, linking and recovery. These checks have not been run.
 
-The original local Forge CLI scaffold and its verified root manifest, package configuration and lockfile are not integrated into the repository. This source-integration blocker is separate from live Forge/Jira acceptance and the independent submission requirements tracked in [the blocked work register](BLOCKED_WORK.md).
+The disposable candidate includes the root Forge scaffold, manifest, package lockfile, schema validator, scheduled retention trigger and both indexes. These source files are not merged into accepted main; no authenticated Forge deployment or installed-app acceptance is verified.
 
 Do not describe fixture tests or unit/CI tests as live Jira acceptance. See [the judge setup](JUDGE_SETUP.md) and [the live acceptance checklist](../tests/ACCEPTANCE.md).
 

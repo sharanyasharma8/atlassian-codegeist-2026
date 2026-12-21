@@ -56,7 +56,7 @@ The frozen backend head is d5d529c7e231ae370d8d61675a953f3f9722a747. Its applica
 
 The no-issue-key privacy path uses immutable originatingAccountId. During a held create, only the originating manager may receive the saved pending/conflict intent. A different manager gets one minimal redacted created[] acknowledgement, with no same-cluster pending, failure or conflict details. If an issue key exists, the resolver checks visibility in the requesting manager's current Jira context. Only a plain object containing exactly visible: true authorizes saved issue details. Denied, thrown, malformed, non-plain or extended results fail closed. Tests cover completed replay, pending/conflict denial, claim-loser denial, expired-reservation denial, immutable origin ownership and tombstone duplicate prevention.
 
-PR #28 head bc42fed71d628bdef9f5f7a191576f63b9219352 implements and exports the matching read-only checkEngineeringIssueVisibility({ issueKey }) adapter method using api.asUser().requestJira(). Its 138/138 application and 9/9 contract tests pass. Account 5 also marked the method tests and three adapter P2 regression areas PASS. The branch is still based on an older PR #21 commit and one real adapter-to-resolver visibility-denial regression remains outstanding. Resolver tests currently mock the adapter method, while adapter tests validate its HTTP behavior separately.
+PR #28 head `bc42fed71d628bdef9f5f7a191576f63b9219352` is a direct descendant of frozen backend `d5d529c7e231ae370d8d61675a953f3f9722a747`. It implements and exports the current-user `checkEngineeringIssueVisibility({ issueKey })` method. Its 138/138 application and 9/9 contract tests pass, including the real adapter-to-resolver 403 denial test and all three adapter P2 regression areas.
 
 The backend implements 90-day detailed-record retention after completion and conditional compaction into a schema-version-3 tombstone containing only schema version, record type, operation hash, terminal status and completion timestamp. Cursor and tombstone unit tests pass. Project/data-owner approval and live Custom Entity Store transactions, index behavior and scheduled retention execution remain unverified.
 
@@ -70,7 +70,7 @@ Fixture tests validate the synthetic data and its ground-truth separation. Unit 
 
 The current Forge platform candidate is open draft PR #34 at 9f61602b613515690944205d5fd533ebf602071d. Its branch restores a root manifest.yml, package.json, package lockfile, Jira global-page wiring, resolver and daily retention trigger while preserving the registered App ID and existing scopes. These files are not integrated into accepted main.
 
-The draft manifest's efo-approval entity includes retention attributes and indexes but is missing originatingAccountId: string, which the frozen resolver now persists and checks for no-issue-key replay. PR #34 is still based on the older backend head d5d529c7e231ae370d8d61675a953f3f9722a747; rebase it onto the final backend/adapter stack, add the schema attribute and require it in structural validation before integration.
+The candidate manifest's efo-approval entity declares the resolver's persisted fields, including `originatingAccountId: string`, plus the lease and retention indexes. Its validator regression checks the immutable origin field.
 
 Platform run 50796467950 passed locked npm ci, structural validation and 115 application tests. Authenticated Forge CLI lint was explicitly skipped because the Forge credentials were not configured. No authenticated lint, deployment, index activation, installation or manual app launch has been verified.
 
@@ -99,4 +99,4 @@ The current code bounds project selection, issue retrieval and link operations. 
 - Adapter duplicate-page handling, active-work field minimization and asymmetric directional-link tests pass Account 5 review on PR #28. The branch still requires rebase and the real visibility integration regression.
 - The 90-day retention and tombstone logic pass backend unit tests, but project/data-owner approval and live Forge Custom Entity Store behavior remain outstanding.
 - PR #34's manifest is a draft candidate, not accepted main or a deployed configuration. It lacks the originatingAccountId entity attribute.
-- No integrated-release workflow has been run on the exact current combined candidate. The project remains FAIL / NOT READY.
+- Strict integrated-release mode passed on disposable PR #44 (175/175 app tests plus 1/1 manifest regression). A literal manual workflow_dispatch remains NOT TESTED; authenticated Forge CLI lint, deployment and live Jira/Forge runtime checks also remain outstanding.
