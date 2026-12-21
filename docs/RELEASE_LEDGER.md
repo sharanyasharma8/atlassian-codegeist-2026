@@ -43,7 +43,7 @@ These checks ran against PR #23's source head `a66aa5aca3c44b3502326bb37f415339f
 
 ### Strict validation on final main after PR #52
 
-<badge>**PENDING — NOT RUN**</badge>
+**PENDING — NOT RUN**
 
 No strict `workflow_dispatch` integrated-release result has been supplied for the final main SHA that will result after PR #52 merges. The successful strict run [50831283165](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50831283165) belongs to PR #23 head `a66aa5aca3c44b3502326bb37f415339f60e79d7`. The successful main run [50841256170](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50841256170) is a normal `push` Application run. Neither can be relabelled as strict validation on final main.
 
