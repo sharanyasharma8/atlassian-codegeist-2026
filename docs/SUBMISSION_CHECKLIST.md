@@ -62,7 +62,8 @@ Branch-specific test counts are separate and must not be added together. None is
 Do not mark the project ready for judging until:
 
 - PR #21's completed-approval replay is re-authorized for the requesting user and the P1 regression passes.
-- PR #28 is rebased onto the cleared PR #21 head, both P2 adapter findings are fixed and its application/contract workflows pass on the exact new head.
+- PR #28 is rebased onto the cleared PR #21 head, all three P2 adapter findings are fixed and its application/contract workflows pass on the exact new head.
+- The completed approval retention period is approved and compacted tombstones continue to prevent duplicate creation.
 - PR #23 is rebased and integrated after backend/adapter work. It includes PR #20, so do not integrate both branches separately.
 - The final common application workflow passes on main with frontend ESLint and all three frontend regression tests.
 - Account 5 supplies the final QA verdict and known limitations for the exact integrated candidate.
