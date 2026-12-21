@@ -50,14 +50,35 @@ app:
             type: string
         indexes:
           - leaseExpiresAt
+          - name: by-schema-status-completed-at
+            partition:
+              - schemaVersion
+              - status
+            range:
+              - completedAt
 ```
 
 The existing Forge manifest must also declare the `storage:app` scope required by `@forge/kvs`. Do not create a new app ID or replace the generated manifest to apply this excerpt.
 
+The manifest scaffold must also register the daily compaction function. Merge this fragment into the existing `modules` section when the original manifest is restored; preserve its existing app identity and modules:
+
+```yaml
+modules:
+  scheduledTrigger:
+    - key: approval-retention-daily
+      function: approval-retention
+      interval: day
+  function:
+    - key: approval-retention
+      handler: src/resolvers/index.runApprovalRetention
+```
+
+The repository currently has no root `manifest.yml`, so the scheduled trigger cannot be activated or Forge-validated from this branch alone.
+
 ## Reservation and recovery
 
 - The operation key is `efo:approval:` plus a SHA-256 digest of the Jira site, target project, and cluster ID tuple. It is independent of the initiating account and analysis ID, and uses only Forge-supported storage-key characters.
-- Approval operation records use `schemaVersion: 2`. Before comparing intent, returning a completed result, or reclaiming an expired lease, the resolver accepts only this version. Missing or unsupported versions fail closed with `unsupported_approval_schema_version`; records are not implicitly migrated or interpreted as version 2. Any migration must be explicit and tested before deployment.
+- Detailed approval records use `schemaVersion: 2`. Before comparing intent, returning a completed result, or reclaiming an expired lease, the resolver accepts only this version. Missing or unsupported versions fail closed with `unsupported_approval_schema_version`; records are not implicitly migrated or interpreted as version 2. Compacted tombstones use `schemaVersion: 3` and a strict five-field shape.
 - The initial claim uses `kvs.entity("efo-approval").set(key, record, { keyPolicy: "FAIL_IF_EXISTS" })`. Forge applies the write conflict policy to the individual key atomically.
 - Active reservations have a five-minute logical lease. The lease is stored as a float epoch timestamp in milliseconds.
 - A stale reservation is reclaimed using a Custom Entity Store transaction whose conditions require the stored lease to be expired and the operation not to be completed. Concurrent reclaimers cannot both satisfy the condition after the first transaction replaces the lease.
@@ -68,9 +89,13 @@ The existing Forge manifest must also declare the `storage:app` scope required b
 - An approval reservation freezes the original manager-approved write intent. A request from another snapshot must match target project, issue type, summary, owner, link type, and customer issue keys. An `approval_intent_conflict` returns every changed field with saved and submitted values; the existing intent is never silently replaced.
 - The MVP accepts at most one approved cluster per resolver invocation (`MAX_APPROVED_CLUSTERS_PER_INVOCATION = 1`). Additional clusters must be submitted in separate invocations until live Forge performance is measured.
 - Recovery resumes the saved manager-approved intent. It skips completed stages, retries assignment when necessary, and retries link checks. The Jira adapter checks existing links before creating missing ones.
-- **Retention policy:** completed approval records are retained indefinitely in the MVP. There is no TTL or automatic deletion because repeat submissions must continue to resolve to the same operation instead of creating another issue. Each distinct site/project/cluster approval adds a durable record, so storage use grows with cumulative approvals. For production, retain a durable deduplication tombstone for every operation identity indefinitely. Detailed fields may be archived or removed only after that tombstone remains available and an equivalent regression proves repeat submissions cannot create a second issue. Until such compaction exists, retain the full completed record; do not add a short TTL or delete it.
+- Before returning any saved issue-specific result, the resolver calls `checkEngineeringIssueVisibility({ issueKey })` in the requesting manager's current Jira user context. The adapter returns `{ visible: true }` for a visible issue and `{ visible: false, status: 403 | 404 }` for denied/hidden issues. The resolver fails closed on denied, unavailable, or malformed checks and returns only a redacted `already_processed` state. This gate runs before completed-result, pending-recovery and intent-conflict paths can expose stored issue data. The site/project/cluster reservation key remains global and account-independent.
+- **Retention policy:** retain the full approval record for 90 days after `completedAt`. After that window, conditionally replace it with a durable version-3 deduplication tombstone containing only `schemaVersion`, `recordType`, the SHA-256 operation hash, terminal `status`, and `completedAt`. The tombstone contains no Jira account IDs, cluster or analysis identifiers, saved intent, issue key/URL, assignment or link results. Keep the existing operation key unchanged; a tombstone always blocks creation, even when a later submission's intent differs, because detailed intent has expired and duplicate prevention takes precedence.
+- Compaction queries the `by-schema-status-completed-at` index for schema-version-2 completed records older than the cutoff, and conditionally writes each tombstone only while the row is still completed and its `completedAt` value still matches the value read. Since index queries are eventually consistent, the resolver also compacts an expired completed record directly before replaying it if an index query missed it. A daily scheduled trigger calls `runApprovalRetention` from `src/resolvers/index.js`; `getDashboardData` and `approveRecommendations` also compact a bounded batch opportunistically. No short TTL is applied to approval records.
 
 ## Approval response contract
+
+A replay whose saved issue is not visible in the current Jira user context returns `pending[].status: "already_processed"` and `failures[].code: "approval_result_redacted"`. It omits issue keys and URLs, saved assignee data, issue-link results and conflict details. A replay after detail compaction returns the same redacted `already_processed` state without an authorization lookup because the tombstone contains no issue-specific data.
 
 Every valid `approveRecommendations` invocation returns the same top-level shape:
 
@@ -105,4 +130,4 @@ This is not an exactly-once guarantee. The Forge reservation serializes applicat
 
 ## Verification required
 
-The resolver tests cover account and site snapshot isolation, stale and malformed snapshots, simultaneous managers, completed retries, known and ambiguous create failures, duplicate markers, inconsistent persisted reconciliation flags, unsupported approval-record schema versions, interrupted creates, stale-token protection, assignment failure, partial link recovery, and sequential approvals from one analysis. The actual Forge deployment must still verify the `efo-approval` entity registration, KVS transaction behavior, and Jira permissions on a test site.
+The resolver tests cover account and site snapshot isolation, stale and malformed snapshots, simultaneous managers, completed retries, current-user visibility checks for completed, pending and conflict replays, redacted 403/404 results, authorized manager replay, 90-day tombstone compaction and duplicate prevention, known and ambiguous create failures, duplicate markers, inconsistent persisted reconciliation flags, unsupported approval-record schema versions, interrupted creates, stale-token protection, assignment failure, partial link recovery, and sequential approvals from one analysis. The actual Forge deployment must still verify the `efo-approval` entity registration, KVS transaction behavior, and Jira permissions on a test site.

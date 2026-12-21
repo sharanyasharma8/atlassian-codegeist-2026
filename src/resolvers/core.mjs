@@ -9,6 +9,10 @@ import {
 const SNAPSHOT_TTL_MS = 30 * 60 * 1000;
 const APPROVAL_LEASE_MS = 5 * 60 * 1000;
 const APPROVAL_RECORD_SCHEMA_VERSION = 2;
+const APPROVAL_TOMBSTONE_SCHEMA_VERSION = 3;
+const APPROVAL_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+const APPROVAL_RETENTION_BATCH_SIZE = 100;
+const APPROVAL_KEY_PREFIX = "efo:approval:";
 
 function requireContext(context) {
   const accountId = context?.accountId;
@@ -129,6 +133,67 @@ function addUnsupportedApprovalSchemaFailure(clusterId, response) {
     stage: "reservation",
     code: "unsupported_approval_schema_version",
     message: "The saved approval operation uses an unsupported schema version. It was not reused or recovered."
+  });
+}
+
+function isApprovalTombstone(record, operationKey) {
+  const expectedKeys = [
+    "completedAt",
+    "operationHash",
+    "recordType",
+    "schemaVersion",
+    "status"
+  ];
+  if (!record || typeof record !== "object" || Array.isArray(record)) return false;
+  const keys = Object.keys(record).sort();
+  if (JSON.stringify(keys) !== JSON.stringify(expectedKeys)) return false;
+  const operationHash = operationKey.startsWith(APPROVAL_KEY_PREFIX)
+    ? operationKey.slice(APPROVAL_KEY_PREFIX.length)
+    : "";
+  return record.schemaVersion === APPROVAL_TOMBSTONE_SCHEMA_VERSION &&
+    record.recordType === "deduplication_tombstone" &&
+    record.status === "completed" &&
+    /^[a-f0-9]{64}$/u.test(operationHash) &&
+    record.operationHash === operationHash &&
+    typeof record.completedAt === "string" &&
+    Number.isFinite(Date.parse(record.completedAt));
+}
+
+function addRedactedAlreadyProcessedResponse(clusterId, response) {
+  const message = "This approval was already processed, but its result is not available in your current Jira user context.";
+  response.pending.push({
+    clusterId,
+    status: "already_processed",
+    redacted: true,
+    creation: {
+      status: "completed",
+      outcomeUnknown: false,
+      reconciliationRequired: false,
+      code: null,
+      message: null
+    },
+    note: message
+  });
+  response.failures.push({
+    clusterId,
+    stage: "authorization",
+    code: "approval_result_redacted",
+    message
+  });
+}
+
+function addCompactedAlreadyProcessedResponse(clusterId, response) {
+  response.pending.push({
+    clusterId,
+    status: "already_processed",
+    creation: {
+      status: "completed",
+      outcomeUnknown: false,
+      reconciliationRequired: false,
+      code: null,
+      message: null
+    },
+    note: "This approval was already processed. Detailed results expired under the 90-day retention policy; no new issue was created."
   });
 }
 
@@ -295,6 +360,8 @@ export function createResolverHandlers({
       typeof store.getApproval !== "function" ||
       typeof store.claimApproval !== "function" ||
       typeof store.updateApproval !== "function" ||
+      typeof store.compactApprovalRecord !== "function" ||
+      typeof store.compactExpiredApprovals !== "function" ||
       typeof adapter.reconcileEngineeringIssue !== "function") {
     throw new TypeError("Adapter, analysis function, approval-capable key-value store and Jira marker reconciliation method are required.");
   }
@@ -334,6 +401,10 @@ export function createResolverHandlers({
   async function getDashboardData(payload, invocationContext) {
     const scope = validateDashboardRequest(payload);
     const identity = requireContext(invocationContext);
+    await store.compactExpiredApprovals({
+      before: new Date(now() - APPROVAL_RETENTION_MS).toISOString(),
+      limit: APPROVAL_RETENTION_BATCH_SIZE
+    });
     const source = await adapter.fetchDashboardIssues(scope);
     const result = analyze({
       customerIssues: source.customerIssues,
@@ -611,6 +682,19 @@ export function createResolverHandlers({
     const request = validateApprovalRequest(payload);
     const identity = requireContext(invocationContext);
     const response = { created: [], failures: [], pending: [], conflicts: [] };
+    try {
+      await store.compactExpiredApprovals({
+        before: new Date(now() - APPROVAL_RETENTION_MS).toISOString(),
+        limit: APPROVAL_RETENTION_BATCH_SIZE
+      });
+    } catch {
+      response.failures.push({
+        stage: "retention",
+        code: "approval_retention_failed",
+        message: "Approval retention checks could not complete. Retry the request; no saved approval result was returned."
+      });
+      return response;
+    }
     if (request.approvedClusters.length > MAX_APPROVED_CLUSTERS_PER_INVOCATION) {
       response.failures.push({
         stage: "validation",
@@ -625,6 +709,37 @@ export function createResolverHandlers({
     }
     let snapshot;
     let metadataAndUsers;
+
+    async function authorizeSavedIssue(record, response, clusterId) {
+      if (!record?.issueKey) return true;
+      try {
+        const result = await adapter.checkEngineeringIssueVisibility({
+          issueKey: record.issueKey
+        });
+        if (result?.visible === true) return true;
+      } catch {
+        // Authorization failures must not reveal stored issue details.
+      }
+      addRedactedAlreadyProcessedResponse(clusterId, response);
+      return false;
+    }
+
+    async function compactExpiredCompletedRecord(operationKey, record) {
+      if (record?.schemaVersion !== APPROVAL_RECORD_SCHEMA_VERSION ||
+          record.status !== "completed") {
+        return record;
+      }
+      const completedAt = Date.parse(record.completedAt);
+      if (!Number.isFinite(completedAt)) {
+        throw new Error("Completed approval record has no valid completion timestamp.");
+      }
+      if (completedAt > now() - APPROVAL_RETENTION_MS) return record;
+      const result = await store.compactApprovalRecord(operationKey, {
+        completedAt: record.completedAt,
+        before: new Date(now() - APPROVAL_RETENTION_MS).toISOString()
+      });
+      return result?.record ?? result;
+    }
 
     async function getSnapshot() {
       if (snapshot) return snapshot;
@@ -727,8 +842,26 @@ export function createResolverHandlers({
 
       let existing = await store.getApproval(operationKey);
       if (existing) {
+        try {
+          existing = await compactExpiredCompletedRecord(operationKey, existing);
+        } catch {
+          response.failures.push({
+            clusterId: approved.clusterId,
+            stage: "retention",
+            code: "approval_retention_failed",
+            message: "The saved approval retention check could not complete. No saved result was returned."
+          });
+          continue;
+        }
+        if (isApprovalTombstone(existing, operationKey)) {
+          addCompactedAlreadyProcessedResponse(approved.clusterId, response);
+          continue;
+        }
         if (!isSupportedApprovalRecord(existing)) {
           addUnsupportedApprovalSchemaFailure(approved.clusterId, response);
+          continue;
+        }
+        if (!(await authorizeSavedIssue(existing, response, approved.clusterId))) {
           continue;
         }
         if (!sameApprovalIntent(existing.intent, submittedIntent)) {
@@ -760,9 +893,27 @@ export function createResolverHandlers({
         };
         const claim = await store.claimApproval(operationKey, recoveryRecord, { now: now() });
         if (!claim.claimed) {
-          const current = claim.record ?? existing;
+          let current = claim.record ?? existing;
+          try {
+            current = await compactExpiredCompletedRecord(operationKey, current);
+          } catch {
+            response.failures.push({
+              clusterId: approved.clusterId,
+              stage: "retention",
+              code: "approval_retention_failed",
+              message: "The saved approval retention check could not complete. No saved result was returned."
+            });
+            continue;
+          }
+          if (isApprovalTombstone(current, operationKey)) {
+            addCompactedAlreadyProcessedResponse(approved.clusterId, response);
+            continue;
+          }
           if (!isSupportedApprovalRecord(current)) {
             addUnsupportedApprovalSchemaFailure(approved.clusterId, response);
+            continue;
+          }
+          if (!(await authorizeSavedIssue(current, response, approved.clusterId))) {
             continue;
           }
           if (!sameApprovalIntent(current.intent, submittedIntent)) {
@@ -773,8 +924,15 @@ export function createResolverHandlers({
           continue;
         }
         record = claim.record ?? recoveryRecord;
+        if (isApprovalTombstone(record, operationKey)) {
+          addCompactedAlreadyProcessedResponse(approved.clusterId, response);
+          continue;
+        }
         if (!isSupportedApprovalRecord(record)) {
           addUnsupportedApprovalSchemaFailure(approved.clusterId, response);
+          continue;
+        }
+        if (!(await authorizeSavedIssue(record, response, approved.clusterId))) {
           continue;
         }
         reservationToken = record.reservationToken;
@@ -802,9 +960,27 @@ export function createResolverHandlers({
         };
         const claim = await store.claimApproval(operationKey, initialRecord, { now: now() });
         if (!claim.claimed) {
-          const current = claim.record;
+          let current = claim.record;
+          try {
+            current = await compactExpiredCompletedRecord(operationKey, current);
+          } catch {
+            response.failures.push({
+              clusterId: approved.clusterId,
+              stage: "retention",
+              code: "approval_retention_failed",
+              message: "The saved approval retention check could not complete. No saved result was returned."
+            });
+            continue;
+          }
+          if (isApprovalTombstone(current, operationKey)) {
+            addCompactedAlreadyProcessedResponse(approved.clusterId, response);
+            continue;
+          }
           if (!isSupportedApprovalRecord(current)) {
             addUnsupportedApprovalSchemaFailure(approved.clusterId, response);
+            continue;
+          }
+          if (!(await authorizeSavedIssue(current, response, approved.clusterId))) {
             continue;
           }
           if (!sameApprovalIntent(current?.intent, submittedIntent)) {
@@ -815,8 +991,15 @@ export function createResolverHandlers({
           continue;
         }
         record = claim.record ?? initialRecord;
+        if (isApprovalTombstone(record, operationKey)) {
+          addCompactedAlreadyProcessedResponse(approved.clusterId, response);
+          continue;
+        }
         if (!isSupportedApprovalRecord(record)) {
           addUnsupportedApprovalSchemaFailure(approved.clusterId, response);
+          continue;
+        }
+        if (!(await authorizeSavedIssue(record, response, approved.clusterId))) {
           continue;
         }
       }

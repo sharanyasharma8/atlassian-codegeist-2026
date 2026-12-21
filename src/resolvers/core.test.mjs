@@ -69,6 +69,42 @@ function makeHarness(overrides = {}) {
       const value = approvals.get(key);
       return value == null ? null : structuredClone(value);
     },
+    async compactApprovalRecord(key, { completedAt }) {
+      const value = approvals.get(key);
+      if (!value || value.schemaVersion !== 2 ||
+          value.status !== "completed" || value.completedAt !== completedAt) {
+        return { record: value == null ? null : structuredClone(value), compacted: false };
+      }
+      const tombstone = {
+        schemaVersion: 3,
+        recordType: "deduplication_tombstone",
+        operationHash: key.slice("efo:approval:".length),
+        status: "completed",
+        completedAt
+      };
+      approvals.set(key, tombstone);
+      return { record: structuredClone(tombstone), compacted: true };
+    },
+    async compactExpiredApprovals({ before, limit = 100 }) {
+      const expired = [...approvals.entries()]
+        .filter(([, value]) =>
+          value?.schemaVersion === 2 &&
+          value.status === "completed" &&
+          typeof value.completedAt === "string" &&
+          value.completedAt < before
+        )
+        .slice(0, limit);
+      for (const [key, value] of expired) {
+        approvals.set(key, {
+          schemaVersion: 3,
+          recordType: "deduplication_tombstone",
+          operationHash: key.slice("efo:approval:".length),
+          status: "completed",
+          completedAt: value.completedAt
+        });
+      }
+      return { examined: expired.length, compacted: expired.length };
+    },
     async claimApproval(key, value, { now }) {
       const existing = approvals.get(key);
       if (!existing) {
@@ -145,6 +181,10 @@ function makeHarness(overrides = {}) {
         idempotencyMarker: "efo-cluster-abc123",
         reused: false
       };
+    },
+    async checkEngineeringIssueVisibility(input) {
+      calls.push(["checkEngineeringIssueVisibility", input]);
+      return { visible: true };
     },
     async reconcileEngineeringIssue(input) {
       calls.push(["reconcileEngineeringIssue", input]);
@@ -1326,5 +1366,210 @@ test("approval rejects unsupported schema versions before reclaiming an expired 
   assert.equal(retry.created.length, 0);
   assert.equal(retry.failures[0].code, "unsupported_approval_schema_version");
   assert.equal(approvals.get(operationKey).reservationToken, originalToken);
+  assert.equal(createCalls, 1);
+});
+
+
+test("completed approval replay rechecks issue visibility for the requesting manager", async () => {
+  let currentAccountId = "account-1";
+  let managerBCanReadIssue = false;
+  let createCalls = 0;
+  const { handlers, calls } = makeHarness({
+    async checkEngineeringIssueVisibility({ issueKey }) {
+      assert.equal(issueKey, "ENG-99");
+      return currentAccountId === "account-2" && !managerBCanReadIssue
+        ? { visible: false, status: 403 }
+        : { visible: true };
+    },
+    async createEngineeringIssue() {
+      createCalls += 1;
+      return {
+        key: "ENG-99",
+        issueUrl: "https://example.atlassian.net/browse/ENG-99",
+        reused: false
+      };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues(input) {
+      return input.customerIssueKeys.map((customerIssueKey) => ({
+        customerIssueKey,
+        success: true
+      }));
+    }
+  });
+
+  const managerAAnalysis = await handlers.getDashboardData(scope, context);
+  const managerBAnalysis = await handlers.getDashboardData(scope, secondManager);
+  await handlers.approveRecommendations(approvalPayload(managerAAnalysis.analysisId), context);
+
+  currentAccountId = "account-2";
+  const denied = await handlers.approveRecommendations(
+    approvalPayload(managerBAnalysis.analysisId),
+    secondManager
+  );
+  const deniedJson = JSON.stringify(denied);
+
+  assert.equal(denied.created.length, 0);
+  assert.equal(denied.conflicts.length, 0);
+  assert.equal(denied.pending.length, 1);
+  assert.equal(denied.pending[0].status, "already_processed");
+  assert.equal(denied.pending[0].redacted, true);
+  assert.equal(denied.failures[0].code, "approval_result_redacted");
+  for (const secret of [
+    "ENG-99",
+    "https://example.atlassian.net/browse/ENG-99",
+    "dev-1",
+    "SUP-1",
+    "SUP-2"
+  ]) {
+    assert.equal(deniedJson.includes(secret), false, secret);
+  }
+  assert.equal(createCalls, 1);
+
+  managerBCanReadIssue = true;
+  const authorizedReplay = await handlers.approveRecommendations(
+    approvalPayload(managerBAnalysis.analysisId),
+    secondManager
+  );
+  assert.equal(authorizedReplay.created.length, 1);
+  assert.equal(authorizedReplay.created[0].issueKey, "ENG-99");
+  assert.equal(authorizedReplay.created[0].alreadyProcessed, true);
+  assert.equal(createCalls, 1);
+  assert.equal(calls.filter(([name]) => name === "checkEngineeringIssueVisibility").length, 2);
+});
+
+test("pending and conflict approval replays redact saved issue details when visibility is denied", async () => {
+  let currentAccountId = "account-1";
+  const { handlers, approvals } = makeHarness({
+    async checkEngineeringIssueVisibility() {
+      return currentAccountId === "account-2"
+        ? { visible: false, status: 404 }
+        : { visible: true };
+    },
+    async createEngineeringIssue() {
+      return {
+        key: "ENG-99",
+        issueUrl: "https://example.atlassian.net/browse/ENG-99",
+        reused: false
+      };
+    },
+    async assignIssue() {
+      throw Object.assign(new Error("Temporary assignment failure"), {
+        code: "jira_assignment_failed"
+      });
+    },
+    async linkCustomerIssues(input) {
+      return input.customerIssueKeys.map((customerIssueKey) => ({
+        customerIssueKey,
+        success: true
+      }));
+    }
+  });
+
+  const managerAAnalysis = await handlers.getDashboardData(scope, context);
+  const managerBAnalysis = await handlers.getDashboardData(scope, secondManager);
+  await handlers.approveRecommendations(
+    approvalPayload(managerAAnalysis.analysisId),
+    context
+  );
+
+  const [operationKey, saved] = [...approvals.entries()][0];
+  assert.equal(saved.issueKey, "ENG-99");
+  approvals.set(operationKey, {
+    ...saved,
+    status: "assigning",
+    leaseExpiresAt: Date.parse(saved.updatedAt) + 5 * 60 * 1000
+  });
+
+  currentAccountId = "account-2";
+  const pendingReplay = await handlers.approveRecommendations(
+    approvalPayload(managerBAnalysis.analysisId),
+    secondManager
+  );
+  assert.equal(pendingReplay.pending[0].status, "already_processed");
+  assert.equal(pendingReplay.created.length, 0);
+  assert.equal(JSON.stringify(pendingReplay).includes("ENG-99"), false);
+  assert.equal(JSON.stringify(pendingReplay).includes("dev-1"), false);
+
+  const conflictReplay = await handlers.approveRecommendations(
+    approvalPayload(managerBAnalysis.analysisId, {
+      summary: "A different manager summary"
+    }),
+    secondManager
+  );
+  assert.equal(conflictReplay.conflicts.length, 0);
+  assert.equal(conflictReplay.created.length, 0);
+  assert.equal(conflictReplay.pending[0].status, "already_processed");
+  assert.equal(JSON.stringify(conflictReplay).includes("ENG-99"), false);
+  assert.equal(JSON.stringify(conflictReplay).includes("dev-1"), false);
+});
+
+test("90-day compaction replaces completed details with a durable deduplication tombstone", async () => {
+  let createCalls = 0;
+  const { handlers, approvals, advanceTime } = makeHarness({
+    __store: {
+      async compactExpiredApprovals() {
+        return { examined: 0, compacted: 0 };
+      }
+    },
+    async createEngineeringIssue() {
+      createCalls += 1;
+      return {
+        key: "ENG-99",
+        issueUrl: "https://example.atlassian.net/browse/ENG-99",
+        reused: false
+      };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues(input) {
+      return input.customerIssueKeys.map((customerIssueKey) => ({
+        customerIssueKey,
+        success: true
+      }));
+    }
+  });
+
+  const managerAAnalysis = await handlers.getDashboardData(scope, context);
+  await handlers.approveRecommendations(
+    approvalPayload(managerAAnalysis.analysisId),
+    context
+  );
+  const [operationKey, completed] = [...approvals.entries()][0];
+  assert.equal(completed.status, "completed");
+  assert.equal(completed.schemaVersion, 2);
+  assert.ok(completed.completedAt);
+
+  advanceTime(91 * 24 * 60 * 60 * 1000);
+  const managerBAnalysis = await handlers.getDashboardData(scope, secondManager);
+  const replay = await handlers.approveRecommendations(
+    approvalPayload(managerBAnalysis.analysisId),
+    secondManager
+  );
+
+  const tombstone = approvals.get(operationKey);
+  assert.deepEqual(Object.keys(tombstone).sort(), [
+    "completedAt",
+    "operationHash",
+    "recordType",
+    "schemaVersion",
+    "status"
+  ]);
+  assert.equal(tombstone.schemaVersion, 3);
+  assert.equal(tombstone.recordType, "deduplication_tombstone");
+  assert.equal(tombstone.status, "completed");
+  assert.equal(tombstone.operationHash, operationKey.slice("efo:approval:".length));
+  assert.equal(tombstone.completedAt, completed.completedAt);
+  for (const field of ["cloudId","clusterId","analysisId","reservedByAccountId","intent","issueKey","issueUrl","assignment","links"]) {
+    assert.equal(tombstone[field], undefined, field);
+  }
+  assert.equal(replay.created.length, 0);
+  assert.equal(replay.pending[0].status, "already_processed");
+  assert.equal(replay.pending[0].redacted, true);
+  assert.equal(JSON.stringify(replay).includes("ENG-99"), false);
+  assert.equal(JSON.stringify(replay).includes("https://example.atlassian.net/browse/ENG-99"), false);
   assert.equal(createCalls, 1);
 });
