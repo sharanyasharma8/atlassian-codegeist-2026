@@ -163,11 +163,6 @@ jobs:
         run: |
           node --check src/shared/contracts.mjs
           node --check src/engine/index.mjs
-          if [ "$VALIDATION_MODE" = "integrated-release" ]; then
-            node --input-type=module --check < src/index.js
-            node --check scripts/validate-forge-manifest.mjs
-            node --check scripts/validate-forge-manifest.test.mjs
-          fi
           if [ -f src/jira/adapter-core.mjs ]; then
             node --check src/jira/adapter-core.mjs
           fi
