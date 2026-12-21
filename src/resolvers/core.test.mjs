@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createResolverHandlers } from "./core.mjs";
+import { createResolverHandlers, runApprovalRetentionPages } from "./core.mjs";
 
 const context = { accountId: "account-1", cloudId: "site-1" };
 const secondManager = { accountId: "account-2", cloudId: "site-1" };
@@ -52,10 +52,13 @@ function makeHarness(overrides = {}) {
   const storeOverrides = overrides.__store ?? {};
   const failCreatedUpdate = overrides.__failCreatedUpdate;
   const analysisOverride = overrides.__analysis;
+  const analysisSequence = overrides.__analysisSequence;
+  let analysisSequenceIndex = 0;
   const adapterOverrides = { ...overrides };
   delete adapterOverrides.__store;
   delete adapterOverrides.__failCreatedUpdate;
   delete adapterOverrides.__analysis;
+  delete adapterOverrides.__analysisSequence;
 
   const store = {
     async get(key) {
@@ -214,9 +217,11 @@ function makeHarness(overrides = {}) {
     store,
     createId: () => "id-" + (++idSequence),
     now: () => currentTime,
-    analyze: () => analysisOverride
-      ? structuredClone(analysisOverride)
-      : ({
+    analyze: () => analysisSequence
+      ? structuredClone(analysisSequence[Math.min(analysisSequenceIndex++, analysisSequence.length - 1)])
+      : analysisOverride
+        ? structuredClone(analysisOverride)
+        : ({
         clusters: [structuredClone(cluster)],
         developerSummaries: [{
           accountId: "dev-1",
@@ -1369,6 +1374,247 @@ test("approval rejects unsupported schema versions before reclaiming an expired 
   assert.equal(createCalls, 1);
 });
 
+
+test("cross-manager pre-creation replay is redacted while the originating manager can recover", async () => {
+  const makeAnalysis = (selectedCluster) => ({
+    clusters: [structuredClone(selectedCluster)],
+    developerSummaries: [{
+      accountId: "dev-1",
+      displayName: "Developer One",
+      relatedResolvedIssueKeys: ["ENG-10", "ENG-11"],
+      openAssignedIssueCount: 3,
+      overdueAssignedIssueCount: 1,
+      workloadAsOf: "2026-12-20"
+    }],
+    recommendations: [structuredClone(recommendation)]
+  });
+  const otherManagerCluster = {
+    ...structuredClone(cluster),
+    customerIssueKeys: ["SUP-9", "SUP-10"],
+    title: "Different private customer cluster",
+    clusterExplanation: "Private alternative customer evidence."
+  };
+  let markCreateStarted;
+  const createStarted = new Promise((resolve) => { markCreateStarted = resolve; });
+  let releaseCreate;
+  const createGate = new Promise((resolve) => { releaseCreate = resolve; });
+  let createCalls = 0;
+  const { handlers, approvals } = makeHarness({
+    __analysisSequence: [
+      makeAnalysis(cluster),
+      makeAnalysis(cluster),
+      makeAnalysis(otherManagerCluster)
+    ],
+    async createEngineeringIssue() {
+      createCalls += 1;
+      markCreateStarted();
+      await createGate;
+      return {
+        key: "ENG-99",
+        issueUrl: "https://example.atlassian.net/browse/ENG-99",
+        reused: false
+      };
+    },
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues(input) {
+      return input.customerIssueKeys.map((customerIssueKey) => ({
+        customerIssueKey,
+        success: true
+      }));
+    }
+  });
+
+  const managerAAnalysis = await handlers.getDashboardData(scope, context);
+  const managerBAnalysis = await handlers.getDashboardData(scope, secondManager);
+  const managerBChangedAnalysis = await handlers.getDashboardData(scope, secondManager);
+
+  const managerAApproval = handlers.approveRecommendations(
+    approvalPayload(managerAAnalysis.analysisId),
+    context
+  );
+  await createStarted;
+
+  const [operationKey, reservation] = [...approvals.entries()][0];
+  assert.equal(approvals.size, 1);
+  assert.equal(reservation.status, "creating");
+  assert.equal(reservation.issueKey, undefined);
+  assert.equal(reservation.originatingAccountId, "account-1");
+  assert.equal(operationKey.startsWith("efo:approval:"), true);
+
+  const identicalReplay = await handlers.approveRecommendations(
+    approvalPayload(managerBAnalysis.analysisId),
+    secondManager
+  );
+  const redacted = {
+    created: [{
+      clusterId: cluster.id,
+      status: "completed",
+      alreadyProcessed: true,
+      redacted: true
+    }],
+    failures: [],
+    pending: [],
+    conflicts: []
+  };
+  assert.deepEqual(identicalReplay, redacted);
+
+  const sameManagerReplay = await handlers.approveRecommendations(
+    approvalPayload(managerAAnalysis.analysisId),
+    context
+  );
+  assert.equal(sameManagerReplay.created.length, 0);
+  assert.equal(sameManagerReplay.pending.length, 1);
+  assert.equal(sameManagerReplay.pending[0].redacted, undefined);
+  assert.equal(sameManagerReplay.pending[0].originalAssigneeAccountId, "dev-1");
+
+  const sameManagerConflict = await handlers.approveRecommendations(
+    approvalPayload(managerAAnalysis.analysisId, {
+      summary: "Manager A revised the summary",
+      assigneeAccountId: "dev-2"
+    }),
+    context
+  );
+  assert.equal(sameManagerConflict.conflicts.length, 1);
+  assert.equal(sameManagerConflict.conflicts[0].existingIntent.summary, "Investigate recurring export timeouts");
+  assert.equal(sameManagerConflict.conflicts[0].existingIntent.assigneeAccountId, "dev-1");
+
+  const crossManagerConflict = await handlers.approveRecommendations(
+    approvalPayload(managerBChangedAnalysis.analysisId, {
+      summary: "Manager B private summary",
+      assigneeAccountId: "dev-2"
+    }),
+    secondManager
+  );
+  assert.deepEqual(crossManagerConflict, redacted);
+
+  const privateValues = [
+    "Investigate recurring export timeouts",
+    "Manager B private summary",
+    "dev-1",
+    "dev-2",
+    "SUP-1",
+    "SUP-2",
+    "SUP-9",
+    "SUP-10",
+    "Private alternative customer evidence",
+    "Different private customer cluster"
+  ];
+  for (const value of privateValues) {
+    assert.equal(JSON.stringify(identicalReplay).includes(value), false, value);
+    assert.equal(JSON.stringify(crossManagerConflict).includes(value), false, value);
+  }
+
+  assert.equal(createCalls, 1);
+  assert.equal(approvals.size, 1);
+  releaseCreate();
+  const completed = await managerAApproval;
+  assert.equal(completed.created[0].issueKey, "ENG-99");
+  assert.equal(approvals.size, 1);
+  assert.equal(createCalls, 1);
+});
+
+test("visibility checks that throw or return malformed success data fail closed", async () => {
+  const failureModes = [
+    ["transient network or 5xx error", async () => {
+      throw Object.assign(new Error("Temporary Jira read failure"), {
+        code: "jira_request_failed",
+        status: 503
+      });
+    }],
+    ["malformed visibility response", async () => ({
+      visible: true,
+      status: 503,
+      issueKey: "ENG-OTHER"
+    })]
+  ];
+
+  for (const [name, visibilityCheck] of failureModes) {
+    const { handlers, adapter } = makeHarness({
+      async createEngineeringIssue() {
+        return {
+          key: "ENG-99",
+          issueUrl: "https://example.atlassian.net/browse/ENG-99",
+          reused: false
+        };
+      },
+      async assignIssue(input) {
+        return { ...input, success: true };
+      },
+      async linkCustomerIssues(input) {
+        return input.customerIssueKeys.map((customerIssueKey) => ({
+          customerIssueKey,
+          success: true
+        }));
+      }
+    });
+    const managerAAnalysis = await handlers.getDashboardData(scope, context);
+    const managerBAnalysis = await handlers.getDashboardData(scope, secondManager);
+    await handlers.approveRecommendations(
+      approvalPayload(managerAAnalysis.analysisId),
+      context
+    );
+    adapter.checkEngineeringIssueVisibility = visibilityCheck;
+
+    const replay = await handlers.approveRecommendations(
+      approvalPayload(managerBAnalysis.analysisId),
+      secondManager
+    );
+    assert.deepEqual(replay, {
+      created: [{
+        clusterId: cluster.id,
+        status: "completed",
+        alreadyProcessed: true,
+        redacted: true
+      }],
+      failures: [],
+      pending: [],
+      conflicts: []
+    }, name);
+    const replayJson = JSON.stringify(replay);
+    for (const secret of ["ENG-99", "https://example.atlassian.net/browse/ENG-99", "dev-1", "SUP-1", "SUP-2"]) {
+      assert.equal(replayJson.includes(secret), false, name + ": " + secret);
+    }
+  }
+});
+
+test("approval retention scheduled runner follows every cursor page", async () => {
+  const requests = [];
+  const result = await runApprovalRetentionPages(async ({ before, limit, cursor }) => {
+    requests.push({ before, limit, cursor: cursor ?? null });
+    if (cursor == null) {
+      return { examined: 100, compacted: 100, nextCursor: "page-2" };
+    }
+    if (cursor === "page-2") {
+      return { examined: 37, compacted: 37, nextCursor: "page-3" };
+    }
+    return { examined: 0, compacted: 0, nextCursor: null };
+  }, {
+    before: "2026-09-22T12:00:00.000Z",
+    limit: 100
+  });
+
+  assert.deepEqual(requests.map((item) => item.cursor), [null, "page-2", "page-3"]);
+  assert.ok(requests.every((item) =>
+    item.before === "2026-09-22T12:00:00.000Z" && item.limit === 100
+  ));
+  assert.deepEqual(result, { examined: 137, compacted: 137 });
+});
+
+test("approval retention scheduled runner rejects a repeated cursor", async () => {
+  await assert.rejects(
+    runApprovalRetentionPages(async ({ cursor }) => ({
+      examined: 1,
+      compacted: 1,
+      nextCursor: cursor ?? "same-page"
+    }), {
+      before: "2026-09-22T12:00:00.000Z",
+      limit: 50
+    }),
+    /repeated cursor/u
+  );
+});
 
 test("completed approval replay rechecks issue visibility for the requesting manager", async () => {
   let currentAccountId = "account-1";

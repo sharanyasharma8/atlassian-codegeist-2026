@@ -3,7 +3,7 @@ import { Filter, FilterConditions, kvs, WhereConditions } from "@forge/kvs";
 
 import * as jiraAdapter from "../jira/adapter.js";
 import { analyzeEngineeringFlow } from "../engine/index.mjs";
-import { createResolverHandlers } from "./core.mjs";
+import { createResolverHandlers, runApprovalRetentionPages } from "./core.mjs";
 
 const APPROVAL_ENTITY = "efo-approval";
 const APPROVAL_SCHEMA_VERSION = 2;
@@ -169,20 +169,10 @@ const handlers = createResolverHandlers({
 
 export async function runApprovalRetention() {
   const before = new Date(Date.now() - APPROVAL_RETENTION_MS).toISOString();
-  let examined = 0;
-  let compacted = 0;
-  let cursor;
-  do {
-    const batch = await store.compactExpiredApprovals({
-      before,
-      limit: APPROVAL_RETENTION_BATCH_SIZE,
-      cursor
-    });
-    examined += batch.examined;
-    compacted += batch.compacted;
-    cursor = batch.nextCursor;
-  } while (cursor);
-  return { examined, compacted };
+  return runApprovalRetentionPages(store.compactExpiredApprovals.bind(store), {
+    before,
+    limit: APPROVAL_RETENTION_BATCH_SIZE
+  });
 }
 
 const resolver = new Resolver();

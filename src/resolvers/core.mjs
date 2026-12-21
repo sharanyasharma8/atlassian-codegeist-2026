@@ -328,6 +328,48 @@ function addOperationToResponse(record, response, alreadyProcessed = false) {
   }
 }
 
+export async function runApprovalRetentionPages(
+  compactExpiredApprovals,
+  { before, limit = 100 } = {}
+) {
+  if (typeof compactExpiredApprovals !== "function") {
+    throw new TypeError("compactExpiredApprovals must be a function.");
+  }
+  if (typeof before !== "string" || !Number.isFinite(Date.parse(before))) {
+    throw new TypeError("before must be a valid timestamp.");
+  }
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new RangeError("limit must be a positive integer.");
+  }
+
+  let examined = 0;
+  let compacted = 0;
+  let cursor;
+  const seenCursors = new Set();
+  do {
+    const page = await compactExpiredApprovals({ before, limit, cursor });
+    if (!page || !Number.isInteger(page.examined) ||
+        !Number.isInteger(page.compacted) ||
+        page.examined < 0 || page.compacted < 0) {
+      throw new TypeError("The retention compactor returned an invalid page result.");
+    }
+    examined += page.examined;
+    compacted += page.compacted;
+    const nextCursor = page.nextCursor;
+    if (nextCursor == null || nextCursor === "") break;
+    const cursorKey = typeof nextCursor === "string"
+      ? nextCursor
+      : JSON.stringify(nextCursor);
+    if (seenCursors.has(cursorKey)) {
+      throw new Error("The retention compactor returned a repeated cursor.");
+    }
+    seenCursors.add(cursorKey);
+    cursor = nextCursor;
+  } while (cursor);
+
+  return { examined, compacted };
+}
+
 export function createResolverHandlers({
   adapter,
   analyze,
@@ -691,12 +733,21 @@ export function createResolverHandlers({
     let metadataAndUsers;
 
     async function authorizeSavedIssue(record, response, clusterId) {
-      if (!record?.issueKey) return true;
+      if (!record?.issueKey) {
+        if (record?.originatingAccountId === identity.accountId) return true;
+        addRedactedAlreadyProcessedResponse(clusterId, response);
+        return false;
+      }
       try {
         const result = await adapter.checkEngineeringIssueVisibility({
           issueKey: record.issueKey
         });
-        if (result?.visible === true) return true;
+        const validVisibleResult = result &&
+          typeof result === "object" &&
+          !Array.isArray(result) &&
+          result.visible === true &&
+          Object.keys(result).length === 1;
+        if (validVisibleResult) return true;
       } catch {
         // Authorization failures must not reveal stored issue details.
       }
@@ -920,6 +971,7 @@ export function createResolverHandlers({
         const initialRecord = {
           schemaVersion: APPROVAL_RECORD_SCHEMA_VERSION,
           cloudId: identity.cloudId,
+          originatingAccountId: identity.accountId,
           clusterId: cluster.id,
           analysisId: analysis.analysisId,
           targetProjectKey: request.targetProjectKey,
