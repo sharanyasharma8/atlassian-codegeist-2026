@@ -109,10 +109,35 @@ function deriveReconciliationRequired(createdResults, pending, failures) {
  */
 export function deriveApprovalResultView(response, nowMs = Date.now()) {
   const createdEntries = asArray(response?.created);
+  // Determine redaction at the cluster level from the raw response first.
+  // Every created entry for a redacted cluster is then treated as redacted,
+  // regardless of whether that particular entry carries the marker.
+  const redactedClusterIds = new Set(
+    createdEntries
+      .filter((item) => item && typeof item === "object" && isRedactedReplay(item))
+      .map((item) => item.clusterId)
+      .filter(Boolean)
+  );
+  const emittedRedactedClusterIds = new Set();
+  let malformedCreatedResults = 0;
   const createdResults = createdEntries.flatMap((item) => {
-    if (!item || typeof item !== "object") return [];
+    if (!item || typeof item !== "object") {
+      malformedCreatedResults += 1;
+      return [];
+    }
+
+    if (redactedClusterIds.has(item.clusterId)) {
+      // A cluster gets one generic acknowledgement. Do not allow a second
+      // ordinary created[] entry to reintroduce hidden Jira details.
+      if (emittedRedactedClusterIds.has(item.clusterId)) return [];
+      emittedRedactedClusterIds.add(item.clusterId);
+      return [sanitizeRedactedReplay(item)];
+    }
+
     if (isRedactedReplay(item)) return [sanitizeRedactedReplay(item)];
     if (typeof item.issueKey === "string" && item.issueKey.trim()) return [item];
+
+    malformedCreatedResults += 1;
     return [];
   });
   const redactedClusterIds = new Set(
@@ -208,7 +233,7 @@ export function deriveApprovalResultView(response, nowMs = Date.now()) {
     pendingWithoutIssue,
     activePending,
     retryableCreatePending,
-    malformedCreatedResults: createdEntries.length - createdResults.length,
+    malformedCreatedResults,
     hasRetryableOperation,
     canRetry: hasRetryableOperation &&
       activePending.length === 0 &&
