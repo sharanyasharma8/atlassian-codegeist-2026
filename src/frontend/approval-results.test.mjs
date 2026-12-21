@@ -162,6 +162,64 @@ test("an already-processed result with an omitted issue key is treated as redact
   assert.equal(view.canRetry, false);
 });
 
+test("every created result for a redacted cluster is sanitized to one acknowledgement", () => {
+  const redacted = {
+    clusterId: "cluster-redacted",
+    status: "completed",
+    alreadyProcessed: true,
+    redacted: true
+  };
+  const ordinaryCreated = operation({
+    clusterId: "cluster-redacted",
+    issueKey: "ENG-SECRET",
+    issueUrl: "https://example.atlassian.net/browse/ENG-SECRET",
+    assigneeAccountId: "account-secret",
+    creation: {
+      status: "succeeded",
+      issueKey: "ENG-SECRET",
+      reused: false
+    },
+    assignment: {
+      issueKey: "ENG-SECRET",
+      assigneeAccountId: "account-secret",
+      success: true
+    },
+    links: {
+      status: "succeeded",
+      results: [{ customerIssueKey: "SUP-SECRET", success: true }]
+    },
+    linkedCustomerIssueKeys: ["SUP-SECRET"],
+    failedCustomerIssueLinks: [{
+      customerIssueKey: "SUP-SECRET",
+      message: "hidden link failure"
+    }]
+  });
+
+  for (const created of [
+    [redacted, ordinaryCreated],
+    [ordinaryCreated, redacted]
+  ]) {
+    const view = deriveApprovalResultView(response({ created }), NOW);
+
+    assert.equal(view.operations.length, 1);
+    assert.equal(view.operations[0].redacted, true);
+    assert.equal(view.operations[0].state, "already_processed");
+    assert.equal(view.operations[0].alreadyProcessed, true);
+    assert.deepEqual(view.operations[0].item, {
+      clusterId: "cluster-redacted",
+      status: "completed",
+      alreadyProcessed: true,
+      redacted: true
+    });
+    assert.equal(view.malformedCreatedResults, 0);
+    assert.equal(view.canRetry, false);
+    assert.doesNotMatch(
+      JSON.stringify(view),
+      /ENG-SECRET|SUP-SECRET|account-secret|hidden link failure/u
+    );
+  }
+});
+
 test("an active pending operation is shown as processing and blocks retry", () => {
   const view = deriveApprovalResultView(response({
     pending: [{
