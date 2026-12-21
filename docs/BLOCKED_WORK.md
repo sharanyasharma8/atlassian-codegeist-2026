@@ -45,7 +45,7 @@ The adapter method is not yet exported by PR #28, and these backend tests stub t
 ### PR #32 docs and consolidated workflow
 
 - PR #32 is the preferred release documentation and application workflow path.
-- The docs-only application workflow has passed **74/74 tests, 0 failed, 0 skipped**. Its checkout lacks the frontend source/configuration, so conditional frontend ESLint and frontend regression tests do not execute on this docs-only branch.
+- PR #32 docs-only head `2e7664ddbcb9cca1f294117bd11ac38eee1d6b2d` passed **74/74 tests, 0 failed, 0 skipped** in [run 50789736996](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50789736996). Its checkout lacks the frontend feature source/configuration, so conditional frontend ESLint and frontend regression tests are not evidenced by this docs-only run.
 - The consolidated workflow retains Node.js 26, JSX bundling, ESLint 10.17.0, shared/backend syntax checks, contract, engine, fixture, resolver, adapter and all three frontend regression test files, plus README/docs path triggers.
 - The standalone contract and engine workflow files were removed only after their test groups were included in this consolidated workflow and exercised on the integrated candidate.
 
