@@ -98,51 +98,36 @@ Recommended sequence:
 
 Do not substitute fixture output, screenshots or slides for the working application.
 
-## Current candidate and release evidence
+## Integrated source and release evidence
 
-### PR #28 adapter: merged
+All five integration PRs (#21, #28, #34, #32 and #23) are merged. Current `main` is `0ff10f8e40983577faaabc104d51749fdb573457`. PR #23 source head was `a66aa5aca3c44b3502326bb37f415339f60e79d7`; Account 5 recorded an exact-head independent source/security **PASS** ([review](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/23#pullrequestreview-6443841173)). This source review does not certify live Forge deployment, hosted storage or Jira tenant acceptance.
 
-PR #28 is merged into `main` at merge commit `1010aa95d7beadd2e29c0cc17c52dfc21bdeb7c7`, from reviewed adapter head `265e53e97afd612f7c3d3b96099cb5658dddb5e0`. Its exact-head and post-merge application checks passed 139/139. Account 5's adapter source-review PASS applies to that merged source.
+### Automated validation
 
-### PR #49 integrated candidate: Account 5 source-review PASS
+- Application PR run [50830609951](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50830609951): **176/176** on PR #23 head `a66aa5aca3c44b3502326bb37f415339f60e79d7`.
+- Manual strict `workflow_dispatch` run [50831283165](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50831283165): **176/176** on PR #23 head `a66aa5aca3c44b3502326bb37f415339f60e79d7`, with `validation_mode=integrated-release`. Required-file preflight, structural manifest validation, JSX build, ESLint/no-undef, syntax checks and all eight suites passed.
+- Forge platform run [50830610054](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50830610054): **140/140** on PR #23 head `a66aa5aca3c44b3502326bb37f415339f60e79d7`; structural manifest validation passed. Authenticated Forge CLI lint was skipped.
+- Post-merge main Application run [50841256170](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50841256170): **176/176** on `0ff10f8e40983577faaabc104d51749fdb573457` as a normal push-triggered Application workflow.
 
-PR #49 is a disposable candidate at exact head `8505ef63c8849644f3176f8aabba78e9054fada6`. Account 5 recorded **PASS — independent source review** on this exact SHA in [PR #49 comment 6441613733](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/49#issuecomment-6441613733). The review covered the pinned adapter, platform, frontend, resolver, storage and shared-contract source, as well as the integrated recovery path.
+The strict PR-head result and the normal post-merge main result are separate. There is no strict integrated-release result on `0ff10f8e40983577faaabc104d51749fdb573457`, and the final-main strict run must be performed after this documentation PR merges. Do not infer strict release qualification from the normal main Application result.
 
-This is a candidate-specific source/integration review PASS. The review explicitly does **not** provide final main-branch, deployment or release approval. The candidate's application workflow [50808355862](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50808355862) and Forge platform workflow [50808356127](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50808356127) completed successfully. The application run was a normal PR event, not PR #32's manual strict integrated-release dispatch. The platform run skipped authenticated Forge CLI lint because protected credentials were unavailable.
+### Release blockers
 
-Do not extend this PASS to another candidate SHA or treat it as final release authorization. PR #49 remains a disposable draft.
+The project remains **BLOCKED / NOT READY FOR JUDGING** until the following have direct evidence:
 
-### PR #34 Forge platform: merged after exact-head PASS
+1. Authenticated Forge CLI lint with protected credentials.
+2. Strict integrated-release workflow dispatch on final main after this docs PR merges.
+3. Explicitly authorized non-production deployment.
+4. Both Custom Entity Store indexes (`leaseExpiresAt` and `by-schema-status-completed-at`) observed ACTIVE.
+5. Hosted Custom Entity Store persistence and transaction/concurrency verification.
+6. Live two-manager Jira acceptance, including visibility/redaction and same-key partial-write recovery.
+7. Actual scheduled retention execution and persisted 90-day tombstone verification.
+8. Explicit project/data-owner approval for the 90-day detailed-record retention policy.
+9. Independently tested judge installation link.
+10. Public YouTube demo shorter than five minutes and completed Devpost submission.
+11. Manual Jira global-page launch verification.
 
-PR #34 merged to `main` at `c2ca230100d20c3764d8c9af7702e07b717b85c5` from exact source head `8c44ef2393f782d7ff38a704a6a437939435bea7`. The PR contained exactly nine platform-owned files. Exact-head Forge platform runs [50817848598](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817848598) and [50817858950](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50817858950) each passed 140/140, 0 failed, 0 skipped, and structural manifest validation passed.
-
-Account 5 recorded an independent exact-head PASS in [comment 6442439627](https://github.com/sharanyasharma8/atlassian-codegeist-2026/pull/34#issuecomment-6442439627). The review covered the original App ID, Node 26 runtime, `originatingAccountId`, both indexes, retention trigger, scopes, workflow coverage and deployment safeguards. Authenticated Forge CLI lint was skipped in both latest platform runs because protected Forge credentials are not configured. No deployment, index activation or live Jira acceptance is evidenced.
-
-### PR #32 documentation and release workflow: clean rebuild and exact-head CI required
-
-PR #32's original branch `release/account-6-judge-readiness` accumulated more than 280 unrelated commits. It was rebuilt as a single commit `a836ed0c348e1c8c6a110a10fe1fdba9b3e3d316`, direct child of main `c2ca230100d20c3764d8c9af7702e07b717b85c5`, preserving only the 13 intended paths. Exact-head normal Application run [50828276016](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50828276016) passed 139/139 across five available suites; JSX/ESLint await PR #23.
-
-The clean 13-file rebuild and exact-head normal CI are complete. PR #32 is ready for merge on the recorded normal check; strict manual integrated-release validation remains a later gate after PR #23.
-
-### Earlier candidate verdicts remain scoped to their SHAs
-
-Account 5's earlier integrated source/security PASS on PR #44 applies only to disposable candidate `151fe39cf6aba01414ee8dcd4dcddbfbf5c78124` and its pinned inputs. It is not a substitute for the later PR #49 review or final live release acceptance. Account 5 separately recorded the exact-head #34 PASS in comment 6442439627.
-
-PR #46 and PR #47 recorded an older adapter test-fixture mismatch (`Blocks` requested while the resolver metadata stub advertised `Relates`). Those results apply only to those candidate snapshots. Historical PR #36 candidate `407aab5e85d92404c98f6201872aa07f8748e541` retains Account 5's **FAIL — release not approved** verdict for that SHA only.
-
-### Remaining release gates
-
-The project remains **BLOCKED / NOT READY** despite the PR #49 candidate-specific source-review PASS. Before calling it ready for judging:
-
-1. Merge PR #32 after its successful exact-head normal CI; then coordinate Account 4 to rebase PR #23 last.
-2. Run the final consolidated validation after PR #23 is merged, including the manual strict integrated-release dispatch.
-3. Run PR #32's manual `workflow_dispatch` with `validation_mode=integrated-release` against the exact integrated candidate and record all required suites and skips.
-4. Configure protected Forge credentials and pass authenticated Forge CLI lint. Structural manifest validation is not authenticated CLI lint.
-5. Obtain explicit owner authorization for any non-production deployment, then verify both Custom Entity Store indexes, real persistence/transactions, scheduled retention and two-manager behavior on the test site.
-6. Obtain explicit project/data-owner approval for the 90-day detailed-record retention policy. No such approval is recorded.
-7. Complete live Jira read, approval, create, assignment, link and same-key partial-write recovery acceptance; manual app launch; independent installation and external sharing; judge installation link; and public demo.
-
-Neither the PR #49 source-review PASS nor green CI establishes deployment, live Jira acceptance or retention-policy approval.
+Automated fixture, unit, adapter and resolver-harness results are supporting software evidence. They do not replace the actual app running in Jira, a live approval/write flow or the demo footage required by the contest.
 
 ## Official judging source
 
