@@ -6,6 +6,7 @@ This directory contains the Jira Cloud REST API adapter for Engineering Flow Orc
 
 `adapter.js` exports the shared Jira adapter functions:
 
+- `checkEngineeringIssueVisibility({ issueKey })` (read-only, current-user issue-visibility check; requests only the issue key)
 - `listProjects({ query? })`
 - `listAssignableUsers({ projectKey, query? })` (bounded to Jira's first 1,000 directory users and returns a warning about the API limit)
 - `listIssueTypes({ projectKey })` (project-scoped createable issue types, excluding subtasks)
@@ -17,6 +18,8 @@ This directory contains the Jira Cloud REST API adapter for Engineering Flow Orc
 - `linkCustomerIssues(input)`
 
 `adapter-core.mjs` contains the request and normalization logic. It accepts an injected `requestJira` function so the adapter can be tested without a Jira site or Forge runtime.
+
+`checkEngineeringIssueVisibility` performs a current-user `GET /rest/api/3/issue/{issueKey}?fields=key` through the existing `api.asUser().requestJira()` binding. A validated HTTP 200 whose returned key exactly matches the requested key returns only `{ visible: true }`. HTTP 403 and 404 return only `{ visible: false, status: 403 | 404 }`. Network errors, 5xx responses, unexpected statuses and malformed or mismatched success bodies throw a sanitized `JiraVisibilityCheckError`; Jira error text and issue details are never returned. This method does not create, update, assign or link issues.
 
 ## Data retrieval limits
 
