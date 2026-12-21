@@ -164,7 +164,7 @@ The Jira API request-count audit on PR #28 is a bounded control-flow/request-cou
 
 ## Submission materials
 
-- [ ] Account 5 clears the P1 replay-authorization finding and both P2 adapter findings.
+- [ ] Account 5 clears the P1 replay-authorization finding and all four P2 findings, including data retention and directional link correctness.
 - [ ] Account 5 issues a final QA verdict for the exact integrated candidate.
 - [ ] Final integrated application workflow passes on main.
 - [ ] Original Forge scaffold, manifest and package lock integrated.
