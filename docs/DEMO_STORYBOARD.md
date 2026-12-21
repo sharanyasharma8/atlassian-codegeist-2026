@@ -1,93 +1,90 @@
 # Demo storyboard
 
-Target duration: 4 minutes 30 seconds.
+Target duration: 4 minutes 40 seconds. Keep the final public YouTube video shorter than five minutes, including any opening or closing material.
 
-The video must be publicly visible on YouTube and must be shorter than five minutes. It must show the application running in Jira and demonstrate the full workflow.
-
-Use a prepared Jira demo site with synthetic records created from the fixture scenarios. The video must include a live Jira read and a manager-approved Jira write.
+The video must show the actual application running in Jira. Do not use slides, precomputed output or a mock interface as a substitute for working functionality. This storyboard is a recording plan; no public video has been recorded or verified yet.
 
 ## Scenario
 
-A software team receives recurring customer reports about export timeouts, stale inventory values, delayed login codes and duplicate payment attempts.
+Customer-facing teams receive recurring reports about export timeouts, stale inventory values, delayed login codes and duplicate payment attempts. The reports are stored as Jira issues. Engineering issues live in a separate project. Some customer reports already link to engineering work, some only resemble existing work, and other clusters have no qualifying match in the selected data.
 
-Some customer issues already have a recorded engineering relationship. Other clusters have possible text matches. A few clusters have no matching engineering work in the selected engineering project and analysis period.
-
-The manager wants to understand the findings and distribute uncovered problem clusters across the team.
+A manager needs to understand the evidence, choose an owner and approve one engineering issue for an uncovered cluster.
 
 ## Timeline
 
-| Time | Demonstration | What it proves |
+| Time | Demonstration | Evidence to capture |
 |---|---|---|
-| 0:00–0:20 | State the manager's problem and open Engineering Flow Orchestrator from Jira global navigation | Clear audience and use case |
-| 0:20–0:55 | Select the customer and engineering projects, run a live Jira analysis | Real Forge and Jira integration |
-| 0:55–1:35 | Show recurring clusters and their explanations | Actual text analysis |
-| 1:35–2:05 | Compare one confirmed link, one possible match and one no-match cluster | Correct evidence classification |
-| 2:05–2:45 | Open developer history and current assigned-work indicators | Transparent assignment evidence |
-| 2:45–3:20 | Review recommended owners across uncovered clusters and change one owner | Allocation and manager control |
-| 3:20–3:55 | Preview the execution pack and approve the write | No write before confirmation |
-| 3:55–4:20 | Open the created Jira issue and show customer issue links | End-to-end completion |
-| 4:20–4:30 | State the limitations and close | Honest product positioning |
+| 0:00–0:20 | Explain the fragmented customer and engineering workflow. Open Engineering Flow Orchestrator from Jira Apps navigation. | Audience, use case and working Jira app |
+| 0:20–0:55 | Select one customer-facing project, one engineering project and a lookback period. Run analysis. | Live Jira project selection and retrieval |
+| 0:55–1:25 | Show recurring customer clusters and the explanation for a cluster. | Calculated cluster membership and shared terms |
+| 1:25–1:55 | Compare a confirmed Jira link, a possible text match and a no-match cluster. | Three distinct evidence states |
+| 1:55–2:30 | Inspect developer evidence and assigned-work indicators. Explain the limits of those counts. | Historical assignee changes, unresolved count and overdue count |
+| 2:30–2:50 | Change the recommended owner for one uncovered cluster. | Manager control over allocation |
+| 2:50–3:25 | Select that single cluster, review issue type, link type, summary, linked customer issues and execution-pack preview, then explicitly approve. | One-cluster confirmation and write gate |
+| 3:25–4:05 | Open the created engineering issue. Inspect the assignee, customer issue links and execution pack. | Live Jira write result |
+| 4:05–4:35 | Show a controlled recovery example if it has passed live acceptance. Otherwise explain the code-level recovery behavior without presenting it as a live test. | Retry of unfinished assignment/link work, or explicit disclosure that live recovery is unverified |
+| 4:35–4:40 | State limitations and close. | Honest positioning |
 
 ## Suggested narration
 
 ### Opening
 
-Customer-facing problems arrive as separate issues, while engineering work is tracked in another project. Managers need to understand whether recurring reports already have engineering work, who has relevant recorded assignment history and how to distribute problems that still need an owner.
+Customer-facing problems arrive as separate Jira reports, while engineering work is tracked in another project. Managers need to see whether recurring reports already have engineering work, which matches are only text suggestions, and who has relevant recorded assignment history.
 
-Engineering Flow Orchestrator brings that information into one Jira workflow.
+Engineering Flow Orchestrator brings this evidence into one Jira workflow.
 
 ### Analysis
 
-I have selected the customer-facing project and the engineering project. The application retrieves the issues available to my Jira account and groups similar customer reports.
+I have selected one customer-facing project and one engineering project. The application retrieves the issues visible to my Jira account and groups similar customer reports within the selected lookback period.
 
-Each cluster includes representative issue keys and an explanation of the text that connects the reports.
+Each cluster includes representative issues and an explanation based on the issue text.
 
 ### Relationship review
 
-This export cluster has a recorded Jira relationship to ENG-201. That confirms a relationship, not that the issue is resolved.
+This cluster has a recorded Jira relationship to an engineering issue. That confirms a link, not that the customer problem is resolved.
 
-The inventory cluster has a possible text match to ENG-202, but no recorded link. The payment cluster has no matching engineering work found in the selected engineering data.
+This other cluster has a possible text match, but no recorded Jira link. The no-match result means no qualifying engineering candidate was found in the selected project and period. It does not claim that no related work exists elsewhere.
 
 ### Allocation
 
-For uncovered clusters, the application checks relevant historical assignments and current assigned-work indicators.
+For uncovered clusters, the application reviews relevant historical assignee changes and current unresolved and overdue assigned-work counts. The historical issue keys show prior involvement. The counts show recorded work at analysis time. Neither proves expertise or availability.
 
-The recommendation is based on recorded Jira evidence. It does not claim to measure expertise or actual availability.
-
-I can change the suggested owner before creating any work.
+I can change the suggested owner before approving work.
 
 ### Approval
 
-Here is the issue preview. It includes the problem summary, supporting customer issue keys, relationship findings and developer evidence.
+I have selected one cluster. The preview shows the proposed engineering issue and the supporting customer issues. It also shows the execution pack that will be included in the issue description.
 
-No Jira write has happened yet. I will approve this assignment now.
+No Jira write has happened yet. I will approve this one cluster now. Additional clusters require separate approval requests.
 
 ### Result
 
-The application created the engineering issue, assigned the selected owner and linked the supporting customer issues. The execution pack is available in the new issue.
+The application returned the created engineering issue. I will open it to verify the selected assignee, the supporting customer issue links and the execution pack.
+
+### Recovery
+
+When a create has a known failure, the application may offer a safe retry only when the persisted creation state confirms the outcome is known and no reconciliation is required. When the create result is ambiguous or duplicate marker matches exist, the app blocks ordinary retry and requires manual reconciliation. Do not claim this recovery has been proven on a live Jira site until the controlled live acceptance test passes.
 
 ### Closing
 
-Engineering Flow Orchestrator helps managers turn recurring customer problems into explainable and assigned engineering work, while keeping the final decision under human control.
+Engineering Flow Orchestrator helps managers turn recurring customer reports into explainable engineering work while keeping the allocation and approval decision with the manager.
 
 ## Recording checklist
 
-- Use a browser window at a readable resolution.
-- Sign in before recording.
-- Close unrelated tabs and notifications.
-- Keep the Jira project keys and issue details readable.
-- Show the app retrieving live Jira data.
-- Show the manager changing an owner.
-- Show the explicit approval action.
-- Show the created Jira issue and its linked customer issues.
-- Do not display access tokens, email addresses or private customer information.
-- Do not use copyrighted music or third-party logos without permission.
-- Upload the video to YouTube with Public visibility.
-- Confirm the uploaded video is shorter than five minutes.
-- Test the public video link in a signed-out browser.
+- Use the installed app on a prepared Jira Cloud test site.
+- Show the actual app and live Jira data.
+- Use synthetic test data only. Do not expose real customer data or personal information.
+- Keep project keys, issue summaries and linked issue details readable.
+- Show the manager changing the proposed owner and selecting one cluster.
+- Show the explicit approval action and the created Jira issue.
+- Verify the issue description, assignee and customer issue links in Jira.
+- Demonstrate recovery only when the controlled failure scenario has passed live acceptance.
+- Do not display credentials, tokens, private email addresses or unrelated browser tabs.
+- Do not use copyrighted music, third-party trademarks or other material without permission.
+- Upload the finished video to YouTube with Public visibility.
+- Confirm the video is shorter than five minutes.
+- Test the public video URL in a signed-out browser.
 
-## Fallback
+## Recording status
 
-If a live API response is slow, use the prepared demo site with the same synthetic records. Do not replace the application with screenshots or a recording of precomputed results.
-
-If a write fails, do not edit the video to imply success. Fix the issue or demonstrate the failure accurately and explain the limitation.
+The recording has not been made. No public YouTube URL is available. The recording must wait until the app is deployed, shared, installed and verified on the test site. If the live workflow fails, fix it or describe the failure accurately; do not edit the recording to imply success.

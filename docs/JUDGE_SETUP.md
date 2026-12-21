@@ -1,140 +1,157 @@
-# Judge setup instructions
+# Judge setup
 
-## Status before submission
+## Release status
 
-The final installation link and exact in-app navigation labels must be inserted after production deployment.
+**Current status: FAIL / NOT READY.**
 
-Do not submit this document with unresolved placeholders.
+Branch-level security and privacy reviews have advanced, but the application stack is not integrated and no judge installation is available.
 
-## What the app needs
+- **Backend PR #21** is frozen at `d5d529c7e231ae370d8d61675a953f3f9722a747`. Exact-head CI passed **115/115 application** and **9/9 contract tests** ([50792512683](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50792512683), [50792512665](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50792512665)). Account 5's independent resolver/security review is **PASS**, not final release sign-off. The no-key cross-manager reservation path now uses immutable `originatingAccountId`; existing issue details are returned only after a strict current-user visibility check.
+- **Adapter PR #28** is rebased on the frozen backend at head `bc42fed71d628bdef9f5f7a191576f63b9219352`. Exact-head CI passed **138/138 application** and **9/9 contract tests** ([50796737682](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50796737682), [50796737571](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50796737571)). Account 5 confirmed the visibility API, adapter P2 regressions and real adapter-to-resolver 403 redaction test.
+- **Frontend PR #23** at `596f95f0e8dcab1f005152127724096b97d09bad` passed **111/111 application** and **9/9 contract tests** ([50796368064](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50796368064), [50796368253](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50796368253)). JSX bundling, ESLint and all three frontend suites passed. Account 4 confirmed the no-key redaction contract and Account 5's frontend privacy review is **PASS**. PR #23 remains draft.
+- **Platform PR #34** at `9f61602b613515690944205d5fd533ebf602071d` declares `originatingAccountId: string`, both retention indexes and the daily trigger; structural validation and 115 application tests passed in [50796467950](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50796467950). Authenticated Forge CLI lint was skipped because the required secrets are unavailable; no deployment or live entity-store proof is claimed.
+- **PR #32** remains the preferred documentation and common-workflow path. Documentation revision `d98b1c270fcadd4d27387737dd90a3c0058524b5` passed **74/74** in [run 50798713578](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50798713578). The JSX bundle passed. The integrated-release preflight was skipped on this pull-request event; the frontend lint configuration and three frontend helper/test pairs were absent, so lint and frontend suites did not run. The executed suites were contracts, engine, fixtures, resolver and adapter. Later PR #32 commits only update documentation.
 
-Engineering Flow Orchestrator is intended to run inside Jira Cloud.
+The historical Account 5 **FAIL** verdict on candidate `407aab5e85d92404c98f6201872aa07f8748e541` remains valid for that exact older candidate only. Its 150/150 run does not represent the current branch heads. The current disposable integration candidate is assembled on audit/account5-integrated-release-20261221..
 
-The judge needs an Atlassian site and a site administrator account to install the Forge app.
+PR #34's branch contains the root Forge manifest and package files, but they are not integrated into main. The manifest declares the required `originatingAccountId: string` entity attribute. No authenticated Forge lint, deployment, index activation, app installation, live Jira acceptance, public demo video or verified judge installation link is complete.
 
-The user running the analysis needs access to:
+## What a judge needs
 
-- The selected customer-facing project.
-- The selected engineering project.
-- The issues returned by the selected analysis periods.
+The judge environment requires:
 
-The user approving new engineering work also needs permission to create and assign issues in the engineering project and link issues across both projects.
+- A Jira Cloud site where the installer has site-administrator rights.
+- Access to the production Forge installation link issued by the app owner.
+- At least one customer-facing Jira project and one engineering Jira project.
+- Test issues, changelog history and assigned-work data prepared in those projects.
+- A Jira user who can browse the selected issues and, for the approval test, create issues, assign issues and link issues in the target engineering project.
 
-Issue linking must be enabled in Jira.
+The repository fixtures are examples for preparing the Jira site. They are not imported automatically, and the application does not currently provide a fixture-import action.
 
-## Installation
+## Forge deployment and sharing
 
-1. Open the installation link: [INSERT PRODUCTION FORGE INSTALLATION LINK].
-2. Sign in to the Atlassian site where the app should be installed.
-3. Select the Jira product and site shown on the installation screen.
-4. Review the permissions requested by the app.
-5. Install the app as a site administrator.
-6. Open Jira.
-7. Open Engineering Flow Orchestrator from Jira global navigation.
+These steps must be completed by the app owner using the original registered Forge app:
 
-The production app must be deployed and sharing enabled in Atlassian Developer Console before the installation link is generated.
+1. Review the restored Forge project files on draft PR #34. Preserve the registered app ID, runtime, modules, permissions and committed package lockfile. Do not create or register a replacement app.
+2. Rebase and integrate the current backend, adapter and frontend stack before treating the PR #34 scaffold as the release source.
+3. Confirm the integrated root `manifest.yml` preserves the registered app, required scopes, `efo-approval` entity, `originatingAccountId: string`, `recordType`, `operationHash`, both indexes and daily retention trigger. The structural validator enforces these source-level requirements.
+4. Run Forge manifest validation and lint with the Forge CLI. Deploy the verified build to the production environment.
+5. In the Atlassian Developer Console, open the registered app and select **Distribution**.
+6. Under **Distribution controls**, select **Edit**. Choose **Sharing** for an installation by judges outside the app owner's organisation. Choose **Sharing within organization** only when every installing administrator belongs to an organisation of the app owner.
+7. Select Jira as the Atlassian product for installation, save the distribution settings, and copy the installation link generated by the Developer Console.
+8. Test the link from an account that is not an app contributor and install it on a separate Jira Cloud test site before publishing it.
 
-## Project access
+Atlassian requires an app to be deployed to production before its installation link can be shared. A site administrator must use the link to select a site, review the requested permissions and confirm installation. See [Atlassian's Forge distribution guide](https://developer.atlassian.com/platform/forge/distribute-your-apps/) for the current process.
 
-Select one or more customer-facing Jira projects and one or more engineering projects. Select one of the engineering projects as the target for new work.
+The project documentation must only be updated with the actual link after the app owner confirms that the production deployment and external sharing steps succeeded and the link has been tested.
 
-For the selected user, verify:
+## Required scopes and Jira permissions
 
-- Browse Projects access in every selected customer and engineering project.
-- Assignable-user access for the selected target engineering project.
-- Issue-level security permits access to the records being analyzed.
-- Create Issues permission in the engineering project.
-- Assign Issues permission in the engineering project.
-- Link Issues permission on the relevant project.
-- The Jira site has issue linking enabled.
+The source code currently uses these permission categories:
 
-The application must respect the current user's Jira permissions. It must not use elevated access to expose issues the user cannot view.
+| Permission | Purpose |
+|---|---|
+| `read:jira-work` | Read Jira projects, issues, changelogs and issue relationships |
+| `read:jira-user` | Read user profile and account information needed for assignable-user selection |
+| `write:jira-work` | Create engineering issues, assign issues and create customer issue links |
+| `storage:app` | Access Forge app storage used by approval reservations |
 
-## Reproducible data
+These are the expected scopes from the current source imports and API operations. PR #34's draft manifest declares these scopes, but the PR is not integrated and no deployed app permission screen has been verified. Confirm the final scopes against the integrated manifest and the installation permission screen.
 
-The repository contains synthetic Jira-shaped source records under `fixtures/`. The pure analysis engine and its fixture-backed tests are in `src/engine/`.
+The installer must be a Jira site administrator to install the shared app. The person running analysis must have **Browse Projects** permission in each selected project and must be able to see the relevant issues under issue-level security. The person approving an engineering issue must also have:
 
-The ground-truth labels are separate from the source records. They are used for evaluation and must not be loaded as application results.
+- **Create Issues** in the target engineering project.
+- **Assign Issues** in the target engineering project.
+- **Link Issues** for the requested customer-to-engineering relationship.
+- Jira issue linking enabled on the site.
 
-[BEFORE SUBMISSION: confirm the implemented sample-data or seeded-site procedure. The repository fixtures are not automatically installed into Jira.]
+The app calls Jira REST APIs in the current user's permission context. It does not bypass project permissions or issue-level security.
 
-Preferred judge path:
+## Prepare the Jira test site
 
-1. Open the app.
-2. Select the clearly labelled sample dataset or the prepared demo projects.
-3. Run the analysis.
-4. Inspect one confirmed link, one possible match and one no-match cluster.
-5. Inspect developer assignment evidence and assigned-work indicators.
-6. Change the suggested owner for one uncovered cluster.
-7. Review the issue preview.
-8. Approve the write.
-9. Open the created engineering issue and inspect its execution pack and customer issue links.
+Create or select one customer-facing project and one engineering project. They must be different projects. The current manager UI selects one customer project and one engineering project for an analysis. The analysis period is selected from the available lookback options.
 
-The sample-data path must run the same normalization, clustering, matching and recommendation functions as the live Jira path. It must not return precomputed dashboard results. The current pure engine tests exercise the same exported analysis functions with the synthetic issue fixtures.
+Prepare real Jira records that cover the following scenarios:
 
-If the app does not provide a sample-data mode, use a prepared Jira site containing records seeded from the synthetic fixtures. Do not ask judges to create dozens of issues manually.
+1. **Confirmed relationship.** Add recurring customer reports and link the related engineering issue using a real Jira issue link. The link should be visible from the engineering issue.
+2. **Possible text match.** Add a customer cluster and an engineering issue with similar language, but do not create a Jira issue link between them.
+3. **No matching work.** Add a recurring customer cluster for which the selected engineering project contains no qualifying candidate during the selected analysis period.
+4. **Historical assignment evidence.** Use resolved engineering issues with actual assignee changelog transitions. The application derives previous assignment from the changed assignee field, not from the changelog author.
+5. **Current assigned work.** Have unresolved and overdue issues assigned to developers in the selected engineering project. Add due dates where an overdue example is required.
+6. **Assignable owner.** Ensure the user selected for a recommendation is assignable in the target engineering project.
+7. **Control issues.** Add unrelated or singleton issues to confirm that generic shared wording does not force them into a recurring cluster.
 
-## Permissions and privacy
+The sample scenarios in [fixtures/README.md](../fixtures/README.md) can guide this preparation. Do not copy the expected clusters from `fixtures/ground-truth.json` into application results. The ground-truth file is an evaluation reference only.
 
-The app analyzes only issues accessible to the current user in the selected projects and analysis windows.
+## Install the app
 
-The data shown in a recommendation is evidence of recorded Jira history. It is not a statement about a person's expertise, availability or capacity.
+Once the app owner has published and independently tested the production link:
 
-Synthetic fixtures contain no real customer or employee information.
+1. Sign in to the Atlassian account that administers the Jira test site.
+2. Open the installation link supplied by the app owner.
+3. Select the Jira site on which the app should be installed.
+4. Review the permissions shown on the Atlassian installation screen.
+5. Confirm installation.
+6. Open Jira and select **Apps** from the main navigation. Open **Engineering Flow Orchestrator** from the app list.
 
-## Known limitations
+A judge installation link is not available yet. Do not use an app ID, development URL or guessed link as a substitute.
 
-[BEFORE SUBMISSION: replace this section with limitations verified against the final build.]
+## Run the manager workflow
 
-Expected limitations include:
+1. Open Engineering Flow Orchestrator from Jira's **Apps** navigation.
+2. Select the customer-facing Jira project and the engineering Jira project. Select different projects.
+3. Choose the analysis lookback period and run the analysis.
+4. Review the overview and coverage warnings. Results include only issues and users visible to the current Jira user.
+5. Open a problem cluster and inspect its customer issue keys, representative summary and explanation.
+6. Inspect confirmed Jira links separately from possible text matches. A possible match is not a recorded Jira relationship. A no-match result only applies to the selected project and analysis period.
+7. Open the team evidence for an uncovered cluster. Review historical assignment issue keys and timestamps, plus the unresolved and overdue assigned-work counts.
+8. Treat those counts as recorded work indicators, not a measure of developer capacity or availability.
+9. Review the recommended owner. Change the owner when appropriate.
+10. Select one uncovered cluster for approval. Choose the issue type and link type available in the target engineering project, review the summary and execution-pack preview, and confirm the operation.
+11. The MVP accepts one approved cluster per invocation. Submit another cluster in a separate approval request.
 
-- Text similarity can return false positives and false negatives.
-- A Jira link proves a recorded relationship, not resolution.
-- Assignment history proves previous assignment, not expertise.
-- Assigned-work counts do not establish capacity.
-- No-match results apply only to the selected projects and analysis period.
+## Verify the created engineering issue
 
-## Troubleshooting
+After approval, open the issue key returned by the application in Jira and verify:
 
-### The app does not appear in Jira global navigation
+- The issue exists in the selected engineering project.
+- The summary matches the manager-approved summary.
+- The selected owner is assigned.
+- The requested customer issue links are present.
+- The description contains the execution pack, including the recurring customer problem, supporting issue keys, analysis scope, cluster evidence, shared terms, original recommended developer, historical assignment evidence supporting that original recommendation, manager-selected final owner, and recorded unresolved/overdue work counts at analysis time.
 
-Confirm that the app installed successfully, the Jira product was selected during Forge distribution setup and the app is available in the site's global navigation.
+A successful API response is not enough for live acceptance. Inspect the created issue and its links in the Jira user interface.
 
-### Analysis is marked incomplete
+## Verify failure recovery
 
-Check the coverage warnings for failed projects, retrieval caps, permission errors or incomplete changelog history. Incomplete analysis must not be interpreted as proof that no matching engineering work exists.
+Use a dedicated test issue and a controlled failure scenario. Do not inject failures into production data.
 
-### No issues are returned
+- For an issue that was created but whose assignment or one or more customer links failed, retry the saved operation and confirm that completed work is not repeated and another issue is not created.
+- For an ambiguous create outcome or duplicate idempotency marker, confirm that the app requires reconciliation and does not offer an ordinary create retry.
+- For a known, definitive create failure, confirm that retry is available only when the persisted creation status is failed and both `outcomeUnknown` and `reconciliationRequired` are explicitly false.
 
-Check the project key, analysis period, Browse Projects permission and issue-level security.
+The resolver and adapter unit tests cover controlled versions of these cases. The real Forge storage transaction behavior and Jira search visibility must still be confirmed on the installed test site.
 
-### No developers are suggested
+## Acceptance status
 
-Check whether historical assignment data is available and whether the candidate users are assignable in the engineering project.
+The project remains **FAIL / NOT READY**.
 
-### Issue creation fails
+The backend, adapter, platform schema and frontend branch reviews passed their source-level gates. Disposable PR #44 passed strict integrated-release PR-triggered validation (175/175 app tests and 1/1 manifest regression); the Forge platform workflow passed 139/139. The literal manual workflow_dispatch was not executed, authenticated Forge CLI lint was skipped, and real Forge/Jira acceptance remains NOT TESTED. PR #44 is a disposable draft and must not be merged.
 
-Check Create Issues and Assign Issues permissions, required project fields and the selected issue type.
+Candidate PR #44 strict integrated-release check passed 175/175 app tests plus the 1/1 manifest regression, with no skipped strict steps. The separate platform check passed 139/139 tests. These are PR-triggered runs, not a manual workflow_dispatch.
 
-### Issue linking fails
+The next validation must be a manual `workflow_dispatch` of Application module tests with `validation_mode=integrated-release` against the exact combined candidate. Record its SHA, workflow run, test count and skipped-step list. A normal PR run or separate branch totals are not substitutes.
 
-Check that issue linking is enabled and that the user has Link Issues permission on the relevant project.
+Authenticated Forge CLI lint, deployment, external sharing, installation link, independent Jira installation, live reads/writes, issue-security replay, Custom Entity Store retention and recovery acceptance remain unverified. Do not publish the app as ready for judges until those gates are closed and Account 5 reviews the exact final integrated candidate.
 
-## Submission details to fill in
 
-- Production installation link: [INSERT LINK]
-- Public source repository: [INSERT REPOSITORY URL]
-- Demo video: [INSERT PUBLIC YOUTUBE URL]
-- Sample data or prepared-site instructions: [INSERT VERIFIED STEPS]
-- Known limitations: [INSERT FINAL VERIFIED LIST]
 
-## Official references
+## References
 
 - [Codegeist 2026 official rules](https://codegeist2026.devpost.com/rules)
-- [Forge app distribution](https://developer.atlassian.com/platform/forge/distribute-your-apps/)
-- [Jira enhanced JQL search](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-search/)
-- [Jira issue links](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issue-links/)
-- [Jira issue and changelog APIs](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-issues/)
-- [Forge invocation limits](https://developer.atlassian.com/platform/forge/limits-invocation/)
-
-The Codegeist rules require a publicly visible YouTube video shorter than five minutes, a judge installation link, detailed setup instructions, a project description and an explanation of the required Atlassian technology integration. The app must install in a judge test environment and behave consistently with the submitted video and description.
+- [Forge app distribution and installation links](https://developer.atlassian.com/platform/forge/distribute-your-apps/)
+- [Promote an existing Forge app to staging or production](https://developer.atlassian.com/platform/forge/staging-and-production-apps/)
+- [Forge CLI install command](https://developer.atlassian.com/platform/forge/cli-reference/install/)
+- [Forge scopes](https://developer.atlassian.com/platform/forge/manifest-reference/scopes-forge/)
+- [Jira product scopes](https://developer.atlassian.com/platform/forge/manifest-reference/scopes-product-jira/)
+- [Jira global page module](https://developer.atlassian.com/platform/forge/manifest-reference/modules/jira-global-page/)

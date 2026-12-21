@@ -1,0 +1,22 @@
+{
+  "name": "engineering-flow-orchestrator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Jira Forge global page for evidence-based engineering work orchestration.",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "node --test tests/contracts.test.mjs src/engine/analysis.test.mjs tests/fixtures.test.mjs src/resolvers/core.test.mjs src/jira/adapter-core.test.mjs scripts/validate-forge-manifest.test.mjs",
+    "validate:manifest": "node scripts/validate-forge-manifest.mjs"
+  },
+  "dependencies": {
+    "@forge/api": "8.6.1",
+    "@forge/bridge": "7.5.1-next.6",
+    "@forge/kvs": "2.1.5",
+    "@forge/react": "12.6.2-next.1",
+    "@forge/resolver": "2.0.2",
+    "react": "^18.2.0"
+  },
+  "devDependencies": {
+    "yaml": "2.9.1"
+  }
+}

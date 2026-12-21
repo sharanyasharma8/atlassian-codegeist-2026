@@ -26,6 +26,7 @@ export const COVERAGE_STATUS = Object.freeze({
 export const DEFAULT_LOOKBACK_DAYS = 90;
 export const MAX_LOOKBACK_DAYS = 365;
 export const MAX_PROJECTS_PER_RUN = 4;
+export const MAX_APPROVED_CLUSTERS_PER_INVOCATION = 1;
 
 /**
  * @typedef {object} DashboardRequest
@@ -49,6 +50,113 @@ export const MAX_PROJECTS_PER_RUN = 4;
  * @property {string} issueTypeId
  * @property {string} linkTypeName
  * @property {ApprovedCluster[]} approvedClusters
+ */
+
+/**
+ * Persisted creation state exposed by the approval resolver.
+ *
+ * The two outcome flags are independent. A known duplicate marker can require
+ * reconciliation while the result of the create request itself is known.
+ *
+ * @typedef {object} ApprovalCreationOutcome
+ * @property {string} status
+ * @property {boolean} [outcomeUnknown]
+ * @property {boolean} [reconciliationRequired]
+ * @property {string|null} [code]
+ * @property {string|null} [message]
+ * @property {string} [issueKey]
+ * @property {string} [issueUrl]
+ * @property {boolean} [reused]
+ * @property {boolean} [recoveredFromMarker]
+ * @property {string} [idempotencyMarker]
+ */
+
+/**
+ * Canonical creation state included on every pending approval entry.
+ *
+ * @typedef {object} PendingCreationOutcome
+ * @property {string} status
+ * @property {boolean} outcomeUnknown
+ * @property {boolean} reconciliationRequired
+ * @property {string|null} code
+ * @property {string|null} message
+ */
+
+/**
+ * A saved Jira issue operation. Incomplete operations can also appear once in
+ * pending[]; both entries describe the same cluster operation.
+ *
+ * @typedef {object} ApprovalOperationResult
+ * @property {string} clusterId
+ * @property {string} issueKey
+ * @property {string} [issueUrl]
+ * @property {string} [assigneeAccountId]
+ * @property {ApprovalCreationOutcome} creation
+ * @property {object} assignment
+ * @property {object} [links]
+ * @property {string[]} linkedCustomerIssueKeys
+ * @property {object[]} failedCustomerIssueLinks
+ * @property {string} status
+ * @property {boolean} alreadyProcessed
+ */
+
+/**
+ * A reserved or incomplete approval. When no issue key is present, this is
+ * the authoritative source of create retry and reconciliation state.
+ *
+ * @typedef {object} PendingApprovalOperation
+ * @property {string} clusterId
+ * @property {string} status
+ * @property {string} [issueKey]
+ * @property {number} leaseExpiresAt
+ * @property {string} [originalAssigneeAccountId]
+ * @property {PendingCreationOutcome} creation
+ * @property {string} note
+ */
+
+/**
+ * A stage-specific approval failure.
+ *
+ * @typedef {object} ApprovalFailure
+ * @property {string} [clusterId]
+ * @property {string} stage
+ * @property {string} code
+ * @property {string} message
+ * @property {string} [customerIssueKey]
+ */
+
+/**
+ * A changed field in an approval intent conflict.
+ *
+ * @typedef {object} ApprovalChangedField
+ * @property {string} field
+ * @property {unknown} savedValue
+ * @property {unknown} submittedValue
+ */
+
+/**
+ * A saved-intent conflict. The existing manager-approved intent remains
+ * authoritative and is never silently replaced by a retry.
+ *
+ * @typedef {object} ApprovalIntentConflict
+ * @property {string} clusterId
+ * @property {string} code
+ * @property {string} message
+ * @property {object} existingIntent
+ * @property {object} submittedIntent
+ * @property {ApprovalChangedField[]} changedFields
+ * @property {string|null} existingIssueKey
+ * @property {string} existingStatus
+ */
+
+/**
+ * Stable response returned by approveRecommendations.
+ *
+ * @typedef {object} ApprovalResponse
+ * @property {ApprovalOperationResult[]} created
+ * @property {ApprovalFailure[]} failures
+ * @property {PendingApprovalOperation[]} pending
+ * @property {ApprovalIntentConflict[]} conflicts
  */
 
 function isPlainObject(value) {
