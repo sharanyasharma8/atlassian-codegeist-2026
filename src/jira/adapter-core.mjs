@@ -407,14 +407,17 @@ export function createJiraAdapter(requestJira, options = {}) {
     try {
       result = await requestJson(
         `/rest/api/3/issue/${encodeURIComponent(key)}?fields=key`,
-        { headers: { Accept: "application/json" } },
+        { method: "GET", headers: { Accept: "application/json" } },
         { includeStatus: true }
       );
     } catch (error) {
       if (error?.status === 403 || error?.status === 404) {
         return { visible: false, status: error.status };
       }
-      throw createVisibilityCheckError(error?.status, error?.code);
+      const code = error?.status === 200
+        ? "jira_visibility_invalid_response"
+        : error?.code;
+      throw createVisibilityCheckError(error?.status, code);
     }
 
     if (result?.status !== 200) {
