@@ -2561,7 +2561,7 @@ test("actual Jira adapter completes a manager-approved write after assignment an
     jiraRequests.filter(({ path, method }) =>
       path === "/rest/api/3/issue/ENG-99?fields=key" && method === "GET"
     ).length,
-    1,
-    "the retry should use the adapter's current-user visibility preflight"
+    2,
+    "saved-issue recovery must recheck current-user visibility before and after the conditional recovery claim"
   );
 });
