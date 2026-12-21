@@ -48,7 +48,7 @@ The common `.github/workflows/app-module-tests.yml` workflow merged through PR #
 4. Shared contract, engine, fixture, resolver and Jira adapter syntax/test checks.
 5. Conditional inclusion of all three frontend regression tests: `approval-validation.test.mjs`, `approval-results.test.mjs` and `execution-pack.test.mjs`.
 
-The frontend lint and test entries remain conditional in ordinary development mode. Manual `workflow_dispatch` with `validation_mode=integrated-release` fails if any required frontend/backend/platform file is absent and runs plain `npm ci`, manifest validation and its regression test, syntax checks, JSX bundling, ESLint/no-undef and all eight fixed application/frontend test groups. This strict gate passed on PR #23 head `${frontendSha}` in [50831283165](${strictPR}) with 176/176 and zero skips. It has not yet been repeated on final main after this documentation PR merges.
+The frontend lint and test entries remain conditional in ordinary development mode. Manual `workflow_dispatch` with `validation_mode=integrated-release` fails if any required frontend/backend/platform file is absent and runs plain `npm ci`, manifest validation and its regression test, syntax checks, JSX bundling, ESLint/no-undef and all eight fixed application/frontend test groups. This strict gate passed on PR #23 head `a66aa5aca3c44b3502326bb37f415339f60e79d7` in [50831283165](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50831283165) with 176/176 and zero skips. It has not yet been repeated on final main after this documentation PR merges.
 
 Unit tests use controlled inputs and storage/Jira request harnesses. They do not prove live Forge storage behavior or a Jira installation.
 
