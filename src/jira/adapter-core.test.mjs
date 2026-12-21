@@ -833,6 +833,7 @@ test("linkCustomerIssues skips relationships that already exist on retry", async
         fields: {
           issuelinks: [{
             type: { id: "100", name: "Blocks" },
+            outwardIssue: { key: "ENG-5" },
             inwardIssue: { key: "SUP-1" }
           }]
         }
