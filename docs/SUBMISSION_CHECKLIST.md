@@ -34,42 +34,42 @@ Do not select the Best Agents bonus because the reviewed source does not include
 
 | Requirement | Current evidence |
 |---|---|
-| Accepted main baseline | Commit 0032b9b6a2bd5801e047a15c964c8cefe74dd6c5 passed 74/74 tests in [run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752). This is the accepted-main baseline only. |
-| PR #21 backend | Head e473f9093499dc9fbf11b01abafcbe17e32b090b passed 109/109 application and 9/9 contract tests in [runs 50788784450](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788784450) and [50788784443](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788784443). Replay visibility and 90-day tombstone code pass branch tests. Account 5's fresh verdict is pending. The adapter method remains absent and the no-issue-key privacy case is under investigation. |
-| PR #28 adapter | Head d5bcc289d2480d2fd789bd565203023e29c8185c passed 118/118 application and 9/9 contract tests in [runs 50787139936](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50787139936) and [50787140321](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50787140321). Implementation is present, QA coverage incomplete: duplicate-page tests and active-work request assertion are missing; directional test uses symmetric Relates. Visibility adapter method is absent. Branch is stale and unmergeable against the current backend. |
-| PR #23 frontend | Head b420d590279d9f5d9e8b23a63b02530491577fac passed 110/110 application and 9/9 contract tests in [runs 50788489433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788489433) and [50788489487](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788489487). JSX, ESLint and all three frontend suites passed. Includes PR #20. |
-| PR #32 docs-only CI | Head 707e8a32c68ad4191aaa31369d1c5432378d9ba3 passed 74/74, 0 failed, 0 skipped in [run 50792919244](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50792919244). JSX bundle check passed for the existing `index.jsx`. ESLint config, three frontend helpers and three frontend regression files were absent; ESLint and frontend suites did not run. |
-| Strict integrated-release workflow mode | Added through manual workflow_dispatch. It fails if required frontend/backend files or suites are missing and executes a fixed full suite. Not yet run on an integrated candidate. |
-| Temporary integrated candidate | Candidate 407aab5e85d92404c98f6201872aa07f8748e541 passed **150/150, 0 failed, 0 skipped** in [run 50778520876](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778520876). This older candidate received Account 5's final **FAIL** verdict and is not a main or latest-feature-head result. |
-| PR #34 platform validation | Head 3e1b5aad4fd786bed34330de29ac5af07e417358. [Run 50786240549](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50786240549) passed structural validation and 105/105 application tests. Authenticated Forge CLI lint and enforcement were skipped because required secrets were unavailable. |
-| 90-day retention | Implemented and branch-tested on PR #21. Account 5 re-review, project/data-owner approval and live Custom Entity Store/scheduled-trigger validation remain outstanding. |
-| Forge authenticated lint and deployment | Not verified. |
+| Accepted main baseline | Commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5` passed 74/74 tests in [run 50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752). Baseline only. |
+| PR #21 backend | Head `d5d529c7e231ae370d8d61675a953f3f9722a747`: 115/115 application and 9/9 contract tests in [runs 50792512683](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50792512683) and [50792512665](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50792512665). Account 5's resolver/security review is PASS, not final release sign-off. The no-key privacy and issue-visibility denial paths are corrected and tested. |
+| PR #28 adapter | Head `686e2694c30672fa7a31dc7240ceb11b77a563c0`: 125/125 application and 9/9 contract tests in [runs 50791667324](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50791667324) and [50791667199](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50791667199). Account 5 marked direct visibility API tests and all three adapter P2 regression areas PASS. Still needs rebase onto PR #21 and one real adapter-to-resolver visibility-denial regression. |
+| PR #23 frontend | Head `b420d590279d9f5d9e8b23a63b02530491577fac`: 110/110 application and 9/9 contract tests in [runs 50788489433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788489433) and [50788489487](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50788489487). JSX, ESLint and all three frontend suites passed. Account 4 confirmed the no-key redaction contract and Account 5's frontend privacy review is PASS. PR #23 remains draft. |
+| PR #34 platform | Head `aedcbbeeba81c3cc99760c57385ff0a69c7043d4`: [run 50791364306](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50791364306) passed locked npm install, structural manifest validation and 108 application tests. Authenticated Forge CLI lint was skipped because secrets were unavailable. The draft manifest is missing `originatingAccountId: string` and is based on an older backend. |
+| PR #32 docs-only CI | Current head `dc73ab46fc6a182bf7c8695f832fc680430a2ff2`: 74/74 passed in [run 50793592402](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50793592402). JSX bundling passed. The integrated-release preflight was skipped on the pull-request event. ESLint configuration and all three frontend helper/test pairs were absent, so no frontend lint or frontend suites ran. |
+| Strict integrated-release workflow | Manual `workflow_dispatch` input `validation_mode=integrated-release` is configured to require all frontend/backend files and execute eight mandatory suites. It has not been run on a valid combined candidate. |
+| Historical temporary integrated candidate | Exact candidate `407aab5e85d92404c98f6201872aa07f8748e541` passed 150/150 in [run 50778520876](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50778520876), but Account 5's final verdict was FAIL. This applies only to that older candidate and its older component snapshots. |
+| Current combined candidate | None is ready for strict validation. Audit branch `237a91c61310f4bbdf8e9f1b710c43d403878348` contains older resolver/adapter source, has no manifest and its application workflow [50771644283](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771644283) failed. |
+| 90-day retention | Backend implementation and unit tests pass on PR #21. Project/data-owner approval and live Custom Entity Store/index/scheduled-trigger validation remain outstanding. |
+| Forge manifest | PR #34 contains a draft manifest and package lockfile, but it is not integrated and lacks `efo-approval.attributes.originatingAccountId`. |
+| Authenticated Forge lint and deployment | Not verified. |
 | External sharing and installation link | Not verified. No judge installation link is available. |
 | Independent Jira installation and live acceptance | Not verified. |
 | Public YouTube demo | Not recorded or published. |
 | Devpost submission | Not verified as submitted. |
 
-The accepted-main 74-test baseline, each independent branch result, docs-only PR #32 run and temporary integrated 150-test result are separate evidence. Do not add their counts together or present them as one integrated result.
+The main baseline, each branch workflow, PR #32 docs-only run and historical 150-test candidate are separate evidence. Do not add their counts or call them one integrated result.
 
 ## Submission gate
 
 Do not mark the project ready for judging until:
 
-- Account 2 reproduces and corrects the pre-creation reservation privacy scenario, with a regression proving reservation, intent, owner and creation details cannot escape when no issue key exists.
-- PR #21's replay/retention changes receive fresh independent Account 5 review; the real checkEngineeringIssueVisibility({ issueKey }) adapter method is implemented and tested on PR #28; actual adapter-to-resolver no-leak tests pass.
-- PR #28 is rebased onto the latest reviewed PR #21 head, adds duplicate-page/conflicting-record tests, an active-work request assertion excluding descriptions, and an asymmetric Blocks direction regression, then passes exact-head application/contract CI and Account 5 re-review.
-- Project/data owners approve the 90-day detailed-field retention and tombstone policy. Validate compaction against the real Custom Entity Store and integrate the scheduled trigger in the original Forge manifest.
-- PR #34 is rebased onto the final backend/adapter stack. Authenticated Forge lint and deployment guard validation pass, then development deployment and independent Jira installation/live acceptance complete.
-- PR #23 is integrated after backend/adapter work. It includes PR #20, so do not integrate PR #20 separately.
-- PR #32 remains the preferred consolidated workflow. Run workflow_dispatch with validation_mode integrated-release on the exact integrated candidate ref. It must fail on missing files and execute JSX, ESLint, all three frontend regression suites, contract, engine, fixture, resolver and adapter tests with no silent omissions.
-- Account 5 issues a new verdict on the exact final integrated main head.
-- The original Forge scaffold and verified manifest/package files are integrated without replacing the registered app.
-- External sharing is enabled and the real installation link is tested on an independent Jira Cloud site.
-- Live Jira reads, manager-approved issue creation, assignment, linking, issue-security replay and recovery acceptance pass.
-- The public YouTube video shows the actual application running and is shorter than five minutes.
-- All Devpost fields are complete and Devpost confirms the entry is submitted.
+- Rebase PR #28 onto backend head `d5d529c7e231ae370d8d61675a953f3f9722a747`, preserve the five-file scope, add the actual-adapter-to-resolver visibility-denial regression, rerun both workflows and obtain fresh review.
+- Rebase PR #34 onto the final backend/adapter stack. Add `originatingAccountId: string` to the `efo-approval` manifest schema and require it in structural validation.
+- Integrate PR #21, rebased PR #28, PR #23 and corrected PR #34 as one candidate. PR #23 includes PR #20; do not integrate PR #20 separately.
+- Run PR #32's manual `workflow_dispatch` with `validation_mode=integrated-release` on the exact combined candidate. Record candidate SHA, workflow run, test count and skipped-step list. All eight suites must execute; missing required files must fail preflight.
+- Obtain Account 5's independent verdict on that exact integrated candidate. The latest backend, adapter and frontend reviews are branch-level passes, not a combined release verdict.
+- Obtain project/data-owner approval for 90-day detailed-field retention. Validate real Custom Entity Store compaction, tombstone durability, index behavior and scheduled execution.
+- Configure protected Forge credentials and pass authenticated Forge CLI lint. Validate and run the authorized development deployment workflow.
+- Install on an independent Jira Cloud site and verify current-user issue visibility, reads, manager-approved issue creation, assignment, linking, storage, retention and recovery.
+- Enable external sharing and test the actual judge installation link from an independent account.
+- Publish a public YouTube demo showing the actual app in Jira in under five minutes.
+- Complete all Devpost fields and verify the entry is submitted.
 
-Repository tests, fixture analysis, feature-branch workflows and recordings of precomputed output do not replace installation and live functionality requirements.
+Repository tests, fixture analysis, independent branch workflows and precomputed recordings do not replace installation and live functionality requirements.
 
 ## Documentation consolidation
 
