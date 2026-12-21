@@ -1376,6 +1376,7 @@ test("completed approval replay rechecks issue visibility for the requesting man
   let createCalls = 0;
   const { handlers, calls } = makeHarness({
     async checkEngineeringIssueVisibility({ issueKey }) {
+      calls.push(["checkEngineeringIssueVisibility", { issueKey }]);
       assert.equal(issueKey, "ENG-99");
       return currentAccountId === "account-2" && !managerBCanReadIssue
         ? { visible: false, status: 403 }

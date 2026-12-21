@@ -186,6 +186,7 @@ function addCompactedAlreadyProcessedResponse(clusterId, response) {
   response.pending.push({
     clusterId,
     status: "already_processed",
+    redacted: true,
     creation: {
       status: "completed",
       outcomeUnknown: false,
