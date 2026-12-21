@@ -288,6 +288,58 @@ test("approval reports a snapshot belonging to another Jira account without crea
   assert.equal(calls.some(([name]) => name === "createEngineeringIssue"), false);
 });
 
+test("approval cannot read an analysis snapshot from another Jira site", async () => {
+  const { handlers, calls } = makeHarness();
+  const analysis = await handlers.getDashboardData(scope, context);
+  const otherSite = { accountId: context.accountId, cloudId: "site-2" };
+  const result = await handlers.approveRecommendations(
+    approvalPayload(analysis.analysisId),
+    otherSite
+  );
+
+  assert.equal(result.created.length, 0);
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0].stage, "validation");
+  assert.match(result.failures[0].message, /not found/u);
+  assert.equal(calls.some(([name]) => name === "createEngineeringIssue"), false);
+});
+
+test("approval rejects a stored snapshot with no finite expiry", async () => {
+  const { handlers, records, calls } = makeHarness();
+  const analysis = await handlers.getDashboardData(scope, context);
+  const [snapshotKey, snapshot] = [...records.entries()][0];
+  records.set(snapshotKey, { ...snapshot, expiresAt: undefined });
+
+  const result = await handlers.approveRecommendations(
+    approvalPayload(analysis.analysisId),
+    context
+  );
+
+  assert.equal(result.created.length, 0);
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0].stage, "validation");
+  assert.match(result.failures[0].message, /expired/u);
+  assert.equal(calls.some(([name]) => name === "createEngineeringIssue"), false);
+});
+
+test("approval rejects a stored snapshot whose analysis ID does not match its key", async () => {
+  const { handlers, records, calls } = makeHarness();
+  const analysis = await handlers.getDashboardData(scope, context);
+  const [snapshotKey, snapshot] = [...records.entries()][0];
+  records.set(snapshotKey, { ...snapshot, analysisId: "different-analysis" });
+
+  const result = await handlers.approveRecommendations(
+    approvalPayload(analysis.analysisId),
+    context
+  );
+
+  assert.equal(result.created.length, 0);
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0].stage, "validation");
+  assert.match(result.failures[0].message, /not found/u);
+  assert.equal(calls.some(([name]) => name === "createEngineeringIssue"), false);
+});
+
 test("approval rejects an owner not present in the current assignable-user list", async () => {
   const { handlers } = makeHarness();
   const analysis = await handlers.getDashboardData(scope, context);
@@ -1153,4 +1205,160 @@ test("approves different clusters sequentially from one analysis and does not re
   assert.equal(repeatedSecond.created[0].issueKey, "ENG-100");
   assert.equal(createCalls, 2);
   assert.equal(new Set(createdMarkers).size, 2);
+});
+
+function jiraHttpResponse(status, payload) {
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    statusText: status >= 400 ? "Jira request failed" : "OK",
+    headers: { get: () => null },
+    async text() {
+      return payload == null ? "" : JSON.stringify(payload);
+    }
+  };
+}
+
+test("actual Jira adapter duplicate-marker result is preserved by the resolver without an issue create", async () => {
+  const jiraRequests = [];
+  let adapterCreateCalls = 0;
+  let adapterReconcileCalls = 0;
+  let issueCreatePosts = 0;
+  const duplicateMatches = [
+    { id: "88", key: "ENG-88" },
+    { id: "89", key: "ENG-89" }
+  ];
+  const jiraAdapter = createJiraAdapter(async (path, options = {}) => {
+    const method = options.method ?? "GET";
+    jiraRequests.push({ path, method });
+    if (path === "/rest/api/3/search/jql" && method === "POST") {
+      const request = JSON.parse(options.body);
+      assert.match(request.jql, /project = ENG/u);
+      assert.match(request.jql, /labels = "efo-cluster-abc123"/u);
+      return jiraHttpResponse(200, { issues: duplicateMatches });
+    }
+    if (path === "/rest/api/3/issue" && method === "POST") {
+      issueCreatePosts += 1;
+      return jiraHttpResponse(201, { id: "90", key: "ENG-90" });
+    }
+    throw new Error("Unexpected controlled Jira request: " + method + " " + path);
+  });
+
+  const { handlers, approvals, advanceTime } = makeHarness({
+    async createEngineeringIssue(input) {
+      adapterCreateCalls += 1;
+      return jiraAdapter.createEngineeringIssue(input);
+    },
+    async reconcileEngineeringIssue(input) {
+      adapterReconcileCalls += 1;
+      return jiraAdapter.reconcileEngineeringIssue(input);
+    }
+  });
+  const analysis = await handlers.getDashboardData(scope, context);
+  const payload = approvalPayload(analysis.analysisId);
+
+  const first = await handlers.approveRecommendations(payload, context);
+  const saved = [...approvals.values()][0];
+
+  assert.equal(adapterCreateCalls, 1);
+  assert.equal(adapterReconcileCalls, 0);
+  assert.equal(issueCreatePosts, 0);
+  assert.equal(saved.status, "needs_reconciliation");
+  assert.deepEqual(first.pending[0].creation, {
+    status: "needs_reconciliation",
+    outcomeUnknown: false,
+    reconciliationRequired: true,
+    code: "jira_duplicate_marker",
+    message: "More than one Jira issue carries the idempotency marker efo-cluster-abc123. Manual duplicate reconciliation is required; no new issue was created."
+  });
+  assert.equal(first.failures[0].stage, "reconcile");
+  assert.equal(first.failures[0].code, "jira_duplicate_marker");
+
+  advanceTime(6 * 60 * 1000);
+  const retry = await handlers.approveRecommendations(payload, context);
+
+  assert.equal(adapterCreateCalls, 1);
+  assert.equal(adapterReconcileCalls, 1);
+  assert.equal(issueCreatePosts, 0);
+  assert.equal(jiraRequests.filter(({ path }) => path === "/rest/api/3/search/jql").length, 2);
+  assert.equal(retry.pending[0].status, "needs_reconciliation");
+  assert.deepEqual(retry.pending[0].creation, {
+    status: "needs_reconciliation",
+    outcomeUnknown: false,
+    reconciliationRequired: true,
+    code: "jira_duplicate_marker",
+    message: "Multiple Jira issues carry the same idempotency marker. Manual duplicate reconciliation is required."
+  });
+  assert.equal(retry.failures[0].stage, "reconcile");
+  assert.equal(retry.failures[0].code, "jira_duplicate_marker");
+});
+
+test("actual Jira adapter ambiguous 5xx create result is preserved by the resolver without a second create", async () => {
+  const jiraRequests = [];
+  let adapterCreateCalls = 0;
+  let adapterReconcileCalls = 0;
+  let issueCreatePosts = 0;
+  const jiraAdapter = createJiraAdapter(async (path, options = {}) => {
+    const method = options.method ?? "GET";
+    jiraRequests.push({ path, method });
+    if (path === "/rest/api/3/search/jql" && method === "POST") {
+      const request = JSON.parse(options.body);
+      assert.match(request.jql, /project = ENG/u);
+      assert.match(request.jql, /labels = "efo-cluster-abc123"/u);
+      return jiraHttpResponse(200, { issues: [] });
+    }
+    if (path === "/rest/api/3/issue" && method === "POST") {
+      issueCreatePosts += 1;
+      return jiraHttpResponse(503, {
+        errorMessages: ["Jira gateway returned 503 after accepting the create request."]
+      });
+    }
+    throw new Error("Unexpected controlled Jira request: " + method + " " + path);
+  });
+
+  const { handlers, approvals, advanceTime } = makeHarness({
+    async createEngineeringIssue(input) {
+      adapterCreateCalls += 1;
+      return jiraAdapter.createEngineeringIssue(input);
+    },
+    async reconcileEngineeringIssue(input) {
+      adapterReconcileCalls += 1;
+      return jiraAdapter.reconcileEngineeringIssue(input);
+    }
+  });
+  const analysis = await handlers.getDashboardData(scope, context);
+  const payload = approvalPayload(analysis.analysisId);
+
+  const first = await handlers.approveRecommendations(payload, context);
+  const saved = [...approvals.values()][0];
+
+  assert.equal(adapterCreateCalls, 1);
+  assert.equal(adapterReconcileCalls, 0);
+  assert.equal(issueCreatePosts, 1);
+  assert.equal(saved.status, "needs_reconciliation");
+  assert.deepEqual(first.pending[0].creation, {
+    status: "needs_reconciliation",
+    outcomeUnknown: true,
+    reconciliationRequired: false,
+    code: "jira_service_error",
+    message: "Jira gateway returned 503 after accepting the create request."
+  });
+  assert.equal(first.failures[0].stage, "reconcile");
+
+  advanceTime(6 * 60 * 1000);
+  const retry = await handlers.approveRecommendations(payload, context);
+
+  assert.equal(adapterCreateCalls, 1);
+  assert.equal(adapterReconcileCalls, 1);
+  assert.equal(issueCreatePosts, 1);
+  assert.equal(jiraRequests.filter(({ path }) => path === "/rest/api/3/search/jql").length, 2);
+  assert.equal(retry.pending[0].status, "needs_reconciliation");
+  assert.deepEqual(retry.pending[0].creation, {
+    status: "needs_reconciliation",
+    outcomeUnknown: true,
+    reconciliationRequired: false,
+    code: "jira_marker_not_visible",
+    message: "No issue with the marker is visible yet. Jira JQL search is eventually consistent; an empty search does not prove that the original create failed. No new issue was created."
+  });
+  assert.equal(retry.failures[0].stage, "reconcile");
 });
