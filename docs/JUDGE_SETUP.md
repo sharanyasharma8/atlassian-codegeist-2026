@@ -14,7 +14,7 @@ PR #23 head b420d590279d9f5d9e8b23a63b02530491577fac passes 110/110 application 
 
 PR #34 remains draft at head 3e1b5aad4fd786bed34330de29ac5af07e417358. Its successful [platform workflow run 50786240549](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50786240549) passed structural manifest validation and 105/105 application tests, but authenticated Forge CLI lint and enforcement were skipped because FORGE_EMAIL and FORGE_API_TOKEN were not configured. No authenticated lint or deployment is verified.
 
-PR #32 docs-only head 853a62133f70bab57096d76c041ed01039f3dc74 passed 74/74 tests in [run 50790336434](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50790336434). The frontend entry, ESLint config, helper modules and test files were absent, so this is not frontend verification. The common workflow now has a manual integrated-release mode that fails on missing required files and runs the full mandatory suite. It has not yet been executed on an integrated candidate.
+PR #32 docs-only head 707e8a32c68ad4191aaa31369d1c5432378d9ba3 passed 74/74 tests in [run 50792919244](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50792919244). The existing frontend entry passed the JSX bundle check, but the ESLint config, three helper modules and three frontend regression files were absent. ESLint and frontend suites did not run. Strict integrated-release mode is present but has not yet been executed on an integrated candidate.
 
 No live Jira acceptance, Forge authenticated lint, deployment, installation, public demo video or verified judge installation link has been completed. The project is not judge-ready.
 
