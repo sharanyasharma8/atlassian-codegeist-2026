@@ -529,6 +529,28 @@ test("checkEngineeringIssueVisibility rejects malformed and mismatched HTTP 200 
   }
 });
 
+test("checkEngineeringIssueVisibility rejects an unreadable JSON success body", async () => {
+  const { adapter } = makeClient(() => ({
+    status: 200,
+    statusText: "OK",
+    ok: true,
+    headers: { get: () => null },
+    async text() {
+      return "{ malformed json";
+    }
+  }));
+
+  await assert.rejects(
+    adapter.checkEngineeringIssueVisibility({ issueKey: "ENG-99" }),
+    (error) => {
+      assert.equal(error.name, "JiraVisibilityCheckError");
+      assert.equal(error.status, 200);
+      assert.equal(error.code, "jira_visibility_invalid_response");
+      return true;
+    }
+  );
+});
+
 test("checkEngineeringIssueVisibility rejects unexpected successful statuses", async () => {
   const { adapter } = makeClient(() => response(201, { key: "ENG-99" }));
 
