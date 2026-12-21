@@ -183,6 +183,8 @@ An analysis can identify and recommend several independent clusters. The MVP app
 | F28 | Assignment failed after issue creation | The saved issue is reused and assignment is retried without creating another issue |
 | F29 | Some customer links failed | Existing links are retained and only missing links are retried |
 | F30 | Manager B repeats a completed approval created by manager A but cannot browse the target issue | Re-authorize the target issue in manager B's current-user Jira context and return a redacted already-processed result with no issue key, URL, assignment or link details when access is denied |
+| F31 | A completed approval's detailed record is compacted under the retention policy | The durable tombstone still prevents a repeated approval from creating another Jira issue |
+| F32 | Active-work issues are fetched for workload counts | The Jira request omits unused descriptions and retrieves only fields required for unresolved and overdue counts |
 
 ## Reliability and empty states
 
