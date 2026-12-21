@@ -109,11 +109,12 @@ function deriveReconciliationRequired(createdResults, pending, failures) {
  */
 export function deriveApprovalResultView(response, nowMs = Date.now()) {
   const createdEntries = asArray(response?.created);
+  const pendingEntries = asArray(response?.pending);
   // Determine redaction at the cluster level from the raw response first.
-  // Every created entry for a redacted cluster is then treated as redacted,
-  // regardless of whether that particular entry carries the marker.
+  // Account 2 may return the minimal redacted acknowledgement in either
+  // created[] or pending[]; every entry for that cluster is therefore redacted.
   const redactedClusterIds = new Set(
-    createdEntries
+    [...createdEntries, ...pendingEntries]
       .filter((item) => item && typeof item === "object" && isRedactedReplay(item))
       .map((item) => item.clusterId)
       .filter(Boolean)
@@ -140,12 +141,24 @@ export function deriveApprovalResultView(response, nowMs = Date.now()) {
     malformedCreatedResults += 1;
     return [];
   });
+  // Normalize a redacted pending acknowledgement into the same single,
+  // generic already-processed view used for a redacted created[] entry.
+  for (const item of pendingEntries) {
+    if (!item || typeof item !== "object" ||
+        !redactedClusterIds.has(item.clusterId) ||
+        !isRedactedReplay(item) ||
+        emittedRedactedClusterIds.has(item.clusterId)) {
+      continue;
+    }
+    emittedRedactedClusterIds.add(item.clusterId);
+    createdResults.push(sanitizeRedactedReplay(item));
+  }
   // A redacted replay is a cluster-level acknowledgement only. Do not allow
   // other response arrays for the same cluster to reintroduce hidden details.
   const failures = asArray(response?.failures).filter(
     (failure) => !redactedClusterIds.has(failure?.clusterId)
   );
-  const pending = asArray(response?.pending).filter(
+  const pending = pendingEntries.filter(
     (entry) => !redactedClusterIds.has(entry?.clusterId)
   );
   const conflicts = asArray(response?.conflicts).filter(
