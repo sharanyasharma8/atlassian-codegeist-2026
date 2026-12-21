@@ -60,6 +60,8 @@ The resolver stores approval records in the Forge Custom Entity Store entity `ef
 
 The shared contract and frontend limit approval to one cluster per invocation. A manager can submit a different cluster in another invocation using the same unexpired analysis snapshot. A repeated completed cluster returns its saved result.
 
+**Open P1 security finding:** the current completed-record replay path does not re-authorize visibility of the saved target issue in the requesting manager's Jira context before returning the issue key, browse URL and assignment/link details. Account 5 identified this as a potential issue-level-security disclosure when a second manager can see the source cluster but cannot browse the created issue. Do not release until the resolver performs a current-user target-issue read, returns a redacted already-processed response on 403, and passes the cross-manager regression. The live Jira issue-security acceptance test is also required.
+
 The created Jira issue key is persisted immediately after creation and before assignment or linking begins. Creation, assignment and per-customer-link outcomes are stored separately. A retry resumes the saved manager-approved intent, skips completed stages and retries only unfinished work.
 
 Each pending result exposes the persisted creation state: `status`, `outcomeUnknown`, `reconciliationRequired`, `code` and `message`. A create retry is offered only for a known failed outcome when both outcome flags are explicitly false. Ambiguous create outcomes and duplicate idempotency-marker matches require manual reconciliation, not an ordinary retry.

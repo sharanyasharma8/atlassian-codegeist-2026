@@ -128,7 +128,7 @@ The resolver and adapter unit tests cover controlled versions of these cases. Th
 
 ## Acceptance status
 
-No deployment, external installation, live Jira read, approved Jira write, or live recovery test is currently verified. Account 5's final QA verdict is also outstanding. Do not publish this guide as proof of judge readiness until the integrated CI, Account 5 QA, production distribution, independent installation and live acceptance checks are recorded.
+No deployment, external installation, live Jira read, approved Jira write, or live recovery test is currently verified. Account 5 has reported one P1 completed-approval replay authorization finding and two P2 Jira adapter findings; no final QA approval verdict has been issued. Do not publish this guide as proof of judge readiness until those findings are fixed and retested, the integrated CI and QA verdict pass, production distribution is verified, an independent Jira installation succeeds and live acceptance is recorded.
 
 ## References
 

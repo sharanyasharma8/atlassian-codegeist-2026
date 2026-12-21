@@ -57,7 +57,6 @@ The existing Forge manifest must also declare the `storage:app` scope required b
 ## Reservation and recovery
 
 - The operation key is `efo:approval:` plus a SHA-256 digest of the Jira site, target project, and cluster ID tuple. It is independent of the initiating account and analysis ID, and uses only Forge-supported storage-key characters.
-- Approval operation records use `schemaVersion: 2`. Before comparing intent, returning a completed result, or reclaiming an expired lease, the resolver accepts only this version. Missing or unsupported versions fail closed with `unsupported_approval_schema_version`; records are not implicitly migrated or interpreted as version 2. Any migration must be explicit and tested before deployment.
 - The initial claim uses `kvs.entity("efo-approval").set(key, record, { keyPolicy: "FAIL_IF_EXISTS" })`. Forge applies the write conflict policy to the individual key atomically.
 - Active reservations have a five-minute logical lease. The lease is stored as a float epoch timestamp in milliseconds.
 - A stale reservation is reclaimed using a Custom Entity Store transaction whose conditions require the stored lease to be expired and the operation not to be completed. Concurrent reclaimers cannot both satisfy the condition after the first transaction replaces the lease.
@@ -68,7 +67,7 @@ The existing Forge manifest must also declare the `storage:app` scope required b
 - An approval reservation freezes the original manager-approved write intent. A request from another snapshot must match target project, issue type, summary, owner, link type, and customer issue keys. An `approval_intent_conflict` returns every changed field with saved and submitted values; the existing intent is never silently replaced.
 - The MVP accepts at most one approved cluster per resolver invocation (`MAX_APPROVED_CLUSTERS_PER_INVOCATION = 1`). Additional clusters must be submitted in separate invocations until live Forge performance is measured.
 - Recovery resumes the saved manager-approved intent. It skips completed stages, retries assignment when necessary, and retries link checks. The Jira adapter checks existing links before creating missing ones.
-- **Retention policy:** completed approval records are retained indefinitely in the MVP. There is no TTL or automatic deletion because repeat submissions must continue to resolve to the same operation instead of creating another issue. Each distinct site/project/cluster approval adds a durable record, so storage use grows with cumulative approvals. For production, retain a durable deduplication tombstone for every operation identity indefinitely. Detailed fields may be archived or removed only after that tombstone remains available and an equivalent regression proves repeat submissions cannot create a second issue. Until such compaction exists, retain the full completed record; do not add a short TTL or delete it.
+- Completed records are retained to make repeated approvals return the existing issue rather than create a second one.
 
 ## Approval response contract
 
@@ -105,4 +104,4 @@ This is not an exactly-once guarantee. The Forge reservation serializes applicat
 
 ## Verification required
 
-The resolver tests cover account and site snapshot isolation, stale and malformed snapshots, simultaneous managers, completed retries, known and ambiguous create failures, duplicate markers, inconsistent persisted reconciliation flags, unsupported approval-record schema versions, interrupted creates, stale-token protection, assignment failure, partial link recovery, and sequential approvals from one analysis. The actual Forge deployment must still verify the `efo-approval` entity registration, KVS transaction behavior, and Jira permissions on a test site.
+The resolver tests cover account and site snapshot isolation, stale and malformed snapshots, simultaneous managers, completed retries, known and ambiguous create failures, duplicate markers, interrupted creates, stale-token protection, assignment failure, partial link recovery, and sequential approvals from one analysis. The actual Forge deployment must still verify the `efo-approval` entity registration, KVS transaction behavior, and Jira permissions on a test site.

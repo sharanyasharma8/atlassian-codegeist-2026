@@ -6,13 +6,13 @@ The accepted main baseline is commit `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5`.
 
 The current feature branches have separate CI evidence:
 
-- PR #21 head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`: **103/103** application tests and **9/9** contract tests, [runs 50771613697](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613697) and [50771613724](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613724).
-- PR #28 current head `b540b9473f7715d7bec47665643f5571a37f1ec1`, based on PR #21 head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`: **115/115** application tests and **9/9** contract tests, [runs 50775506684](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506684) and [50775506760](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506760). The PR is now mergeable and retains the five-file adapter delta.
-- PR #23 current head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0`: **106/106** application tests and **9/9** contract tests, [runs 50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433) and [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409). PR #23 contains all seven commits from PR #20, including frontend approval validation. PR #20 is not a separate integration dependency.
+- PR #21 current head `ba022a557e3a947a53a2f13a774e2c7eaab0e404`: **106/106** application tests and **9/9** contract tests, [runs 50776844402](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776844402) and [50776844434](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776844434). Account 5 has reported a P1 authorization finding on completed approval replay; these test results do not cover it.
+- PR #28 head `b540b9473f7715d7bec47665643f5571a37f1ec1`: **115/115** application tests and **9/9** contract tests, [runs 50775506684](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506684) and [50775506760](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506760). The results are valid for that exact head, based on older PR #21 head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`. PR #21 has since advanced to `ba022a557e3a947a53a2f13a774e2c7eaab0e404`; PR #28 is now dirty against the latest backend (2 commits ahead, 1 behind) and must be rebased and rerun. Account 5 has also reported two P2 adapter findings on this code head.
+- PR #23 current head `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0`: **106/106** application tests and **9/9** contract tests, [runs 50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433) and [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409). PR #23 contains all seven commits from PR #20, including frontend approval validation. PR #20 is not a separate integration dependency and PR #23 still needs rebase after backend/adapter integration.
 
-These are independent branch results, not one integrated count. None is a final combined application result on `main`. PR #32 common-workflow run [50776662993](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776662993) on source head `38b1205196293a8e4e70c5e6088a7f53c3d411fd` passed **74/74 tests, 0 failed**. This validates the common workflow on the accepted-main source baseline. The frontend lint and regression tests were conditionally skipped because those feature files are not present on this main-based documentation branch. It must not be described as validation of the current combined application.
+These are independent branch results, not one integrated count. None is a final combined application result on `main`. PR #32 common-workflow run [50776662993](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776662993) on source head `38b1205196293a8e4e70c5e6088a7f53c3d411fd` passed **74/74 tests, 0 failed**. This validates the common workflow on the accepted-main source baseline. The frontend lint and regression tests were conditionally skipped because those feature files are not present on this main-based documentation branch. It is not combined application CI.
 
-Account 5's explicit final QA verdict has not been found in the reviewed PR #22 discussion. Do not describe the application as fully integrated or judge-ready until PRs #21, #28 and #23 are integrated in order, the common workflow passes on main, QA approves the exact integrated candidate, and deployment and live Jira acceptance are verified.
+Account 5 has reported one P1 security finding on PR #21 and two P2 adapter findings on PR #28. Account 5 has not issued a final QA approval verdict. Do not describe the application as fully integrated or judge-ready until all three findings are fixed and retested, the feature branches are integrated in order, the common workflow passes on main, QA approves that exact candidate, and deployment and live Jira acceptance are verified.
 
 ## Test categories
 
@@ -94,6 +94,7 @@ The ground-truth file is an evaluation reference only. Do not pass its expected 
 | A12 | Engineering search fails or is truncated | A cluster is not presented as uncovered solely because candidate data is missing |
 | A13 | Changelog bulk fetch is truncated or fails | Historical evidence is marked incomplete and unsupported owner recommendations are withheld |
 | A14 | One selected project returns 403 | The failed project is listed in coverage warnings and partial data is not presented as exhaustive |
+| A15 | The same Jira issue key is returned on overlapping search pages | Duplicate records are deduplicated by issue key; conflicting material fields make the source incomplete with a warning and cannot create a false uncovered result |
 
 ## Engineering relationship classification
 
@@ -142,6 +143,7 @@ The ground-truth file is an evaluation reference only. Do not pass its expected 
 | E04 | Issue has no due date | It contributes to unresolved count but not overdue count |
 | E05 | Issue is restricted or unavailable | Do not assume it is absent from the wider project |
 | E06 | User views assigned-work indicators | Do not label counts as capacity or availability |
+| E07 | Active-work records are retrieved for workload counts | Request only the fields used by workload calculation and omit descriptions that are not consumed |
 
 ## Approval and Jira writes
 
@@ -178,6 +180,7 @@ An analysis can identify and recommend several independent clusters. The MVP app
 | F27 | A create response is lost or ambiguous | The Jira marker is checked before a retry; ambiguous duplicates are surfaced for reconciliation |
 | F28 | Assignment failed after issue creation | The saved issue is reused and assignment is retried without creating another issue |
 | F29 | Some customer links failed | Existing links are retained and only missing links are retried |
+| F30 | Manager B repeats a completed approval created by manager A but cannot browse the target issue | Re-authorize the target issue in manager B's current-user Jira context and return a redacted already-processed result with no issue key, URL, assignment or link details when access is denied |
 
 ## Reliability and empty states
 

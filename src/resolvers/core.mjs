@@ -8,7 +8,6 @@ import {
 
 const SNAPSHOT_TTL_MS = 30 * 60 * 1000;
 const APPROVAL_LEASE_MS = 5 * 60 * 1000;
-const APPROVAL_RECORD_SCHEMA_VERSION = 2;
 
 function requireContext(context) {
   const accountId = context?.accountId;
@@ -115,21 +114,6 @@ function approvalIntentSignature(intent) {
 function sameApprovalIntent(savedIntent, submittedIntent) {
   return Boolean(savedIntent) &&
     approvalIntentSignature(savedIntent) === approvalIntentSignature(submittedIntent);
-}
-
-function isSupportedApprovalRecord(record) {
-  return record !== null && typeof record === "object" &&
-    !Array.isArray(record) &&
-    record.schemaVersion === APPROVAL_RECORD_SCHEMA_VERSION;
-}
-
-function addUnsupportedApprovalSchemaFailure(clusterId, response) {
-  response.failures.push({
-    clusterId,
-    stage: "reservation",
-    code: "unsupported_approval_schema_version",
-    message: "The saved approval operation uses an unsupported schema version. It was not reused or recovered."
-  });
 }
 
 function intentConflict(saved, submitted, response) {
@@ -422,10 +406,7 @@ export function createResolverHandlers({
       const mustReconcile = record.creation?.status === "in_progress" ||
         record.creation?.status === "needs_reconciliation" ||
         record.status === "creating" ||
-        record.status === "reconciling" ||
-        record.creation?.outcomeUnknown === true ||
-        record.creation?.reconciliationRequired === true ||
-        record.creation?.code === "jira_duplicate_marker";
+        record.status === "reconciling";
 
       if (mustReconcile) {
         await persist({ status: "reconciling" });
@@ -449,7 +430,6 @@ export function createResolverHandlers({
           const message = reconciliation?.message ??
             "No matching Jira issue is visible yet. Marker search is eventually consistent, so a new issue will not be created automatically.";
           const reconciliationRequired = record.creation?.reconciliationRequired === true ||
-            record.creation?.code === "jira_duplicate_marker" ||
             reconciliation?.reconciliationRequired === true ||
             reconciliation?.code === "jira_duplicate_marker";
           const outcomeUnknown = record.creation?.outcomeUnknown === true ||
@@ -727,10 +707,6 @@ export function createResolverHandlers({
 
       let existing = await store.getApproval(operationKey);
       if (existing) {
-        if (!isSupportedApprovalRecord(existing)) {
-          addUnsupportedApprovalSchemaFailure(approved.clusterId, response);
-          continue;
-        }
         if (!sameApprovalIntent(existing.intent, submittedIntent)) {
           intentConflict(existing, submittedIntent, response);
           continue;
@@ -761,10 +737,6 @@ export function createResolverHandlers({
         const claim = await store.claimApproval(operationKey, recoveryRecord, { now: now() });
         if (!claim.claimed) {
           const current = claim.record ?? existing;
-          if (!isSupportedApprovalRecord(current)) {
-            addUnsupportedApprovalSchemaFailure(approved.clusterId, response);
-            continue;
-          }
           if (!sameApprovalIntent(current.intent, submittedIntent)) {
             intentConflict(current, submittedIntent, response);
           } else {
@@ -773,14 +745,10 @@ export function createResolverHandlers({
           continue;
         }
         record = claim.record ?? recoveryRecord;
-        if (!isSupportedApprovalRecord(record)) {
-          addUnsupportedApprovalSchemaFailure(approved.clusterId, response);
-          continue;
-        }
         reservationToken = record.reservationToken;
       } else {
         const initialRecord = {
-          schemaVersion: APPROVAL_RECORD_SCHEMA_VERSION,
+          schemaVersion: 2,
           cloudId: identity.cloudId,
           clusterId: cluster.id,
           analysisId: analysis.analysisId,
@@ -803,10 +771,6 @@ export function createResolverHandlers({
         const claim = await store.claimApproval(operationKey, initialRecord, { now: now() });
         if (!claim.claimed) {
           const current = claim.record;
-          if (!isSupportedApprovalRecord(current)) {
-            addUnsupportedApprovalSchemaFailure(approved.clusterId, response);
-            continue;
-          }
           if (!sameApprovalIntent(current?.intent, submittedIntent)) {
             intentConflict(current, submittedIntent, response);
           } else {
@@ -815,10 +779,6 @@ export function createResolverHandlers({
           continue;
         }
         record = claim.record ?? initialRecord;
-        if (!isSupportedApprovalRecord(record)) {
-          addUnsupportedApprovalSchemaFailure(approved.clusterId, response);
-          continue;
-        }
       }
 
       try {

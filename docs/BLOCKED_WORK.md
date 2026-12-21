@@ -4,50 +4,87 @@
 
 **Release status:** Not ready for judge installation or final submission.
 
-This register separates repository implementation, branch CI, independent QA, Forge deployment, live Jira acceptance and Devpost deliverables. Passing one level does not prove the next level.
+This register separates repository implementation, branch CI, independent QA, Forge deployment, live Jira acceptance and Devpost deliverables. Passing CI does not override an open security or robustness finding.
 
 ## Accepted main baseline
 
 - Current `main`: `0032b9b6a2bd5801e047a15c964c8cefe74dd6c5`.
 - Accepted-main application run: [50650490752](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50650490752), **74/74 tests passed, 0 failed**.
 - This is the accepted main baseline, including PR #25's fixture analysis against independent ground truth. It does not include the open approval, adapter and frontend result changes.
-- PR #32 common-workflow run [50776662993](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776662993) on source head `38b1205196293a8e4e70c5e6088a7f53c3d411fd` passed **74/74 tests, 0 failed**. This validates the common workflow on the accepted-main source baseline. The frontend lint and regression tests were conditionally skipped because their feature files are not present on this main-based documentation branch. It is not a combined feature-branch integration run.
+- PR #32 common-workflow run [50776662993](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776662993) on source head `38b1205196293a8e4e70c5e6088a7f53c3d411fd` passed **74/74 tests, 0 failed**. It validates the common workflow on the accepted-main source baseline. The frontend lint and regression checks were present but conditionally skipped because the frontend feature files are not present on this main-based documentation checkout. It does not validate the combined application.
 
 ## Current feature pull requests
 
 | PR | Current head | Latest verified workflow result | Integration state |
 |---|---|---|---|
-| #21 Approval reservation and recovery | `dd9c1da4b70025c3725b1b478b58cb34e45d8a02` | [50771613697](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613697), 103/103 application tests; [50771613724](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771613724), 9/9 contract tests | Open, targets main |
-| #28 Jira adapter hardening | `b540b9473f7715d7bec47665643f5571a37f1ec1` | [50775506684](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506684), 115/115 application tests; [50775506760](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506760), 9/9 contract tests | Open and mergeable. Rebased on the current PR #21 head. Exact diff against PR #21 is five files. |
-| #23 Frontend approval and result/recovery UI | `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` | [50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433), 106/106 application tests; [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409), 9/9 contract tests | Open and draft. Must be rebased onto the integrated backend and adapter work. Includes every commit currently in PR #20. |
-| #20 Frontend approval validation | `bc18b59deac3abd3659669d1ab550fbd6d3129b2` | Its changes are included in PR #23's commit history and test workflow. | Superseded for integration purposes by PR #23. Do not merge #20 separately if #23 is integrated. |
+| #21 Approval reservation and recovery | `ba022a557e3a947a53a2f13a774e2c7eaab0e404` | [50776844402](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776844402), 106/106 application tests; [50776844434](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50776844434), 9/9 contract tests | Open, targets main. Account 5 has reported an unresolved P1 completed-approval replay authorization finding on this head. |
+| #28 Jira adapter hardening | `b540b9473f7715d7bec47665643f5571a37f1ec1` | [50775506684](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506684), 115/115 application tests; [50775506760](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50775506760), 9/9 contract tests | Open. Based on older PR #21 head `dd9c1da4...`; current PR #21 is `ba022a557...`. GitHub reports PR #28 dirty, 2 commits ahead and 1 behind current PR #21. Five-file delta remains; rebase, address two P2 findings and rerun both workflows. |
+| #23 Frontend approval and result/recovery UI | `cc837c66c521cf660edffdcc63d7af2f5f0e1ea0` | [50771301433](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301433), 106/106 application tests; [50771301409](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50771301409), 9/9 contract tests | Open and draft. Must be rebased onto the integrated and QA-cleared backend and adapter work. Includes all seven commits currently in PR #20. |
+| #20 Frontend approval validation | `bc18b59deac3abd3659669d1ab550fbd6d3129b2` | Included in PR #23's commit history and frontend test workflow. | Superseded for integration purposes by PR #23. Do not merge separately if #23 is integrated. |
 
-PR #28 is no longer on the old adapter base and is no longer unmergeable. Its current base is PR #21 head `dd9c1da4b70025c3725b1b478b58cb34e45d8a02`. The current PR #28 head is `b540b9473f7715d7bec47665643f5571a37f1ec1`; it preserves the five-file adapter delta and passes 115/115 application and 9/9 contract tests.
+Branch results are exact-head evidence only. Do not add their counts together or present them as the final integrated test total. PR #28's 115/115 and 9/9 results are still valid for head `b540b947...`, but that head is no longer based on the latest PR #21 commit and is not mergeable against the current backend until rebased.
 
-PR #23 contains all seven commits from PR #20, including frontend approval validation and single-submission protection. PR #23 also adds approval result, intent conflict, reconciliation and execution-pack UI. Use PR #23 as the frontend integration path and do not integrate PR #20 as a second copy.
+## Account 5 QA findings
 
-These are separate branch results. Do not add them together or publish them as the final integrated test total. A combined application workflow on main is still required after integration.
+Account 5 has reported source-review findings on the current backend and adapter branches. These are open release blockers, not a final QA approval verdict.
+
+### P1 — completed approval replay does not re-authorize the requesting user
+
+On PR #21 head `ba022a557e3a947a53a2f13a774e2c7eaab0e404`, a completed approval record is keyed by Jira site, target project and cluster. When Manager B submits the same approval intent after Manager A completed it, the resolver returns the stored operation result without checking that the target issue is visible to Manager B in the current user's Jira context.
+
+This can disclose the target issue key, browse URL, assignment/link state and other issue-specific result data when Manager B can see the source cluster and target project but cannot browse the created issue due to issue-level security.
+
+Required correction:
+
+- Preserve the site/project/cluster reservation key so duplicate prevention remains shared across managers.
+- Before returning issue-specific details for a completed replay, read the target issue in the requesting user's Jira context.
+- If the read is denied, return a redacted already-processed response with no issue key, browse URL, assignment/link result or other issue-specific details.
+- Add a regression where Manager A completes approval, Manager B repeats the intent, and Jira returns 403 for B's target-issue read. Cover pending/conflict replay paths that can also expose saved issue data.
+
+PR #21's 106/106 and 9/9 test runs do not cover this reported finding.
+
+### P2 — duplicate issue keys across JQL pages can abort analysis
+
+On PR #28 head `b540b947...`, `searchIssues` appends every page result without deduplicating by Jira issue key. If overlapping pages return the same key, the engine's unique-key assertion throws and can abort analysis.
+
+Required correction:
+
+- Deduplicate issue records by Jira issue key before calling the engine.
+- If duplicate records conflict in material fields, mark the source incomplete and emit a warning rather than returning a false successful zero/complete result.
+- Add an adapter regression with the same issue key returned on two pages and prove it cannot produce a false uncovered classification.
+
+### P2 — active-work retrieval requests unused descriptions
+
+The current adapter uses one shared `ISSUE_FIELDS` list for customer, engineering, history and active-work searches. Active-work descriptions are not used to calculate unresolved or overdue assigned-work counts.
+
+Required correction:
+
+- Support per-source field sets.
+- Omit description from the active-work query while retaining text fields for customer, engineering and historical data where they are used.
+- Add an adapter request assertion for the active-work field list.
+
+The current PR #28 115/115 and 9/9 runs predate these findings and do not cover them.
 
 ## Common CI workflow
 
-PR #32 updates `.github/workflows/app-module-tests.yml` to preserve the frontend checks from PR #23 while retaining the documentation path filters from the earlier documentation work.
+PR #32 updates `.github/workflows/app-module-tests.yml` to preserve the frontend checks from PR #23 and retain README/docs path filters.
 
 The common workflow includes:
 
-- Node.js 26 and a Forge UI JSX bundle check.
-- ESLint 10.17.0 for undefined-variable checks when the frontend source and config are present.
-- Syntax checks for `approval-validation.mjs`, `approval-results.mjs`, `execution-pack.mjs` and the ESLint config when present.
+- Node.js 26 and the Forge UI JSX bundle check.
+- ESLint 10.17.0 for undefined-variable checks when frontend source/config are present.
+- Syntax checks for the three frontend helpers and ESLint config when present.
 - Shared contract, engine, fixture, resolver and Jira adapter tests.
-- Conditional test entries for all three frontend regression files: `approval-validation.test.mjs`, `approval-results.test.mjs` and `execution-pack.test.mjs`.
-- README and docs path filters so documentation changes also run the application workflow.
+- Conditional test entries for `approval-validation.test.mjs`, `approval-results.test.mjs` and `execution-pack.test.mjs`.
+- README and docs path filters.
 
-The frontend lint and test entries are conditional while their source files are absent from the current main-based documentation branch. Once PR #23's frontend source is integrated, these checks execute. The exact PR #32 baseline run does not validate feature code that is not present in its checkout.
+The frontend checks are conditional while their files are absent from the main-based PR #32 checkout. Once PR #23's source is integrated, those checks will execute. The PR #32 74-test run is not evidence of the combined application.
 
-## QA dependency
+## Final QA dependency
 
-Account 5's final QA verdict has not been found in the reviewed PR #22 discussion. A request for an explicit verdict has been posted on PR #22.
+Account 5 has supplied the P1 and P2 findings above but has not issued a final QA approval verdict for the integrated candidate. The final verdict must identify the exact integrated main commit, the tests and live acceptance coverage, pass/fail result, known limitations and whether QA approves judge readiness.
 
-The final verdict must identify the exact integrated candidate reviewed, the test and acceptance coverage, pass/fail result, defects, limitations and whether QA approves judge readiness. Until then, do not publish a completed QA or release status.
+Do not publish a completed QA or release status until the P1 and both P2 findings have been resolved and retested, the live Jira security and adapter acceptance checks have passed, and Account 5 signs off on the exact integrated main head.
 
 ## Forge source integration required
 
@@ -88,6 +125,9 @@ The following tests still require the deployed app and a prepared Jira test site
 - Show confirmed links, possible matches and scoped no-match results using real Jira records.
 - Check historical assignee changes and current assigned-work counts.
 - Approve one uncovered cluster and verify issue creation, selected assignee, customer issue links and execution-pack description in Jira.
+- Test completed approval replay from a second manager who cannot browse the target issue. Confirm the response is redacted.
+- Test duplicate Jira issue keys returned on overlapping search pages and verify safe deduplication or incomplete coverage.
+- Verify active-work search requests only fields used by workload calculations.
 - Test assignment and partial-link retry without creating a second issue.
 - Test an ambiguous create result and duplicate marker case. Ordinary create retry must remain blocked until manual reconciliation.
 - Verify the `efo-approval` Custom Entity Store, conditional transactions and lease recovery on Forge.
@@ -100,12 +140,13 @@ The Jira API request-count audit on PR #28 is a bounded control-flow/request-cou
 
 ## Submission materials
 
-- [ ] Final Account 5 QA verdict received and recorded.
+- [ ] Account 5 clears the P1 replay-authorization finding and both P2 adapter findings.
+- [ ] Account 5 issues a final QA verdict for the exact integrated candidate.
 - [ ] Final integrated application workflow passes on main.
 - [ ] Original Forge scaffold, manifest and package lock integrated.
 - [ ] Forge lint/validation and production deployment verified.
 - [ ] External Sharing enabled and installation link tested on an independent Jira site.
-- [ ] Live Jira read, issue creation, assignment, linking and recovery acceptance passed.
+- [ ] Live Jira read, issue creation, assignment, linking, issue-security replay and recovery acceptance passed.
 - [ ] Judge setup instructions match the deployed manifest and actual permissions.
 - [ ] Public YouTube video recorded in the actual app and checked to be shorter than five minutes.
 - [ ] Devpost description, Forge explanation, category and any applicable bonus selection reviewed.
@@ -115,11 +156,11 @@ See [the submission checklist](SUBMISSION_CHECKLIST.md), [judge setup](JUDGE_SET
 
 ## Integration order
 
-1. Integrate PR #21 approval reservation and recovery.
-2. Integrate PR #28, which is already rebased on PR #21 and passes 115/115 application plus 9/9 contract tests. Preserve its exact five-file scope.
+1. Fix the P1 completed-approval replay authorization on PR #21, add the cross-manager 403 regression, and rerun Application and Shared contract workflows on the new exact head.
+2. Rebase PR #28 onto that cleared PR #21 head, preserve its five-file adapter delta and actual-adapter integration regressions, address both P2 findings, and rerun both workflows on the new exact head.
 3. Rebase PR #23 onto the integrated backend and adapter main, then integrate its frontend validation and result/recovery UI. PR #23 includes PR #20, so do not integrate PR #20 separately.
-4. Integrate PR #32's consolidated documentation and common CI workflow after reviewing the final workflow path filters and frontend checks. PR #22 is superseded by PR #32 and should be closed only after PR #32 is accepted.
-5. Run the final common workflow on main and obtain Account 5's QA verdict for that exact integrated candidate.
+4. Integrate PR #32's consolidated documentation and common CI workflow. PR #22 is superseded by PR #32 and should be closed only after PR #32 is accepted.
+5. Run the final combined workflow on main and obtain Account 5's final QA verdict for that exact candidate.
 6. Recover and integrate the original Forge scaffold, validate, deploy and share the existing app.
 7. Run live Jira acceptance, record the real app demo, and complete the Devpost entry.
 
