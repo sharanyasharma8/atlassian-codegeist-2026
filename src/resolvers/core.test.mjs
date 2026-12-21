@@ -1208,6 +1208,128 @@ test("approves different clusters sequentially from one analysis and does not re
   assert.equal(new Set(createdMarkers).size, 2);
 });
 
+
+test("inconsistent persisted creation flags always reconcile instead of creating", async () => {
+  const cases = [
+    ["outcomeUnknown", { outcomeUnknown: true }],
+    ["reconciliationRequired", { reconciliationRequired: true }],
+    ["duplicate marker code", { code: "jira_duplicate_marker" }]
+  ];
+
+  for (const [label, creationPatch] of cases) {
+    let createCalls = 0;
+    let reconcileCalls = 0;
+    const { handlers, approvals } = makeHarness({
+      async createEngineeringIssue() {
+        createCalls += 1;
+        const error = new Error("Definitive Jira create failure.");
+        error.code = "jira_create_failed";
+        throw error;
+      },
+      async reconcileEngineeringIssue() {
+        reconcileCalls += 1;
+        return {
+          status: "inconclusive",
+          code: "jira_marker_not_visible",
+          message: "The issue marker is not visible yet."
+        };
+      }
+    });
+    const analysis = await handlers.getDashboardData(scope, context);
+    const payload = approvalPayload(analysis.analysisId);
+    await handlers.approveRecommendations(payload, context);
+
+    const [operationKey, saved] = [...approvals.entries()][0];
+    assert.equal(saved.status, "partial", label);
+    approvals.set(operationKey, {
+      ...saved,
+      status: "partial",
+      creation: {
+        ...saved.creation,
+        status: "failed",
+        outcomeUnknown: false,
+        reconciliationRequired: false,
+        code: "jira_create_failed",
+        ...creationPatch
+      },
+      leaseExpiresAt: 0
+    });
+
+    const retry = await handlers.approveRecommendations(payload, context);
+
+    assert.equal(createCalls, 1, label);
+    assert.equal(reconcileCalls, 1, label);
+    assert.equal(retry.pending[0].creation.status, "needs_reconciliation", label);
+    if (label === "reconciliationRequired" || label === "duplicate marker code") {
+      assert.equal(retry.pending[0].creation.reconciliationRequired, true, label);
+    }
+  }
+});
+
+test("approval rejects unsupported schema versions before reusing a completed operation", async () => {
+  const { handlers, approvals, calls } = makeHarness({
+    async assignIssue(input) {
+      return { ...input, success: true };
+    },
+    async linkCustomerIssues(input) {
+      return input.customerIssueKeys.map((customerIssueKey) => ({
+        customerIssueKey,
+        success: true
+      }));
+    }
+  });
+  const analysis = await handlers.getDashboardData(scope, context);
+  const payload = approvalPayload(analysis.analysisId);
+  const first = await handlers.approveRecommendations(payload, context);
+  const [operationKey, saved] = [...approvals.entries()][0];
+  assert.equal(first.created[0].status, "completed");
+  approvals.set(operationKey, { ...saved, schemaVersion: 99 });
+
+  const writesBeforeRetry = calls.filter(([name]) =>
+    ["createEngineeringIssue", "assignIssue", "linkCustomerIssues"].includes(name)
+  ).length;
+  const retry = await handlers.approveRecommendations(payload, context);
+  const writesAfterRetry = calls.filter(([name]) =>
+    ["createEngineeringIssue", "assignIssue", "linkCustomerIssues"].includes(name)
+  ).length;
+
+  assert.equal(retry.created.length, 0);
+  assert.equal(retry.failures[0].code, "unsupported_approval_schema_version");
+  assert.equal(writesAfterRetry, writesBeforeRetry);
+  assert.equal(approvals.get(operationKey).schemaVersion, 99);
+});
+
+test("approval rejects unsupported schema versions before reclaiming an expired operation", async () => {
+  let createCalls = 0;
+  const { handlers, approvals } = makeHarness({
+    async createEngineeringIssue() {
+      createCalls += 1;
+      const error = new Error("Known Jira create failure.");
+      error.code = "jira_create_failed";
+      throw error;
+    }
+  });
+  const analysis = await handlers.getDashboardData(scope, context);
+  const payload = approvalPayload(analysis.analysisId);
+  await handlers.approveRecommendations(payload, context);
+
+  const [operationKey, saved] = [...approvals.entries()][0];
+  const originalToken = saved.reservationToken;
+  approvals.set(operationKey, {
+    ...saved,
+    schemaVersion: 1,
+    status: "partial",
+    leaseExpiresAt: 0
+  });
+
+  const retry = await handlers.approveRecommendations(payload, context);
+
+  assert.equal(retry.created.length, 0);
+  assert.equal(retry.failures[0].code, "unsupported_approval_schema_version");
+  assert.equal(approvals.get(operationKey).reservationToken, originalToken);
+  assert.equal(createCalls, 1);
+});
+
 function jiraHttpResponse(status, payload) {
   return {
     status,
