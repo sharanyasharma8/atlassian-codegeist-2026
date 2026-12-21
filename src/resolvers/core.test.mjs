@@ -429,8 +429,17 @@ test("concurrent managers cannot independently create the same site-project-clus
   const secondResult = await handlers.approveRecommendations(approvalPayload(secondAnalysis.analysisId), secondManager);
 
   assert.equal(createCalls, 1);
-  assert.equal(secondResult.pending.length, 1);
-  assert.equal(secondResult.pending[0].clusterId, cluster.id);
+  assert.deepEqual(secondResult, {
+    created: [{
+      clusterId: cluster.id,
+      status: "completed",
+      alreadyProcessed: true,
+      redacted: true
+    }],
+    failures: [],
+    pending: [],
+    conflicts: []
+  });
 
   releaseCreate();
   const firstResult = await firstApproval;
@@ -865,14 +874,24 @@ test("concurrent initial claims are serialized and only one manager creates the 
   await started;
   const second = await handlers.approveRecommendations(approvalPayload(secondAnalysis.analysisId), secondManager);
   assert.equal(createCalls, 1);
-  assert.equal(second.pending.length, 1);
+  assert.deepEqual(second, {
+    created: [{
+      clusterId: cluster.id,
+      status: "completed",
+      alreadyProcessed: true,
+      redacted: true
+    }],
+    failures: [],
+    pending: [],
+    conflicts: []
+  });
 
   releaseCreate();
   await first;
   assert.equal(createCalls, 1);
 });
 
-test("concurrent first approvals with different owners preserve the claim winner and conflict the loser", async () => {
+test("a cross-manager conflicting initial approval is redacted before the issue key exists", async () => {
   let createCalls = 0;
   let releaseCreate;
   let createStarted;
@@ -898,25 +917,28 @@ test("concurrent first approvals with different owners preserve the claim winner
   ]);
 
   const first = handlers.approveRecommendations(approvalPayload(analysis1.analysisId), context);
-  const second = handlers.approveRecommendations(
+  await started;
+  const second = await handlers.approveRecommendations(
     approvalPayload(analysis2.analysisId, { assigneeAccountId: "dev-2" }),
     secondManager
   );
-  await started;
-  releaseCreate();
-  const [result1, result2] = await Promise.all([first, second]);
 
   assert.equal(createCalls, 1);
-  const results = [result1, result2];
-  const conflicts = results.filter((result) => result.conflicts.length === 1);
-  const winners = results.filter((result) => result.created.some((item) => item.issueKey === "ENG-99"));
-  assert.equal(conflicts.length, 1);
-  assert.equal(winners.length, 1);
-  assert.equal(conflicts[0].conflicts[0].code, "approval_intent_conflict");
-  assert.notEqual(
-    conflicts[0].conflicts[0].existingIntent.assigneeAccountId,
-    conflicts[0].conflicts[0].submittedIntent.assigneeAccountId
-  );
+  assert.deepEqual(second, {
+    created: [{
+      clusterId: cluster.id,
+      status: "completed",
+      alreadyProcessed: true,
+      redacted: true
+    }],
+    failures: [],
+    pending: [],
+    conflicts: []
+  });
+  releaseCreate();
+  const firstResult = await first;
+  assert.equal(firstResult.created[0].issueKey, "ENG-99");
+  assert.equal(createCalls, 1);
 });
 
 test("concurrent recovery attempts cannot both take over one expired reservation", async () => {
@@ -1442,6 +1464,12 @@ test("cross-manager pre-creation replay is redacted while the originating manage
   assert.equal(reservation.issueKey, undefined);
   assert.equal(reservation.originatingAccountId, "account-1");
   assert.equal(operationKey.startsWith("efo:approval:"), true);
+
+  // A recovered lease may have a different mutable reservation owner.
+  approvals.set(operationKey, {
+    ...reservation,
+    reservedByAccountId: "account-2"
+  });
 
   const identicalReplay = await handlers.approveRecommendations(
     approvalPayload(managerBAnalysis.analysisId),
