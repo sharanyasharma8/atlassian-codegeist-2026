@@ -48,8 +48,8 @@ The 90-day detail period and tombstone lifetime also require project/data-owner 
 ### PR #32 docs and consolidated workflow
 
 - PR #32 is the preferred release documentation and application workflow path.
-- Docs-only head 853a62133f70bab57096d76c041ed01039f3dc74 passed **74/74 tests, 0 failed, 0 skipped** in [run 50790336434](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50790336434).
-- The frontend entry point, ESLint config, three helper modules and three frontend regression files are absent from that checkout. The 74/74 docs-branch run is not frontend verification.
+- Docs-only head 707e8a32c68ad4191aaa31369d1c5432378d9ba3 passed **74/74 tests, 0 failed, 0 skipped** in [run 50792919244](https://github.com/sharanyasharma8/atlassian-codegeist-2026/actions/runs/50792919244).
+- The existing `src/frontend/index.jsx` was present and the JSX bundle check passed. The ESLint config, three frontend helper modules and three frontend regression files were absent. ESLint was skipped, and the test command executed contract, engine, fixture, resolver and adapter tests only. The 74/74 result is not frontend regression verification.
 - The consolidated workflow retains Node.js 26, JSX bundling, ESLint 10.17.0, shared/backend syntax checks, contract, engine, fixture, resolver, adapter and all three frontend regression files, plus README/docs path triggers.
 - A manual workflow_dispatch mode named integrated-release now fails when required frontend/backend files are missing, then executes a fixed mandatory test list of all requested suites. Development mode remains conditional. Strict mode has not yet been executed on an integrated candidate.
 - The standalone contract and engine workflows were removed only after their test groups were included in the consolidated workflow and exercised on the temporary integrated candidate.
