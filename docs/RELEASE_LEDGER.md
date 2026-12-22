@@ -2,7 +2,7 @@
 
 **Status date:** December 22, 2026  
 **Application source baseline:** 56d5c0d56e7794cff39c7d3c5d47619f5c081c2a  
-**Latest main commit (documentation-only changes after source baseline):** 2cd5221e587d1f32cd0701c76ff71adf48bf4b84
+**Documentation status:** refreshed December 22, 2026; application source changes remain at the source baseline above.
 
 This ledger separates automated source checks, deployed environment evidence, owner-reported production distribution and live Jira acceptance. Do not treat one category as evidence for another.
 
